@@ -5,11 +5,16 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  CreditCard,
   FilePlus2,
   FileSpreadsheet,
+  Package,
   Printer,
   RefreshCw,
+  Ribbon,
+  Search,
   UserPlus,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { orderService } from "@/services/orderService";
@@ -18,6 +23,7 @@ import { productionService } from "@/services/productionService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PageHeader } from "@/components/shared/PageHeader";
 import {
@@ -113,15 +119,27 @@ export function DashboardPage(): React.ReactElement {
     staleTime: 30_000,
   });
 
+  const [pendingSearch, setPendingSearch] = React.useState("");
+  const [pendingCategoryFilter, setPendingCategoryFilter] = React.useState<
+    "all" | "id_card" | "lanyard"
+  >("all");
+
   const {
-    data: productionQueueData,
-    isLoading: isQueueLoading,
-    isError: isQueueError,
+    data: pendingSummary,
+    isLoading: isPendingLoading,
+    isError: isPendingError,
   } = useQuery({
-    queryKey: ["production", "dashboard-queue"],
+    queryKey: ["orders", "pending-summary"],
     queryFn: async () =>
-      (await productionService.listQueue({ page_size: 15 })) ?? { results: [] },
-    enabled: canViewProduction,
+      (await orderService.getPendingSummary()) ?? {
+        total_remaining_quantity: 0,
+        total_id_card_remaining: 0,
+        total_lanyard_remaining: 0,
+        client_count: 0,
+        order_count: 0,
+        clients: [],
+      },
+    enabled: canViewOrders,
     staleTime: 30_000,
   });
 
@@ -135,10 +153,38 @@ export function DashboardPage(): React.ReactElement {
     0,
     totalOrdersCount - completedOrdersCount - cancelledOrdersCount,
   );
-  const recentOrders = allOrders.slice(0, 6);
+  const recentOrders = allOrders.slice(0, 8);
 
-  const productionJobs = productionQueueData?.results || [];
-  const activeJobs = productionJobs.filter((j) => !j.is_production_completed);
+  const filteredPendingClients = React.useMemo(() => {
+    const clients = pendingSummary?.clients || [];
+    const query = pendingSearch.trim().toLowerCase();
+
+    return clients
+      .filter((client) => {
+        if (pendingCategoryFilter === "id_card" && client.id_card_remaining_quantity <= 0) {
+          return false;
+        }
+        if (pendingCategoryFilter === "lanyard" && client.lanyard_remaining_quantity <= 0) {
+          return false;
+        }
+        if (!query) return true;
+        if (client.client_name.toLowerCase().includes(query)) return true;
+        return client.orders.some(
+          (o) =>
+            o.order_number.toLowerCase().includes(query) ||
+            o.items.some((it) => it.item_name.toLowerCase().includes(query)),
+        );
+      })
+      .sort((a, b) => {
+        if (pendingCategoryFilter === "id_card") {
+          return b.id_card_remaining_quantity - a.id_card_remaining_quantity;
+        }
+        if (pendingCategoryFilter === "lanyard") {
+          return b.lanyard_remaining_quantity - a.lanyard_remaining_quantity;
+        }
+        return b.total_remaining_quantity - a.total_remaining_quantity;
+      });
+  }, [pendingSummary?.clients, pendingSearch, pendingCategoryFilter]);
 
   return (
     <div className="space-y-6">
@@ -235,7 +281,7 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight text-amber-900">
-              {canViewProduction ? (productionOverview?.incomplete_production ?? activeJobs.length) : "—"}
+              {canViewProduction ? (productionOverview?.incomplete_production ?? 0) : "—"}
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {canViewProduction
@@ -265,12 +311,12 @@ export function DashboardPage(): React.ReactElement {
         </Card>
       </div>
 
-      {/* Main Grid: Recent Orders & Production Queue */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Recent Orders Table (8 cols on lg) */}
-        <div className="lg:col-span-8">
+      {/* Main Grid: Recent Orders & Remaining in Office */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Recent Orders Table (7 cols on lg) */}
+        <div className="min-w-0 lg:col-span-7">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between py-4">
+            <CardHeader className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle className="text-[15px] font-semibold text-slate-900">
                   Recent Orders
@@ -283,7 +329,7 @@ export function DashboardPage(): React.ReactElement {
                 variant="outline"
                 size="sm"
                 onClick={() => navigate("/orders")}
-                className="text-xs"
+                className="self-start text-xs sm:self-auto"
               >
                 View All Orders
                 <ArrowRight className="ml-1 h-3.5 w-3.5" />
@@ -322,51 +368,60 @@ export function DashboardPage(): React.ReactElement {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-28">Order #</TableHead>
-                      <TableHead>Client</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead className="text-right">Qty</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead className="px-2 whitespace-nowrap">Order #</TableHead>
+                      <TableHead className="px-2">Client</TableHead>
+                      <TableHead className="px-2 whitespace-nowrap">Type</TableHead>
+                      <TableHead className="px-2 text-right whitespace-nowrap">Qty</TableHead>
+                      <TableHead className="px-2 whitespace-nowrap">Status</TableHead>
+                      <TableHead className="px-2 text-right whitespace-nowrap">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {recentOrders.map((order) => (
                       <TableRow key={order.id}>
-                        <TableCell className="font-mono text-xs font-semibold text-blue-700">
+                        <TableCell className="px-2 font-mono text-xs font-semibold text-blue-700 whitespace-nowrap">
                           <Link to={`/orders/${order.id}`} className="hover:underline">
                             {order.order_number}
                           </Link>
                         </TableCell>
-                        <TableCell className="text-xs font-medium text-slate-900">
-                          <Link to={`/clients/${order.client}`} className="hover:underline">
+                        <TableCell className="px-2 text-xs font-medium text-slate-900">
+                          <Link
+                            to={`/clients/${order.client}`}
+                            className="block max-w-[115px] xl:max-w-[155px] truncate hover:underline"
+                            title={order.client_name}
+                          >
                             {order.client_name}
                           </Link>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="px-2 whitespace-nowrap">
                           <Badge
                             variant={order.order_type === "replacement" ? "warning" : "neutral"}
-                            className="text-[11px]"
+                            className="px-1.5 text-[10.5px]"
                           >
-                            {order.order_type === "replacement" ? "Replacement" : "Original"}
+                            <span className="xl:hidden">
+                              {order.order_type === "replacement" ? "Repl." : "Orig."}
+                            </span>
+                            <span className="hidden xl:inline">
+                              {order.order_type === "replacement" ? "Replacement" : "Original"}
+                            </span>
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right font-mono text-xs">
+                        <TableCell className="px-2 text-right font-mono text-xs whitespace-nowrap">
                           {order.total_ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="px-2 whitespace-nowrap">
                           <Badge
                             variant={getOrderStatusBadgeVariant(order.status)}
-                            className="text-[11px]"
+                            className="px-1.5 text-[10.5px]"
                           >
                             {order.status_label}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="px-2 text-right whitespace-nowrap">
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-xs"
+                            className="h-7 px-2 text-xs"
                             onClick={() => navigate(`/orders/${order.id}`)}
                           >
                             Details
@@ -381,75 +436,209 @@ export function DashboardPage(): React.ReactElement {
           </Card>
         </div>
 
-        {/* Active Production Queue (4 cols on lg) */}
-        <div className="lg:col-span-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between py-4">
-              <div>
-                <CardTitle className="text-[15px] font-semibold text-slate-900">
-                  Production Queue
-                </CardTitle>
-                <p className="text-xs text-slate-500">
-                  Active ID card and lanyard printing runs
-                </p>
+        {/* Clients & Orders with Highest Remaining in Office (5 cols on lg) */}
+        <div className="min-w-0 lg:col-span-5">
+          <Card className="flex flex-col" data-testid="pending-office-panel">
+            <CardHeader className="space-y-3 border-b border-slate-100 py-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-[15px] font-semibold text-slate-900">
+                      Remaining in Office
+                    </CardTitle>
+                    {canViewOrders && pendingSummary ? (
+                      <Badge variant="default" className="text-[11px] font-semibold">
+                        {pendingSummary.total_remaining_quantity.toLocaleString("en-IN")} pcs left
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Clients &amp; orders sorted by highest remaining quantity
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("/clients")}
+                  className="shrink-0 self-start text-xs sm:self-auto"
+                  data-testid="qa-pending-clients"
+                >
+                  Clients
+                  <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Button>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/production")}
-                className="text-xs"
-                data-testid="qa-production"
-              >
-                Production
-                <ArrowRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
+
+              {canViewOrders ? (
+                <>
+                  {/* Office ID Card vs Lanyard totals strip */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    <span className="inline-flex items-center gap-1 rounded-[6px] border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800">
+                      <CreditCard className="h-3 w-3" />
+                      ID Cards:{" "}
+                      {(pendingSummary?.total_id_card_remaining ?? 0).toLocaleString("en-IN")}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-[6px] border border-purple-200 bg-purple-50 px-2 py-0.5 font-semibold text-purple-800">
+                      <Ribbon className="h-3 w-3" />
+                      Lanyards:{" "}
+                      {(pendingSummary?.total_lanyard_remaining ?? 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  {/* Quick filter search & category toggle */}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <Input
+                        value={pendingSearch}
+                        onChange={(e) => setPendingSearch(e.target.value)}
+                        placeholder="Find client or order #..."
+                        aria-label="Filter remaining orders by client or order"
+                        className="h-8 pl-8 pr-7 text-xs"
+                      />
+                      {pendingSearch ? (
+                        <button
+                          type="button"
+                          onClick={() => setPendingSearch("")}
+                          className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                          aria-label="Clear filter"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(
+                        [
+                          { id: "all", label: "All" },
+                          { id: "id_card", label: "ID Cards" },
+                          { id: "lanyard", label: "Lanyards" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setPendingCategoryFilter(tab.id)}
+                          className={`rounded-[6px] px-2 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
+                            pendingCategoryFilter === tab.id
+                              ? "border border-blue-200 bg-blue-50 text-blue-800"
+                              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : null}
             </CardHeader>
+
             <CardContent className="p-0">
-              {!canViewProduction ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  Production queue view is restricted for your role.
+              {!canViewOrders ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  Orders access is restricted for your role.
                 </div>
-              ) : isQueueLoading ? (
-                <div className="py-8 text-center">
-                  <Spinner label="Loading production jobs..." />
+              ) : isPendingLoading ? (
+                <div className="py-10 text-center">
+                  <Spinner label="Loading remaining balances..." />
                 </div>
-              ) : isQueueError ? (
-                <div className="py-8 text-center text-xs text-red-600">
-                  Unable to load production queue. Please refresh.
+              ) : isPendingError ? (
+                <div className="py-10 text-center text-xs text-red-600">
+                  Unable to load pending office balances. Please refresh.
                 </div>
-              ) : activeJobs.length === 0 ? (
-                <div className="py-8 text-center">
-                  <Printer className="mx-auto h-7 w-7 text-slate-300" />
+              ) : filteredPendingClients.length === 0 ? (
+                <div className="py-10 text-center px-4">
+                  <Package className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-xs font-medium text-slate-600">
-                    No active production jobs in queue
+                    {pendingSearch || pendingCategoryFilter !== "all"
+                      ? "No matching clients or orders with pending units"
+                      : "All office orders are fully dispatched"}
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
-                  {activeJobs.slice(0, 5).map((job) => (
-                    <div key={job.id} className="p-3.5 hover:bg-slate-50 transition-colors">
-                      <div className="flex items-center justify-between">
-                        <Link
-                          to={`/orders/${job.item.order_id}?tab=production&item=${job.order_item}`}
-                          className="font-mono text-xs font-semibold text-blue-700 hover:underline"
-                        >
-                          {job.item.order_number}
-                        </Link>
-                        <Badge
-                          variant={job.printing_status === "completed" ? "success" : "default"}
-                          className="text-[10.5px]"
-                        >
-                          {job.printing_status_label}
-                        </Badge>
+                <div
+                  className="max-h-[440px] divide-y divide-slate-100 overflow-y-auto"
+                  data-testid="pending-office-scroll-list"
+                >
+                  {filteredPendingClients.map((client, idx) => (
+                    <div key={client.client_id} className="p-3.5 hover:bg-slate-50/70 transition-colors">
+                      {/* Client Row */}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10.5px] font-bold text-slate-600">
+                              {idx + 1}
+                            </span>
+                            <Link
+                              to={`/clients/${client.client_id}`}
+                              className="truncate text-[13.5px] font-semibold text-slate-900 hover:text-blue-700 hover:underline"
+                            >
+                              {client.client_name}
+                            </Link>
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6">
+                            {client.id_card_remaining_quantity > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-[5px] border border-indigo-200/80 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-800">
+                                <CreditCard className="h-2.5 w-2.5" />
+                                ID Cards: {client.id_card_remaining_quantity.toLocaleString("en-IN")}
+                              </span>
+                            ) : null}
+                            {client.lanyard_remaining_quantity > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-[5px] border border-purple-200/80 bg-purple-50 px-1.5 py-0.5 text-[11px] font-semibold text-purple-800">
+                                <Ribbon className="h-2.5 w-2.5" />
+                                Lanyards: {client.lanyard_remaining_quantity.toLocaleString("en-IN")}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <span className="inline-flex items-center rounded-[6px] bg-amber-50 px-2 py-0.5 font-mono text-xs font-bold text-amber-900 border border-amber-200">
+                            {client.total_remaining_quantity.toLocaleString("en-IN")} left
+                          </span>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500">
+                            {client.pending_orders_count} order(s)
+                          </p>
+                        </div>
                       </div>
-                      <p className="mt-1 text-xs font-medium text-slate-800 truncate">
-                        {job.item.item_name}
-                      </p>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>{job.item.client_name}</span>
-                        <span className="font-mono">
-                          {job.successful_printed_quantity} / {job.required_quantity} pcs
-                        </span>
+
+                      {/* Client's Pending Orders Breakdown */}
+                      <div className="mt-2.5 space-y-1.5 pl-6">
+                        {client.orders.map((ord) => (
+                          <Link
+                            key={ord.id}
+                            to={`/orders/${ord.id}`}
+                            className="flex flex-wrap items-center justify-between gap-1.5 rounded-[7px] border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="font-mono font-semibold text-blue-700">
+                                {ord.order_number}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {ord.order_type === "replacement" ? "Repl." : "Orig."}
+                              </span>
+                              <Badge
+                                variant={getOrderStatusBadgeVariant(ord.status)}
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {ord.status_label}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-700">
+                              {ord.id_card_remaining_quantity > 0 ? (
+                                <span className="text-indigo-700">
+                                  ID: {ord.id_card_remaining_quantity.toLocaleString("en-IN")}
+                                </span>
+                              ) : null}
+                              {ord.lanyard_remaining_quantity > 0 ? (
+                                <span className="text-purple-700">
+                                  Lan: {ord.lanyard_remaining_quantity.toLocaleString("en-IN")}
+                                </span>
+                              ) : null}
+                            </div>
+                          </Link>
+                        ))}
                       </div>
                     </div>
                   ))}

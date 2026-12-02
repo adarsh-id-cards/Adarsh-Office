@@ -108,18 +108,23 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 # PostgreSQL database configuration
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "127.0.0.1")
+POSTGRES_IS_LOCAL = POSTGRES_HOST in {"127.0.0.1", "localhost", "::1"}
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("POSTGRES_DB", "pro_office_db"),
         "USER": os.getenv("POSTGRES_USER", "pro_office_user"),
         "PASSWORD": os.getenv("POSTGRES_PASSWORD", "pro_office_dev_pass"),
-        "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1"),
+        "HOST": POSTGRES_HOST,
         "PORT": os.getenv("POSTGRES_PORT", "5434"),
         "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0")),
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
-            "connect_timeout": 10,
+            "connect_timeout": int(os.getenv("POSTGRES_CONNECT_TIMEOUT", "15")),
+            "sslmode": os.getenv("POSTGRES_SSLMODE", "disable" if POSTGRES_IS_LOCAL else "require"),
+            "gssencmode": os.getenv("POSTGRES_GSSENCMODE", "disable" if POSTGRES_IS_LOCAL else "prefer"),
         },
     }
 }

@@ -8,10 +8,12 @@ from .views import (
     OrderReplacementsListCreateAPIView,
     OrderRetrieveUpdateAPIView,
     OrderStatusTransitionAPIView,
+    PendingInOfficeSummaryAPIView,
 )
 
 urlpatterns = [
     path("", OrderListCreateAPIView.as_view(), name="order-list-create"),
+    path("pending-summary/", PendingInOfficeSummaryAPIView.as_view(), name="order-pending-summary"),
     path("<uuid:pk>/", OrderRetrieveUpdateAPIView.as_view(), name="order-detail"),
     path("<uuid:pk>/confirm/", OrderConfirmAPIView.as_view(), name="order-confirm"),
     path("<uuid:pk>/cancel/", OrderCancelAPIView.as_view(), name="order-cancel"),

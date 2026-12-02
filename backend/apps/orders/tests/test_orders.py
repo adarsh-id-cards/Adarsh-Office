@@ -700,3 +700,93 @@ class TestOrdersAndReplacements:
         )
         assert c_patch.status_code == status.HTTP_200_OK
         assert c_patch.json()["is_archived"] is False
+
+    def test_pending_in_office_summary_ranks_by_highest_remaining_and_splits_categories(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        self.api.post(
+            order_url,
+            {
+                "client_name": "Smaller Pending School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Student Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 40,
+                        "card_orientation": "vertical",
+                        "card_printing": "single_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        big_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Largest Pending Academy",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Student ID Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 200,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    },
+                    {
+                        "item_name": "School Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 150,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert big_res.status_code == status.HTTP_201_CREATED
+        card_item_id = big_res.json()["items"][0]["id"]
+        # Dispatch 50 of 200 ID cards -> 150 ID cards + 150 lanyards = 300 remaining
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": card_item_id}),
+            {"dispatched_quantity": 50},
+            format="json",
+        )
+
+        # Cancelled order should be excluded from pending-summary
+        cancel_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Cancelled Academy",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 999,
+                        "card_orientation": "vertical",
+                        "card_printing": "single_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:order-cancel", kwargs={"pk": cancel_res.json()["id"]}),
+            {"reason": "Cancelled order test"},
+            format="json",
+        )
+
+        summary_res = self.api.get(reverse("v1:order-pending-summary"))
+        assert summary_res.status_code == status.HTTP_200_OK
+        body = summary_res.json()
+        assert body["total_remaining_quantity"] == 340
+        assert body["total_id_card_remaining"] == 190
+        assert body["total_lanyard_remaining"] == 150
+        assert [c["client_name"] for c in body["clients"]] == [
+            "Largest Pending Academy",
+            "Smaller Pending School",
+        ]
+        top_client = body["clients"][0]
+        assert top_client["id_card_remaining_quantity"] == 150
+        assert top_client["lanyard_remaining_quantity"] == 150
+        assert top_client["total_remaining_quantity"] == 300

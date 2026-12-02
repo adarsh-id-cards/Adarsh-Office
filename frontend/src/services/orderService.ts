@@ -13,6 +13,7 @@ import type {
   OrderStatus,
   OrderStatusHistoryRecord,
   OrderType,
+  PendingInOfficeSummaryResponse,
 } from "@/types/orders";
 
 export interface OrderListFilterParams {
@@ -128,6 +129,12 @@ export const orderService = {
     return apiRequest<OrderItemRecord>(`/order-items/${orderItemId}/`, {
       method: "PATCH",
       body: payload,
+    });
+  },
+
+  async getPendingSummary(): Promise<PendingInOfficeSummaryResponse> {
+    return apiRequest<PendingInOfficeSummaryResponse>("/orders/pending-summary/", {
+      method: "GET",
     });
   },
 };

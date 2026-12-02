@@ -59,6 +59,7 @@ vi.mock("@/services/orderService", () => ({
     listOrderReplacements: vi.fn(),
     listOrderItemReplacements: vi.fn(),
     updateOrderItemQuantities: vi.fn(),
+    getPendingSummary: vi.fn(),
   },
 }));
 
@@ -154,6 +155,39 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       page_size: 25,
       results: [],
     });
+    vi.mocked(orderService.getPendingSummary).mockResolvedValue({
+      total_remaining_quantity: 250,
+      total_id_card_remaining: 100,
+      total_lanyard_remaining: 150,
+      client_count: 1,
+      order_count: 1,
+      clients: [
+        {
+          client_id: "cli-pending-1",
+          client_name: "Sunrise Academy",
+          client_is_archived: false,
+          total_remaining_quantity: 250,
+          id_card_remaining_quantity: 100,
+          lanyard_remaining_quantity: 150,
+          pending_orders_count: 1,
+          orders: [
+            {
+              id: "ord-pending-1",
+              order_number: "ORD-2001",
+              order_type: "original",
+              order_type_label: "Original Order",
+              order_date: "2026-12-02",
+              status: "confirmed",
+              status_label: "Confirmed",
+              total_remaining_quantity: 250,
+              id_card_remaining_quantity: 100,
+              lanyard_remaining_quantity: 150,
+              items: [],
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("redirects unauthenticated visitors from protected routes to /login", async () => {
@@ -181,7 +215,9 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
     expect(screen.getByTestId("qa-add-client")).toBeInTheDocument();
     expect(screen.getByTestId("qa-new-replacement")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-production")).toBeInTheDocument();
+    expect(screen.getByTestId("pending-office-panel")).toBeInTheDocument();
+    expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
+    expect(screen.getByText("ORD-2001")).toBeInTheDocument();
 
     expect(screen.getByText("Active Orders")).toBeInTheDocument();
     expect(screen.getByText("Registered Clients")).toBeInTheDocument();

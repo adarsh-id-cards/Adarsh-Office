@@ -31,6 +31,7 @@ from .serializers import (
 from .services import (
     create_original_order,
     create_replacement_order,
+    get_pending_remaining_by_client_summary,
     sync_order_status_after_item_dispatch,
     transition_order_status,
 )
@@ -404,6 +405,16 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
 
         refreshed = self.get_queryset().get(pk=item.pk)
         return Response(OrderItemReadSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+
+class PendingInOfficeSummaryAPIView(APIView):
+    """Return clients & orders ordered by highest remaining quantity in office (`GET /api/v1/orders/pending-summary/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "orders.view"
+
+    def get(self, request: Request, *args, **kwargs) -> Response:
+        return Response(get_pending_remaining_by_client_summary(), status=status.HTTP_200_OK)
 
 
 class ClientOrderListAPIView(generics.ListAPIView):

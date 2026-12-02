@@ -3,6 +3,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import F
 from django.http import HttpRequest
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
@@ -594,3 +595,122 @@ def sync_order_status_after_item_dispatch(
                 else "Updated from item dispatch progress."
             ),
         )
+
+
+def get_pending_remaining_by_client_summary() -> dict[str, Any]:
+    """Aggregate all active unfulfilled order quantities by client and order, highest remaining first."""
+    pending_items = (
+        OrderItem.objects.select_related("order", "order__client")
+        .exclude(order__status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
+        .filter(ordered_quantity__gt=F("dispatched_quantity"))
+        .order_by("-order__order_date", "-order__created_at", "line_number")
+    )
+
+    clients_map: dict[str, dict[str, Any]] = {}
+    total_remaining = 0
+    total_id_cards = 0
+    total_lanyards = 0
+    order_ids_seen: set[str] = set()
+
+    for item in pending_items:
+        remaining = max(0, item.ordered_quantity - item.dispatched_quantity)
+        if remaining <= 0:
+            continue
+
+        order = item.order
+        client = order.client
+        client_id = str(client.id)
+        order_id = str(order.id)
+        is_card = item.category == ItemCategory.ID_CARD
+        is_lanyard = item.category == ItemCategory.LANYARD
+
+        total_remaining += remaining
+        if is_card:
+            total_id_cards += remaining
+        elif is_lanyard:
+            total_lanyards += remaining
+        order_ids_seen.add(order_id)
+
+        client_entry = clients_map.get(client_id)
+        if client_entry is None:
+            client_entry = {
+                "client_id": client_id,
+                "client_name": client.name,
+                "client_is_archived": client.is_archived,
+                "total_remaining_quantity": 0,
+                "id_card_remaining_quantity": 0,
+                "lanyard_remaining_quantity": 0,
+                "pending_orders_count": 0,
+                "orders_map": {},
+            }
+            clients_map[client_id] = client_entry
+
+        client_entry["total_remaining_quantity"] += remaining
+        if is_card:
+            client_entry["id_card_remaining_quantity"] += remaining
+        elif is_lanyard:
+            client_entry["lanyard_remaining_quantity"] += remaining
+
+        orders_map: dict[str, dict[str, Any]] = client_entry["orders_map"]
+        order_entry = orders_map.get(order_id)
+        if order_entry is None:
+            order_entry = {
+                "id": order_id,
+                "order_number": order.order_number,
+                "order_type": order.order_type,
+                "order_type_label": order.get_order_type_display(),
+                "order_date": order.order_date.isoformat(),
+                "status": order.status,
+                "status_label": order.get_status_display(),
+                "total_remaining_quantity": 0,
+                "id_card_remaining_quantity": 0,
+                "lanyard_remaining_quantity": 0,
+                "items": [],
+            }
+            orders_map[order_id] = order_entry
+            client_entry["pending_orders_count"] += 1
+
+        order_entry["total_remaining_quantity"] += remaining
+        if is_card:
+            order_entry["id_card_remaining_quantity"] += remaining
+        elif is_lanyard:
+            order_entry["lanyard_remaining_quantity"] += remaining
+
+        order_entry["items"].append(
+            {
+                "id": str(item.id),
+                "item_name": item.item_name,
+                "category": item.category,
+                "category_label": item.get_category_display(),
+                "ordered_quantity": item.ordered_quantity,
+                "dispatched_quantity": item.dispatched_quantity,
+                "remaining_quantity": remaining,
+            }
+        )
+
+    clients_list: list[dict[str, Any]] = []
+    for client_entry in clients_map.values():
+        orders_map = client_entry.pop("orders_map")
+        sorted_orders = sorted(
+            orders_map.values(),
+            key=lambda o: (-o["total_remaining_quantity"], o["order_date"], o["order_number"]),
+        )
+        client_entry["orders"] = sorted_orders
+        clients_list.append(client_entry)
+
+    clients_list.sort(
+        key=lambda c: (
+            -c["total_remaining_quantity"],
+            -c["id_card_remaining_quantity"],
+            c["client_name"].lower(),
+        )
+    )
+
+    return {
+        "total_remaining_quantity": total_remaining,
+        "total_id_card_remaining": total_id_cards,
+        "total_lanyard_remaining": total_lanyards,
+        "client_count": len(clients_list),
+        "order_count": len(order_ids_seen),
+        "clients": clients_list,
+    }

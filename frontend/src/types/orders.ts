@@ -301,3 +301,47 @@ export interface CreateReplacementOrderPayload {
   idempotency_key?: string;
   items: CreateReplacementItemInput[];
 }
+
+export interface PendingOrderSummaryItem {
+  id: string;
+  item_name: string;
+  category: ItemCategory;
+  category_label: string;
+  ordered_quantity: number;
+  dispatched_quantity: number;
+  remaining_quantity: number;
+}
+
+export interface PendingOrderEntry {
+  id: string;
+  order_number: string;
+  order_type: OrderType;
+  order_type_label: string;
+  order_date: string;
+  status: OrderStatus;
+  status_label: string;
+  total_remaining_quantity: number;
+  id_card_remaining_quantity: number;
+  lanyard_remaining_quantity: number;
+  items: PendingOrderSummaryItem[];
+}
+
+export interface PendingClientRemainingSummary {
+  client_id: string;
+  client_name: string;
+  client_is_archived: boolean;
+  total_remaining_quantity: number;
+  id_card_remaining_quantity: number;
+  lanyard_remaining_quantity: number;
+  pending_orders_count: number;
+  orders: PendingOrderEntry[];
+}
+
+export interface PendingInOfficeSummaryResponse {
+  total_remaining_quantity: number;
+  total_id_card_remaining: number;
+  total_lanyard_remaining: number;
+  client_count: number;
+  order_count: number;
+  clients: PendingClientRemainingSummary[];
+}

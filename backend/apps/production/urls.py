@@ -10,6 +10,7 @@ from .views import (
     JobAssemblyReadyAPIView,
     JobAssemblyStartAPIView,
     JobCompleteProductionAPIView,
+    JobMakingUpdateAPIView,
     JobPrintingRunListCreateAPIView,
     PrintingPlanOverrideAPIView,
     ProductionJobDetailAPIView,
@@ -43,6 +44,8 @@ urlpatterns = [
     path("jobs/<uuid:pk>/assembly/ready/", JobAssemblyReadyAPIView.as_view(), name="production-assembly-ready"),
     path("jobs/<uuid:pk>/assembly/start/", JobAssemblyStartAPIView.as_view(), name="production-assembly-start"),
     path("jobs/<uuid:pk>/assembly/complete/", JobAssemblyCompleteAPIView.as_view(), name="production-assembly-complete"),
+    # Making Stage (In Office / By Labour)
+    path("jobs/<uuid:pk>/making/", JobMakingUpdateAPIView.as_view(), name="production-job-making"),
     # ID Card Completion & Dispatch Readiness
     path("jobs/<uuid:pk>/complete/", JobCompleteProductionAPIView.as_view(), name="production-job-complete"),
 ]

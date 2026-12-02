@@ -1,13 +1,6 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  ChevronDown,
-  CreditCard,
-  Printer,
-  Ribbon,
-  Truck,
-} from "lucide-react";
+import { Check, ChevronDown, CreditCard, Printer, Ribbon, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { productionService } from "@/services/productionService";
 import { useUiShellStore } from "@/hooks/useToastStore";
@@ -23,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { OrderItemProductionPanel } from "@/modules/production/OrderItemProductionPanel";
 import type { OrderDetailRecord, OrderItemRecord } from "@/types/orders";
+import type { MakingLocation, MakingStatus } from "@/types/production";
 
 interface OrderItemWorkflowTableProps {
   order: OrderDetailRecord;
@@ -42,89 +36,116 @@ export function OrderItemWorkflowTable({
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
-  // Quick Action Mutation: Mark / Approve Design
-  const approveDesignMutation = useMutation({
-    mutationFn: async ({ jobId }: { jobId: string }) => {
-      try {
-        await productionService.startDesign(jobId);
-      } catch {
-        // Already started, proceed to approve
-      }
-      return productionService.approveDesign(jobId);
+  const invalidateAll = () => {
+    void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["production"] });
+    void queryClient.invalidateQueries({ queryKey: ["clients"] });
+  };
+
+  // Step 1a: Send item for printing (in-progress placeholder run)
+  const sendToPrintMutation = useMutation({
+    mutationFn: async ({
+      job,
+      isLanyard,
+    }: {
+      job: NonNullable<OrderItemRecord["production_job"]>;
+      isLanyard: boolean;
+    }) => {
+      const plannedQty = Math.max(
+        1,
+        isLanyard ? job.planned_printing_quantity : job.required_quantity,
+      );
+      const plannedBatches = isLanyard ? Math.max(1, job.planned_batches) : 1;
+      return productionService.createPrintingRun(job.id, {
+        planned_batches: plannedBatches,
+        planned_quantity: plannedQty,
+        actual_printed_quantity: 0,
+        rejected_quantity: 0,
+        complete_immediately: false,
+        notes: "Sent for printing",
+      });
     },
     onSuccess: () => {
-      addToast({
-        title: "Design Approved",
-        description: "Item design has been approved successfully.",
-        variant: "success",
-      });
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      addToast({ title: "Sent for Printing", variant: "success" });
+      invalidateAll();
     },
     onError: (err) => {
       addToast({
-        title: "Could Not Approve Design",
-        description: err instanceof Error ? err.message : "Error updating design status",
+        title: "Could Not Update Printing",
+        description: err instanceof Error ? err.message : "Error sending to print",
         variant: "error",
       });
     },
   });
 
-  // Quick Action Mutation: Complete Lanyard Assembly
-  const completeAssemblyMutation = useMutation({
-    mutationFn: async ({ jobId, quantity }: { jobId: string; quantity: number }) => {
-      return productionService.completeAssembly(jobId, {
-        completed_assembly_quantity: quantity,
+  // Step 1b: Mark remaining printing output as Printed
+  const markPrintedMutation = useMutation({
+    mutationFn: async ({
+      job,
+      isLanyard,
+    }: {
+      job: NonNullable<OrderItemRecord["production_job"]>;
+      isLanyard: boolean;
+    }) => {
+      const targetPrintQty = isLanyard ? job.planned_printing_quantity : job.required_quantity;
+      const remainingToPrint = Math.max(1, targetPrintQty - job.successful_printed_quantity);
+      const batches = isLanyard
+        ? Math.max(1, Math.ceil(remainingToPrint / Math.max(1, job.batch_capacity || 30)))
+        : 1;
+      return productionService.createPrintingRun(job.id, {
+        planned_batches: batches,
+        planned_quantity: remainingToPrint,
+        actual_printed_quantity: remainingToPrint,
+        rejected_quantity: 0,
+        complete_immediately: true,
+        notes: "Marked printed from Order Details",
       });
     },
     onSuccess: () => {
-      addToast({
-        title: "Assembly Completed",
-        description: "Lanyard assembly marked as complete.",
-        variant: "success",
-      });
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      addToast({ title: "Marked as Printed", variant: "success" });
+      invalidateAll();
     },
     onError: (err) => {
       addToast({
-        title: "Could Not Complete Assembly",
-        description: err instanceof Error ? err.message : "Error updating assembly status",
+        title: "Could Not Mark Printed",
+        description: err instanceof Error ? err.message : "Error completing printing",
         variant: "error",
       });
     },
   });
 
-  // Quick Action Mutation: Complete ID Card Production
-  // Records any remaining unprinted units automatically if not yet printed, then marks ready for packing/dispatch.
-  const completeIdCardMutation = useMutation({
-    mutationFn: async ({ job }: { job: NonNullable<OrderItemRecord["production_job"]> }) => {
-      const remainingToPrint = Math.max(0, job.required_quantity - job.successful_printed_quantity);
-      if (remainingToPrint > 0) {
-        await productionService.createPrintingRun(job.id, {
-          planned_quantity: remainingToPrint,
-          actual_printed_quantity: remainingToPrint,
-          rejected_quantity: 0,
-          complete_immediately: true,
-        });
-      }
-      return productionService.completeIdCardProduction(job.id, {
-        ready_for_packing_quantity: job.required_quantity,
+  // Step 2: Update Making (In Office vs By Labour, and status Not Started / In Progress / Done)
+  const updateMakingMutation = useMutation({
+    mutationFn: async ({
+      jobId,
+      making_location,
+      making_status,
+    }: {
+      jobId: string;
+      making_location?: MakingLocation;
+      making_status?: MakingStatus;
+    }) => {
+      return productionService.updateMaking(jobId, {
+        making_location,
+        making_status,
       });
     },
-    onSuccess: () => {
-      addToast({
-        title: "Production Completed",
-        description: "ID Card production completed and ready for packing/dispatch.",
-        variant: "success",
-      });
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["production"] });
+    onSuccess: (_data, vars) => {
+      const msg =
+        vars.making_status === "completed"
+          ? "Making marked Done — ready for dispatch"
+          : vars.making_status === "in_progress"
+            ? "Making marked In Progress"
+            : vars.making_location === "in_office"
+              ? "Assigned making: In Office"
+              : "Assigned making: By Labour";
+      addToast({ title: msg, variant: "success" });
+      invalidateAll();
     },
     onError: (err) => {
       addToast({
-        title: "Could Not Complete Production",
-        description: err instanceof Error ? err.message : "Error completing card production",
+        title: "Could Not Update Making",
+        description: err instanceof Error ? err.message : "Error updating making status",
         variant: "error",
       });
     },
@@ -134,324 +155,402 @@ export function OrderItemWorkflowTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-10 px-3 text-center">#</TableHead>
-          <TableHead className="min-w-[190px] px-3">Item &amp; Specifications</TableHead>
-          <TableHead className="px-3 text-right">Ordered</TableHead>
-          <TableHead className="px-3 text-right">Ready</TableHead>
-          <TableHead className="px-3 text-right">Shipped</TableHead>
-          <TableHead className="px-2.5 text-center">1. Design</TableHead>
-          <TableHead className="px-2.5 text-center">2. Printing</TableHead>
-          <TableHead className="px-2.5 text-center">3. Assembly</TableHead>
-          <TableHead className="px-2.5 text-center">4. Dispatch</TableHead>
-          <TableHead className="px-3 text-right">Details</TableHead>
+          <TableHead className="w-9 px-2 text-center">#</TableHead>
+          <TableHead className="min-w-[155px] px-2.5">Item</TableHead>
+          <TableHead className="px-2 text-right">Ordered</TableHead>
+          <TableHead className="px-2 text-center">1. Printing</TableHead>
+          <TableHead className="px-2 text-center">2. Making</TableHead>
+          <TableHead className="px-2 text-center">3. Dispatch</TableHead>
+          <TableHead className="px-2 text-right">Gone / In Office</TableHead>
+          <TableHead className="w-20 px-2.5 text-right">Details</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-            {order.items.map((item) => {
-              const isCard = item.category === "id_card";
-              const isLanyard = item.category === "lanyard";
-              const job = item.production_job;
-              const isExpanded = Boolean(expandedItemLines[item.line_number]);
+        {order.items.map((item) => {
+          const isCard = item.category === "id_card";
+          const isLanyard = item.category === "lanyard";
+          const job = item.production_job;
+          const isExpanded = Boolean(expandedItemLines[item.line_number]);
 
-              // Stage completion statuses
-              const isDesignDone = job
-                ? job.design_status === "approved" || job.design_status === "completed"
-                : false;
-              const isPrintingDone = job ? job.printing_status === "completed" : false;
-              const isAssemblyDone = isLanyard
-                ? job?.assembly_status === "completed"
-                : true; // Not applicable for ID Cards
-              const isReadyForDispatch = Boolean(
-                job?.is_ready_for_dispatch || job?.is_production_completed,
-              );
-              const isDispatched =
-                item.dispatched_quantity >= item.ordered_quantity && item.ordered_quantity > 0;
+          const printingStatus = job?.printing_status || "not_started";
+          const isCarriedOnly =
+            Boolean(job && job.required_quantity === 0) &&
+            (item.allocated_from_surplus_quantity ?? 0) > 0;
+          const isPrintingDone = Boolean(
+            isCarriedOnly ||
+              printingStatus === "completed" ||
+              (job && job.required_quantity > 0 && job.successful_printed_quantity >= job.required_quantity),
+          );
+          const isSentForPrint =
+            !isPrintingDone &&
+            (printingStatus === "in_progress" || printingStatus === "partially_printed");
 
-              // Compute stages complete count for mini-progress indicator
-              const totalStages = isLanyard ? 4 : 3;
-              let stagesDone = 0;
-              if (isDesignDone) stagesDone++;
-              if (isPrintingDone) stagesDone++;
-              if (isLanyard && isAssemblyDone) stagesDone++;
-              if (isDispatched) stagesDone++;
+          const makingLoc = job?.making_location || "";
+          const makingStatus = job?.making_status || "not_started";
+          const isMakingDone = Boolean(
+            makingStatus === "completed" ||
+              job?.is_production_completed ||
+              job?.is_ready_for_dispatch,
+          );
+          const isMakingInProgress = !isMakingDone && makingStatus === "in_progress";
 
-              return (
-                <React.Fragment key={item.id}>
-                  <TableRow
-                    className={cn(
-                      "transition-colors hover:bg-slate-50/70 border-b border-slate-100",
-                      isExpanded && "bg-blue-50/25 border-l-4 border-l-blue-600",
-                    )}
-                  >
-                    {/* Line # */}
-                    <TableCell className="w-10 px-2 text-center">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
-                        {item.line_number}
+          const isDispatched =
+            item.dispatched_quantity >= item.ordered_quantity && item.ordered_quantity > 0;
+          const extraInOffice = item.available_surplus_quantity ?? 0;
+          const dueToSend = item.remaining_quantity;
+
+          return (
+            <React.Fragment key={item.id}>
+              <TableRow
+                className={cn(
+                  "border-b border-slate-100 transition-colors hover:bg-slate-50/70",
+                  isExpanded && "border-l-4 border-l-blue-600 bg-blue-50/25",
+                )}
+              >
+                {/* # */}
+                <TableCell className="w-10 px-2 text-center">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
+                    {item.line_number}
+                  </span>
+                </TableCell>
+
+                {/* Item & Specs */}
+                <TableCell className="px-3">
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {item.item_name}
                       </span>
-                    </TableCell>
+                      <Badge
+                        variant="neutral"
+                        className={cn(
+                          "h-4 px-1.5 py-0 text-[10px] font-semibold",
+                          isCard
+                            ? "border-indigo-200/80 bg-indigo-50 text-indigo-700"
+                            : "border-purple-200/80 bg-purple-50 text-purple-700",
+                        )}
+                      >
+                        {isCard ? (
+                          <CreditCard className="mr-1 inline h-2.5 w-2.5" />
+                        ) : (
+                          <Ribbon className="mr-1 inline h-2.5 w-2.5" />
+                        )}
+                        {isCard ? "ID Card" : "Lanyard"}
+                      </Badge>
+                    </div>
 
-                    {/* Item Name, Badge & Specs */}
-                    <TableCell className="px-2.5">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold text-slate-900 text-sm">
-                            {item.item_name}
-                          </span>
-                          <Badge
-                            variant="neutral"
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span className="max-w-[210px] truncate">
+                        {isCard ? (
+                          <>
+                            {item.card_orientation_label} &bull; {item.card_printing_label}
+                            {item.holder_requirement !== "not_selected" &&
+                              item.holder_requirement !== "not_required" &&
+                              ` • ${item.holder_requirement_label}`}
+                          </>
+                        ) : (
+                          <>
+                            {item.lanyard_size_option_detail?.name || "16 mm"}
+                            {item.hook_requirement !== "not_required" &&
+                              item.hook_requirement !== "not_selected" &&
+                              ` • ${item.hook_requirement_label}`}
+                          </>
+                        )}
+                      </span>
+                      {(item.allocated_from_surplus_quantity ?? 0) > 0 ? (
+                        <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10.5px] font-medium text-blue-700">
+                          {item.allocated_from_surplus_quantity} from {order.original_order_number || "prev"}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </TableCell>
+
+                {/* Ordered Qty */}
+                <TableCell className="px-3 text-right text-[13px] font-semibold text-slate-900 tabular-nums">
+                  {item.ordered_quantity.toLocaleString("en-IN")}
+                </TableCell>
+
+                {/* 1. Printing (Not Sent -> In Printing -> Printed) */}
+                <TableCell className="px-2.5 text-center whitespace-nowrap">
+                  {isCarriedOnly ? (
+                    <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                      <Check className="h-3 w-3 stroke-[2.5]" />
+                      <span>From Stock</span>
+                    </div>
+                  ) : isPrintingDone && job ? (
+                    <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                      <Check className="h-3 w-3 stroke-[2.5]" />
+                      <span>Printed ({job.successful_printed_quantity.toLocaleString("en-IN")})</span>
+                    </div>
+                  ) : isSentForPrint && job ? (
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <span className="text-[11px] font-medium text-blue-700">
+                        {job.successful_printed_quantity > 0
+                          ? `In Print (${job.successful_printed_quantity}/${job.required_quantity})`
+                          : "Sent to Print"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => markPrintedMutation.mutate({ job, isLanyard })}
+                        disabled={markPrintedMutation.isPending || isCancelled}
+                        data-testid={`mark-printed-btn-${item.line_number}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+                      >
+                        <Check className="h-3 w-3" />
+                        <span>Mark Printed</span>
+                      </button>
+                    </div>
+                  ) : job ? (
+                    <button
+                      type="button"
+                      onClick={() => sendToPrintMutation.mutate({ job, isLanyard })}
+                      disabled={sendToPrintMutation.isPending || isCancelled}
+                      data-testid={`send-to-print-btn-${item.line_number}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
+                    >
+                      <Printer className="h-3 w-3" />
+                      <span>Send to Print</span>
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-300">—</span>
+                  )}
+                </TableCell>
+
+                {/* 2. Making (In Office vs By Labour + status) */}
+                <TableCell className="px-2.5 text-center whitespace-nowrap">
+                  {job ? (
+                    <div className="inline-flex flex-col items-center gap-1.5">
+                      {/* Mode toggle: In Office | By Labour */}
+                      {!isMakingDone ? (
+                        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: "in_office",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-office-btn-${item.line_number}`}
                             className={cn(
-                              "text-[10px] px-1.5 py-0 h-4 font-semibold",
-                              isCard
-                                ? "bg-indigo-50 text-indigo-700 border-indigo-200/80"
-                                : "bg-purple-50 text-purple-700 border-purple-200/80",
+                              "rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                              makingLoc === "in_office"
+                                ? "bg-blue-600 text-white shadow-xs"
+                                : "text-slate-600 hover:text-slate-900",
                             )}
                           >
-                            {isCard ? (
-                              <CreditCard className="mr-1 h-2.5 w-2.5 inline" />
-                            ) : (
-                              <Ribbon className="mr-1 h-2.5 w-2.5 inline" />
+                            Office
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: "by_labour",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-labour-btn-${item.line_number}`}
+                            className={cn(
+                              "rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                              makingLoc === "by_labour"
+                                ? "bg-blue-600 text-white shadow-xs"
+                                : "text-slate-600 hover:text-slate-900",
                             )}
-                            {isCard ? "ID Card" : "Lanyard"}
-                          </Badge>
+                          >
+                            Labour
+                          </button>
                         </div>
+                      ) : null}
 
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <span className="truncate max-w-[220px]">
-                            {isCard ? (
-                              <>
-                                {item.card_orientation_label} &bull; {item.card_printing_label}
-                                {item.holder_requirement !== "not_selected" &&
-                                  item.holder_requirement !== "not_required" &&
-                                  ` • ${item.holder_requirement_label}`}
-                              </>
-                            ) : (
-                              <>
-                                {item.lanyard_size_option_detail?.name || "16 mm"}
-                                {item.hook_requirement !== "not_required" &&
-                                  item.hook_requirement !== "not_selected" &&
-                                  ` • ${item.hook_requirement_label}`}
-                              </>
-                            )}
-                          </span>
-                          <span className="text-slate-300">&bull;</span>
-                          <span className="text-[11px] font-medium text-slate-600">
-                            {stagesDone}/{totalStages} done
-                          </span>
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    {/* Ordered Qty */}
-                    <TableCell className="w-16 px-2 text-right tabular-nums font-semibold text-slate-900 text-[13px]">
-                      {item.ordered_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-
-                    {/* Produced Qty */}
-                    <TableCell className="w-16 px-2 text-right tabular-nums font-bold text-blue-700 text-[13px]">
-                      {item.prepared_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-
-                    {/* Dispatched Qty */}
-                    <TableCell className="w-16 px-2 text-right tabular-nums font-bold text-emerald-700 text-[13px]">
-                      {item.dispatched_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-
-                    {/* 1. Design Column */}
-                    <TableCell className="px-2.5 text-center whitespace-nowrap">
-                      {isDesignDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                      {/* Making Status */}
+                      {isMakingDone ? (
+                        <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                           <Check className="h-3 w-3 stroke-[2.5]" />
-                          <span>Approved</span>
-                        </div>
-                      ) : job ? (
-                        <button
-                          type="button"
-                          onClick={() => approveDesignMutation.mutate({ jobId: job.id })}
-                          disabled={approveDesignMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                          title="Click checkbox to mark Design as Approved"
-                        >
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
-                            <Check className="h-2 w-2 stroke-[2] opacity-0 group-hover:opacity-100 text-blue-700 transition-opacity" />
-                          </span>
-                          <span>{job.design_status === "in_progress" ? "Approve" : "Mark Done"}</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-300 select-none">—</span>
-                      )}
-                    </TableCell>
-
-                    {/* 2. Printing Column */}
-                    <TableCell className="px-2.5 text-center whitespace-nowrap">
-                      {isPrintingDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
-                          <Check className="h-3 w-3 stroke-[2.5]" />
-                          <span>Printed</span>
-                        </div>
-                      ) : !isDesignDone ? (
-                        <span className="text-xs text-slate-300 select-none">—</span>
-                      ) : isCard && isReadyForDispatch ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
-                          <Check className="h-3 w-3 stroke-[2.5]" />
-                          <span>Ready</span>
-                        </div>
-                      ) : isCard && job ? (
-                        <button
-                          type="button"
-                          onClick={() => completeIdCardMutation.mutate({ job })}
-                          disabled={completeIdCardMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                          title="Click to complete remaining printing and mark ready for dispatch"
-                        >
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
-                            <Check className="h-2 w-2 stroke-[2] opacity-0 group-hover:opacity-100 text-blue-700 transition-opacity" />
-                          </span>
                           <span>
-                            {job.successful_printed_quantity > 0
-                              ? `Print (${job.successful_printed_quantity}/${job.required_quantity})`
-                              : "Mark Printed"}
+                            {makingLoc === "by_labour" ? "Labour" : "Office"} &middot; Done
                           </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onToggleItemExpansion(item.line_number)}
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-50/90 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 hover:bg-blue-100 transition whitespace-nowrap"
-                        >
-                          <Printer className="h-3 w-3" />
-                          <span>
-                            {job && job.successful_printed_quantity > 0
-                              ? `Runs (${job.successful_printed_quantity}/${job.required_quantity})`
-                              : "Print Runs"}
-                          </span>
-                        </button>
-                      )}
-                    </TableCell>
-
-                    {/* 3. Assembly Column */}
-                    <TableCell className="px-2.5 text-center whitespace-nowrap">
-                      {!isLanyard ? (
-                        <span className="text-xs text-slate-400 select-none">N/A</span>
-                      ) : isAssemblyDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
-                          <Check className="h-3 w-3 stroke-[2.5]" />
-                          <span>Assembled</span>
                         </div>
                       ) : !isPrintingDone ? (
-                        <span className="text-xs text-slate-300 select-none">—</span>
-                      ) : job ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            completeAssemblyMutation.mutate({
-                              jobId: job.id,
-                              quantity: item.ordered_quantity,
-                            })
-                          }
-                          disabled={completeAssemblyMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-600 hover:bg-emerald-50/80 hover:text-emerald-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                          title="Click checkbox to mark Assembly as Complete"
-                        >
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-emerald-600 group-hover:bg-emerald-100">
-                            <Check className="h-2 w-2 stroke-[2] opacity-0 group-hover:opacity-100 text-emerald-700 transition-opacity" />
-                          </span>
-                          <span>Mark Done</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-300 select-none">—</span>
-                      )}
-                    </TableCell>
-
-                    {/* 4. Dispatch Column */}
-                    <TableCell className="px-2.5 text-center whitespace-nowrap">
-                      {isDispatched ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
-                          <Check className="h-3 w-3 stroke-[2.5]" />
-                          <span>Dispatched</span>
+                        <span className="text-[11px] text-slate-400">After print</span>
+                      ) : isMakingInProgress ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-blue-700">Making</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: (makingLoc || "in_office") as MakingLocation,
+                                making_status: "completed",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-done-btn-${item.line_number}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            <Check className="h-3 w-3" />
+                            <span>Done</span>
+                          </button>
                         </div>
-                      ) : isReadyForDispatch ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenDispatchModal(item)}
-                          disabled={isCancelled}
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-50/90 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 transition hover:bg-blue-100 active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                        >
-                          <Truck className="h-3 w-3 text-blue-600" />
-                          <span>{item.dispatched_quantity > 0 ? `Ship (${item.dispatched_quantity})` : "Dispatch"}</span>
-                        </button>
-                      ) : isCard && isPrintingDone && job ? (
-                        <button
-                          type="button"
-                          onClick={() => completeIdCardMutation.mutate({ job })}
-                          disabled={completeIdCardMutation.isPending || isCancelled}
-                          className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 transition hover:bg-amber-100 active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                          title="Mark ID Card batch ready for packing and dispatch"
-                        >
-                          <Check className="h-3 w-3" />
-                          <span>Mark Ready</span>
-                        </button>
+                      ) : !makingLoc ? (
+                        <span className="text-[11px] font-medium text-amber-700">
+                          Pick Office / Labour
+                        </span>
                       ) : (
-                        <span className="text-xs text-slate-300 select-none">—</span>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: makingLoc as MakingLocation,
+                                making_status: "in_progress",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-start-btn-${item.line_number}`}
+                            className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-500 hover:text-blue-700 disabled:opacity-50"
+                          >
+                            Start
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: makingLoc as MakingLocation,
+                                making_status: "completed",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-done-btn-${item.line_number}`}
+                            className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            <Check className="h-3 w-3" />
+                            <span>Done</span>
+                          </button>
+                        </div>
                       )}
-                    </TableCell>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-300">—</span>
+                  )}
+                </TableCell>
 
-                    {/* Details Column with test ID preservation */}
-                    <TableCell className="w-20 px-2 text-center">
-                      {job ? (
+                {/* 3. Completed & Dispatch */}
+                <TableCell className="px-2.5 text-center whitespace-nowrap">
+                  {!isMakingDone ? (
+                    <span className="text-xs text-slate-400">Not Completed</span>
+                  ) : isDispatched ? (
+                    <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                      <Check className="h-3 w-3 stroke-[2.5]" />
+                      <span>Dispatched</span>
+                    </div>
+                  ) : (
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <span className="text-[11px] font-medium text-emerald-700">Completed</span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDispatchModal(item)}
+                        disabled={isCancelled}
+                        data-testid={`dispatch-item-btn-${item.line_number}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 transition hover:bg-blue-100 disabled:opacity-50"
+                      >
+                        <Truck className="h-3 w-3 text-blue-600" />
+                        <span>Dispatch</span>
+                      </button>
+                    </div>
+                  )}
+                </TableCell>
+
+                {/* Gone / Remaining in Office */}
+                <TableCell className="px-2 text-right whitespace-nowrap">
+                  <div className="space-y-0.5 text-xs tabular-nums">
+                    <p
+                      className={cn(
+                        "font-semibold",
+                        item.dispatched_quantity > 0 ? "text-emerald-700" : "text-slate-600",
+                      )}
+                    >
+                      {item.dispatched_quantity.toLocaleString("en-IN")} gone
+                    </p>
+                    {dueToSend > 0 && extraInOffice > 0 ? (
+                      <p className="text-[11px] text-amber-700">
+                        {dueToSend.toLocaleString("en-IN")} due (+{extraInOffice.toLocaleString("en-IN")} extra)
+                      </p>
+                    ) : extraInOffice > 0 ? (
+                      <p className="text-[11px] font-medium text-blue-700">
+                        {extraInOffice.toLocaleString("en-IN")} in office
+                      </p>
+                    ) : dueToSend > 0 ? (
+                      <p className="text-[11px] text-slate-500">
+                        {dueToSend.toLocaleString("en-IN")} {isMakingDone ? "in office" : "pending"}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">0 in office</p>
+                    )}
+                  </div>
+                </TableCell>
+
+                {/* Details */}
+                <TableCell className="w-20 px-2.5 text-right">
+                  {job ? (
+                    <Button
+                      size="sm"
+                      variant={isExpanded ? "secondary" : "outline"}
+                      onClick={() => onToggleItemExpansion(item.line_number)}
+                      data-testid={`open-production-job-${item.line_number}`}
+                      className={cn(
+                        "h-7 gap-1 rounded-[6px] px-2.5 text-xs font-medium transition-all",
+                        isExpanded && "border-blue-300 bg-blue-50 font-semibold text-blue-800",
+                      )}
+                    >
+                      <Printer className="h-3 w-3" />
+                      <span>{isExpanded ? "Close" : "Details"}</span>
+                      <ChevronDown
+                        className={cn(
+                          "h-3 w-3 transition-transform",
+                          isExpanded && "rotate-180",
+                        )}
+                      />
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+
+              {isExpanded && job ? (
+                <TableRow className="border-b border-slate-200 bg-slate-50/50">
+                  <TableCell colSpan={8} className="p-3.5 pt-2">
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm animate-in fade-in-0 duration-200">
+                      <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                          {item.item_name} &bull; Order Step Details
+                        </span>
                         <Button
                           size="sm"
-                          variant={isExpanded ? "secondary" : "outline"}
+                          variant="ghost"
                           onClick={() => onToggleItemExpansion(item.line_number)}
-                          data-testid={`open-production-job-${item.line_number}`}
-                          className={cn(
-                            "h-7 px-2.5 text-xs font-medium gap-1 rounded-[6px] transition-all",
-                            isExpanded && "bg-blue-50 text-blue-800 border-blue-300 font-semibold",
-                          )}
+                          className="h-6 px-2 text-xs text-slate-500 hover:text-slate-800"
                         >
-                          <Printer className="h-3 w-3" />
-                          <span>{isExpanded ? "Close" : "Details"}</span>
-                          <ChevronDown
-                            className={cn(
-                              "h-3 w-3 transition-transform",
-                              isExpanded && "rotate-180",
-                            )}
-                          />
+                          Close Details
                         </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-
-                  {/* Expandable Detailed Production Workspace (Batch Calculator & Runs) */}
-                  {isExpanded && job ? (
-                    <TableRow className="bg-slate-50/50 border-b border-slate-200">
-                      <TableCell colSpan={10} className="p-3.5 pt-2">
-                        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm animate-in fade-in-0 duration-200">
-                          <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                              {item.item_name} &bull; Detailed Production Tools
-                            </span>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => onToggleItemExpansion(item.line_number)}
-                              className="h-6 px-2 text-xs text-slate-500 hover:text-slate-800"
-                            >
-                              Close Details
-                            </Button>
-                          </div>
-                          <OrderItemProductionPanel
-                            jobId={job.id}
-                            showAssembly={isLanyard}
-                            showHistory={true}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </React.Fragment>
-              );
-            })}
-          </TableBody>
-        </Table>
+                      </div>
+                      <OrderItemProductionPanel
+                        jobId={job.id}
+                        showAssembly={false}
+                        showHistory={true}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </React.Fragment>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

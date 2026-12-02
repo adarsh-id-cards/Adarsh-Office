@@ -100,50 +100,26 @@ class TestProductionManagement:
         student_item = order["items"][0]
         job_id = student_item["production_job"]["id"]
 
-        # 1. Attempting printing before design approval is rejected
+        # 1. Orders enter after design is final, so Printing is immediately ready
+        assert student_item["production_job"]["current_stage"] == ProductionStage.PRINTING
         runs_url = reverse("v1:production-job-printing-runs", kwargs={"pk": job_id})
-        early_print = self.api.post(
+
+        # 2. Send to Print (in-progress placeholder run) -> Partial printing -> Final run
+        sent_run = self.api.post(
             runs_url,
-            {"actual_printed_quantity": 400, "rejected_quantity": 0},
+            {
+                "planned_quantity": 1000,
+                "actual_printed_quantity": 0,
+                "rejected_quantity": 0,
+                "complete_immediately": False,
+                "notes": "Sent to print floor",
+            },
             format="json",
         )
-        assert early_print.status_code == status.HTTP_400_BAD_REQUEST
+        assert sent_run.status_code == status.HTTP_201_CREATED
+        assert sent_run.json()["printing_status"] == PrintingStatus.IN_PROGRESS
 
-        # 2. Design lifecycle: Start -> Review -> Approve -> Complete
-        start_res = self.api.post(
-            reverse("v1:production-design-start", kwargs={"pk": job_id}),
-            {"notes": "Preparing student template", "design_reference": "ART-STU-1001"},
-            format="json",
-        )
-        assert start_res.status_code == status.HTTP_200_OK
-        assert start_res.json()["design_status"] == DesignStatus.IN_PROGRESS
-
-        review_res = self.api.post(
-            reverse("v1:production-design-review", kwargs={"pk": job_id}),
-            {"notes": "Sent proof to principal"},
-            format="json",
-        )
-        assert review_res.status_code == status.HTTP_200_OK
-        assert review_res.json()["design_status"] == DesignStatus.REVIEW_REQUIRED
-
-        approve_res = self.api.post(
-            reverse("v1:production-design-approve", kwargs={"pk": job_id}),
-            {"notes": "Principal approved proof"},
-            format="json",
-        )
-        assert approve_res.status_code == status.HTTP_200_OK
-        assert approve_res.json()["design_status"] == DesignStatus.APPROVED
-
-        comp_design_res = self.api.post(
-            reverse("v1:production-design-complete", kwargs={"pk": job_id}),
-            {"notes": "Print-ready PDF exported"},
-            format="json",
-        )
-        assert comp_design_res.status_code == status.HTTP_200_OK
-        assert comp_design_res.json()["design_status"] == DesignStatus.COMPLETED
-        assert comp_design_res.json()["current_stage"] == ProductionStage.PRINTING
-
-        # 3. Partial printing across 3 runs (400 + 350 + 250 = 1,000 good; plus 15 rejected/wasted)
+        # 3. Partial printing across runs (400 completes open placeholder + 350 + 250 = 1,000 good; plus 15 rejected/wasted)
         run1 = self.api.post(
             runs_url,
             {"actual_printed_quantity": 400, "rejected_quantity": 0, "notes": "Batch 1"},
@@ -152,6 +128,7 @@ class TestProductionManagement:
         assert run1.status_code == status.HTTP_201_CREATED
         assert run1.json()["printing_status"] == PrintingStatus.PARTIALLY_PRINTED
         assert run1.json()["successful_printed_quantity"] == 400
+        assert run1.json()["printing_runs_count"] == 1
 
         run2 = self.api.post(
             runs_url,
@@ -204,16 +181,27 @@ class TestProductionManagement:
         )
         assert immutable_retry.status_code == status.HTTP_400_BAD_REQUEST
 
-        # 4. Mark ID Card production completed and ready for packing/dispatch
+        # 4. Making stage for ID Card: set In Office -> Start -> Complete (or complete endpoint)
+        making_url = reverse("v1:production-job-making", kwargs={"pk": job_id})
+        mk_start = self.api.post(
+            making_url,
+            {"making_location": "in_office", "making_status": "in_progress", "making_notes": "Cutting & pasting"},
+            format="json",
+        )
+        assert mk_start.status_code == status.HTTP_200_OK
+        assert mk_start.json()["making_location"] == "in_office"
+        assert mk_start.json()["making_status"] == "in_progress"
+
         final_comp = self.api.post(
-            complete_url,
-            {"ready_for_packing_quantity": 1000, "notes": "Verified and boxed for packing"},
+            making_url,
+            {"making_location": "in_office", "making_status": "completed"},
             format="json",
         )
         assert final_comp.status_code == status.HTTP_200_OK
         assert final_comp.json()["is_production_completed"] is True
         assert final_comp.json()["is_ready_for_dispatch"] is True
         assert final_comp.json()["ready_for_packing_quantity"] == 1000
+        assert final_comp.json()["making_status"] == "completed"
 
     def test_lanyard_batch_calculations_for_12mm_16mm_20mm_and_override(self) -> None:
         order_url = reverse("v1:order-list-create")
@@ -296,11 +284,7 @@ class TestProductionManagement:
         staff_job_id = order["items"][1]["production_job"]["id"]
         lanyard_job_id = order["items"][2]["production_job"]["id"]
 
-        # Advance Lanyard through Stage 1 (Design) -> Stage 2 (Printing) -> Stage 3 (Assembly) -> Stage 4 (Dispatch)
-        self.api.post(reverse("v1:production-design-start", kwargs={"pk": lanyard_job_id}), format="json")
-        self.api.post(reverse("v1:production-design-complete", kwargs={"pk": lanyard_job_id}), format="json")
-
-        # Print 34 batches (1,020 gross, 8 rejected/wasted = 1,012 good; 12 actual printed surplus)
+        # Print 34 batches directly (no Design step required; 1,020 gross, 8 rejected = 1,012 good; 12 surplus)
         lanyard_print_res = self.api.post(
             reverse("v1:production-job-printing-runs", kwargs={"pk": lanyard_job_id}),
             {
@@ -319,24 +303,25 @@ class TestProductionManagement:
         assert l_data["assembly_status"] == AssemblyStatus.READY_FOR_ASSEMBLY
         assert l_data["is_assembly_ready"] is True
 
-        # Start assembly (partial: 600 of 1,000)
-        asm_start_res = self.api.post(
-            reverse("v1:production-assembly-start", kwargs={"pk": lanyard_job_id}),
-            {"completed_assembly_quantity": 600, "notes": "First 600 stitched"},
+        # Assign Lanyard making By Labour & mark In Progress
+        mk_res = self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": lanyard_job_id}),
+            {"making_location": "by_labour", "making_status": "in_progress", "making_notes": "Ramesh Labour"},
             format="json",
         )
-        assert asm_start_res.status_code == status.HTTP_200_OK
-        assert asm_start_res.json()["assembly_status"] == AssemblyStatus.PARTIALLY_COMPLETED
+        assert mk_res.status_code == status.HTTP_200_OK
+        assert mk_res.json()["making_location"] == "by_labour"
+        assert mk_res.json()["making_status"] == "in_progress"
 
-        # Meanwhile, check Student ID and Staff ID remain completely untouched in Design (Not Started)
+        # Meanwhile, check Student ID and Staff ID remain untouched waiting at Printing
         student_detail = self.api.get(
             reverse("v1:production-job-detail", kwargs={"pk": student_job_id})
         ).json()
         staff_detail = self.api.get(
             reverse("v1:production-job-detail", kwargs={"pk": staff_job_id})
         ).json()
-        assert student_detail["design_status"] == DesignStatus.NOT_STARTED
-        assert staff_detail["design_status"] == DesignStatus.NOT_STARTED
+        assert student_detail["printing_status"] == PrintingStatus.NOT_STARTED
+        assert staff_detail["printing_status"] == PrintingStatus.NOT_STARTED
 
         # Complete Lanyard assembly (1,000 units)
         asm_comp_res = self.api.post(
@@ -407,14 +392,19 @@ class TestProductionManagement:
         assert code_res.status_code == status.HTTP_200_OK
         assert code_res.json()["count"] == 1
 
-        # Approving design marks design workflow stage completed
-        approve_res = self.api.post(
-            reverse("v1:production-design-approve", kwargs={"pk": card_job_id}),
+        # Workflow stages exclude removed Design step and show Printing -> Making -> Completed & Dispatch
+        detail_res = self.api.get(reverse("v1:production-job-detail", kwargs={"pk": card_job_id}))
+        assert detail_res.status_code == status.HTTP_200_OK
+        stage_keys = [s["key"] for s in detail_res.json()["workflow_stages"]]
+        assert stage_keys == ["printing", "making", "dispatch"]
+
+        # Reject invalid making_location
+        bad_making = self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": card_job_id}),
+            {"making_location": "unknown_place"},
             format="json",
         )
-        assert approve_res.status_code == status.HTTP_200_OK
-        design_stage = next(s for s in approve_res.json()["workflow_stages"] if s["key"] == "design")
-        assert design_stage["is_completed"] is True
+        assert bad_making.status_code == status.HTTP_400_BAD_REQUEST
 
         # Non-integer numeric inputs return 400 Validation Error instead of ValueError 500
         bad_run = self.api.post(

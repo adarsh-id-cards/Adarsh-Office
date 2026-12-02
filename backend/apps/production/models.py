@@ -124,6 +124,18 @@ class AssemblyStatus(models.TextChoices):
     COMPLETED = "completed", "Completed"
 
 
+class MakingLocation(models.TextChoices):
+    UNASSIGNED = "", "Not Selected"
+    IN_OFFICE = "in_office", "In Office"
+    BY_LABOUR = "by_labour", "By Labour"
+
+
+class MakingStatus(models.TextChoices):
+    NOT_STARTED = "not_started", "Not Started"
+    IN_PROGRESS = "in_progress", "In Progress"
+    COMPLETED = "completed", "Done"
+
+
 class PrintingRunStatus(models.TextChoices):
     IN_PROGRESS = "in_progress", "In Progress"
     COMPLETED = "completed", "Completed"
@@ -141,7 +153,7 @@ class ProductionJob(TimeStampedUUIDModel):
     current_stage = models.CharField(
         max_length=32,
         choices=ProductionStage.choices,
-        default=ProductionStage.DESIGN,
+        default=ProductionStage.PRINTING,
         db_index=True,
         help_text="Active production workflow stage for this item.",
     )
@@ -282,6 +294,30 @@ class ProductionJob(TimeStampedUUIDModel):
         related_name="assembly_production_jobs",
     )
     assembly_notes = models.TextField(blank=True, default="")
+
+    # --- Making Stage (In Office vs By Labour — applies to both ID Cards & Lanyards) ---
+    making_location = models.CharField(
+        max_length=24,
+        choices=MakingLocation.choices,
+        blank=True,
+        default=MakingLocation.UNASSIGNED,
+        db_index=True,
+        help_text="Whether making/finishing work is done In Office or By Labour.",
+    )
+    making_status = models.CharField(
+        max_length=24,
+        choices=MakingStatus.choices,
+        default=MakingStatus.NOT_STARTED,
+        db_index=True,
+        help_text="Status of the making/finishing step (not_started, in_progress, completed).",
+    )
+    making_notes = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Optional worker/labour name or making notes.",
+    )
+    making_completed_at = models.DateTimeField(null=True, blank=True)
 
     # --- Completion & Basic Dispatch Readiness (Sections 3, 4, 6) ---
     is_production_completed = models.BooleanField(

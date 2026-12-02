@@ -6,18 +6,15 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
-  Edit3,
   ExternalLink,
   History,
   LayoutList,
-  MoreVertical,
   Plus,
   Printer,
   RefreshCw,
   Ribbon,
   Table as TableIcon,
   Truck,
-  XCircle,
 } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { ApiClientError } from "@/services/apiClient";
@@ -26,7 +23,6 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -79,20 +75,7 @@ export function OrderDetailPage(): React.ReactElement {
     return {};
   });
 
-  // More Actions dropdown toggle
-  const [isActionsMenuOpen, setIsActionsMenuOpen] = React.useState(false);
-  const actionsMenuRef = React.useRef<HTMLDivElement>(null);
-
-  // Dialog states
-  const [isCancelOpen, setIsCancelOpen] = React.useState(false);
-  const [cancelReason, setCancelReason] = React.useState("");
-  const [cancelError, setCancelError] = React.useState<string | null>(null);
-
-  const [isEditMetaOpen, setIsEditMetaOpen] = React.useState(false);
-  const [editExpectedDate, setEditExpectedDate] = React.useState("");
-  const [editNotes, setEditNotes] = React.useState("");
-  const [editMetaError, setEditMetaError] = React.useState<string | null>(null);
-
+  // Dispatch dialog state
   const [editingItem, setEditingItem] = React.useState<OrderItemRecord | null>(null);
   const [editDispatchedQty, setEditDispatchedQty] = React.useState(0);
   const [itemQtyError, setItemQtyError] = React.useState<string | null>(null);
@@ -106,17 +89,6 @@ export function OrderDetailPage(): React.ReactElement {
     queryFn: () => orderService.getOrder(orderId!),
     enabled: Boolean(orderId),
   });
-
-  // Close actions menu on outside click
-  React.useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
-        setIsActionsMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
 
   const handledDispatchItemRef = React.useRef<string | null>(null);
 
@@ -217,39 +189,6 @@ export function OrderDetailPage(): React.ReactElement {
     },
   });
 
-  const cancelMutation = useMutation({
-    mutationFn: (reason: string) => orderService.cancelOrder(orderId!, reason),
-    onSuccess: (updated) => {
-      refreshOrderQueries();
-      addToast({
-        title: `Order ${updated.order_number} Cancelled`,
-        variant: "warning",
-      });
-      setIsCancelOpen(false);
-      setCancelReason("");
-      setCancelError(null);
-    },
-    onError: (err) => {
-      setCancelError(err instanceof ApiClientError ? err.message : "Could not cancel order.");
-    },
-  });
-
-  const updateMetaMutation = useMutation({
-    mutationFn: () =>
-      orderService.updateOrder(orderId!, {
-        expected_completion_date: editExpectedDate || null,
-        notes: editNotes.trim(),
-      }),
-    onSuccess: () => {
-      refreshOrderQueries();
-      addToast({ title: "Order Details Updated", variant: "success" });
-      setIsEditMetaOpen(false);
-    },
-    onError: (err) => {
-      setEditMetaError(err instanceof ApiClientError ? err.message : "Could not update order.");
-    },
-  });
-
   const updateItemQtyMutation = useMutation({
     mutationFn: () =>
       orderService.updateOrderItemQuantities(editingItem!.id, {
@@ -337,10 +276,9 @@ export function OrderDetailPage(): React.ReactElement {
           </p>
         </div>
 
-        {/* Header Right Actions */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Primary Action: Confirm Order (only if draft) */}
-          {order.status === "draft" ? (
+        {/* Header Right: Confirm Draft only */}
+        {order.status === "draft" ? (
+          <div className="flex items-center gap-2">
             <Button
               size="sm"
               onClick={() => confirmMutation.mutate()}
@@ -350,81 +288,8 @@ export function OrderDetailPage(): React.ReactElement {
               <CheckCircle2 className="h-3.5 w-3.5" />
               Confirm Order
             </Button>
-          ) : null}
-
-          {/* More Actions Dropdown */}
-          <div className="relative" ref={actionsMenuRef}>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsActionsMenuOpen((prev) => !prev)}
-              aria-label="More actions"
-              data-testid="order-actions-menu-trigger"
-            >
-              <MoreVertical className="h-3.5 w-3.5" />
-              Actions
-              <ChevronDown className="h-3 w-3" />
-            </Button>
-
-            {isActionsMenuOpen && (
-              <div className="absolute right-0 z-30 mt-1 w-52 rounded-[10px] border border-slate-200 bg-white p-1.5 shadow-lg ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95">
-                {!isCancelled && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        setEditExpectedDate(order.expected_completion_date || "");
-                        setEditNotes(order.notes || "");
-                        setEditMetaError(null);
-                        setIsEditMetaOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                    >
-                      <Edit3 className="h-3.5 w-3.5 text-slate-500" />
-                      Edit Order Details
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        navigate(
-                          `/orders/new?clientId=${order.client}&continueOrderId=${order.id}`,
-                        );
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                      data-testid="create-continuation-from-order-btn"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
-                      Continue in New Order
-                    </button>
-                  </>
-                )}
-
-                {order.allowed_transitions.includes("cancelled") && (
-                  <>
-                    <div className="my-1 border-t border-slate-100" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        setCancelReason("");
-                        setCancelError(null);
-                        setIsCancelOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
-                      data-testid="open-cancel-order-btn"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Cancel Order
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
           </div>
-        </div>
+        ) : null}
       </div>
 
       {/* Continuation or Cancellation Banners */}
@@ -462,66 +327,7 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* 2. UNIFIED METRICS STRIP */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5">
-        <div className="grid grid-cols-2 divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-2 sm:px-5 sm:first:pl-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Ordered Quantity
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {order.total_ordered_quantity.toLocaleString("en-IN")}
-              </span>
-              <span className="text-xs text-slate-400">pcs</span>
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">{order.items.length} item line(s)</p>
-          </div>
-
-          <div className="p-2 sm:px-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Produced / Ready
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-2xl font-semibold tracking-tight text-blue-600 tabular-nums">
-                {order.total_prepared_quantity.toLocaleString("en-IN")}
-              </span>
-              <span className="text-xs text-slate-400">pcs</span>
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {order.production_progress?.production_completed_items ?? 0} of {order.items.length} items ready
-            </p>
-          </div>
-
-          <div className="p-2 sm:px-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Dispatched
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums">
-                {order.total_dispatched_quantity.toLocaleString("en-IN")}
-              </span>
-              <span className="text-xs text-slate-400">pcs</span>
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">Sent to client</p>
-          </div>
-
-          <div className="p-2 sm:px-5 sm:last:pr-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Remaining Balance
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-2xl font-semibold tracking-tight text-slate-800 tabular-nums">
-                {order.total_remaining_quantity.toLocaleString("en-IN")}
-              </span>
-              <span className="text-xs text-slate-400">pcs</span>
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">To be shipped</p>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. WORKSPACE VIEW SWITCHER */}
+      {/* 2. WORKSPACE VIEW SWITCHER */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center rounded-lg bg-slate-200/60 p-1">
           <button
@@ -561,12 +367,6 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
 
         <div className="flex items-center gap-3">
-          {order.production_progress ? (
-            <span className="hidden text-xs font-medium text-slate-600 sm:inline-block">
-              {order.production_progress.summary_label}
-            </span>
-          ) : null}
-
           {/* Toggle between Table Checklist (default) and Cards */}
           {activeView === "workflow" ? (
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 select-none">
@@ -691,7 +491,7 @@ export function OrderDetailPage(): React.ReactElement {
                     </div>
 
                     {/* Quantities summary chip */}
-                    <div className="flex items-center gap-3 text-xs">
+                    <div className="flex items-center gap-3 text-xs tabular-nums">
                       <div>
                         <span className="text-slate-500">Ordered:</span>{" "}
                         <strong className="font-mono text-slate-900">
@@ -699,15 +499,15 @@ export function OrderDetailPage(): React.ReactElement {
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-500">Produced:</span>{" "}
-                        <strong className="font-mono text-blue-800">
-                          {item.prepared_quantity.toLocaleString("en-IN")}
+                        <span className="text-slate-500">Gone:</span>{" "}
+                        <strong className="font-mono text-emerald-700">
+                          {item.dispatched_quantity.toLocaleString("en-IN")}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-500">Dispatched:</span>{" "}
-                        <strong className="font-mono text-emerald-800">
-                          {item.dispatched_quantity.toLocaleString("en-IN")}
+                        <span className="text-slate-500">In Office:</span>{" "}
+                        <strong className="font-mono text-blue-700">
+                          {((item.available_surplus_quantity ?? 0) + item.remaining_quantity).toLocaleString("en-IN")}
                         </strong>
                       </div>
                     </div>
@@ -969,7 +769,7 @@ export function OrderDetailPage(): React.ReactElement {
             />
           </FormField>
 
-          <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -986,112 +786,6 @@ export function OrderDetailPage(): React.ReactElement {
               disabled={updateItemQtyMutation.isPending}
             >
               Save Dispatched Quantity
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-
-      {/* Edit Order Info Dialog */}
-      <Dialog
-        open={isEditMetaOpen}
-        onOpenChange={(open) => {
-          if (!open) setIsEditMetaOpen(false);
-        }}
-        title="Edit Order Information"
-      >
-        <div className="space-y-4">
-          <FormField id="edit-expected-date" label="Promised Completion / Due Date">
-            <DatePicker
-              value={editExpectedDate}
-              onChange={(v) => setEditExpectedDate(v)}
-              placeholder="Select promised date"
-            />
-          </FormField>
-
-          <FormField id="edit-notes" label="Internal Order Notes">
-            <Input
-              id="edit-notes"
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-              placeholder="Order remarks or delivery instructions"
-            />
-          </FormField>
-
-          {editMetaError ? (
-            <div className="rounded-[6px] bg-red-50 p-2 text-xs text-red-700">
-              {editMetaError}
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsEditMetaOpen(false)}
-              disabled={updateMetaMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => updateMetaMutation.mutate()}
-              disabled={updateMetaMutation.isPending}
-            >
-              Save Changes
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-
-      {/* Cancel Order Dialog */}
-      <Dialog
-        open={isCancelOpen}
-        onOpenChange={(open) => {
-          if (!open) setIsCancelOpen(false);
-        }}
-        title={`Cancel Order ${order.order_number}?`}
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-slate-600">
-            Cancelling an order is a destructive operation that terminates production and prevents
-            further dispatch. Please state the cancellation reason.
-          </p>
-
-          <FormField
-            id="cancel-reason-input"
-            label="Cancellation Reason"
-            required
-            error={cancelError || undefined}
-          >
-            <Input
-              id="cancel-reason-input"
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="e.g. Client changed requirements, duplicate order, etc."
-            />
-          </FormField>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsCancelOpen(false)}
-              disabled={cancelMutation.isPending}
-            >
-              Back
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={() => cancelMutation.mutate(cancelReason)}
-              disabled={!cancelReason.trim() || cancelMutation.isPending}
-              data-testid="confirm-cancel-order-btn"
-            >
-              Confirm Cancellation
             </Button>
           </div>
         </div>

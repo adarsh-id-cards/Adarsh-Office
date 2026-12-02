@@ -189,6 +189,12 @@ class ProductionJobSummarySerializer(serializers.ModelSerializer):
     assembly_status_label = serializers.CharField(
         source="get_assembly_status_display", read_only=True
     )
+    making_location_label = serializers.CharField(
+        source="get_making_location_display", read_only=True
+    )
+    making_status_label = serializers.CharField(
+        source="get_making_status_display", read_only=True
+    )
     required_quantity = serializers.IntegerField(read_only=True)
     production_quantity_available = serializers.IntegerField(read_only=True)
     quantity_completed = serializers.IntegerField(read_only=True)
@@ -208,6 +214,12 @@ class ProductionJobSummarySerializer(serializers.ModelSerializer):
             "assembly_status",
             "assembly_status_label",
             "is_assembly_ready",
+            "making_location",
+            "making_location_label",
+            "making_status",
+            "making_status_label",
+            "making_notes",
+            "making_completed_at",
             "is_production_completed",
             "is_ready_for_dispatch",
             "batch_capacity",
@@ -245,6 +257,12 @@ class ProductionJobListSerializer(serializers.ModelSerializer):
     )
     assembly_status_label = serializers.CharField(
         source="get_assembly_status_display", read_only=True
+    )
+    making_location_label = serializers.CharField(
+        source="get_making_location_display", read_only=True
+    )
+    making_status_label = serializers.CharField(
+        source="get_making_status_display", read_only=True
     )
     design_responsible_username = serializers.CharField(
         source="design_responsible.username", read_only=True, default=""
@@ -303,6 +321,12 @@ class ProductionJobListSerializer(serializers.ModelSerializer):
             "assembly_started_at",
             "assembly_completed_at",
             "assembly_responsible_username",
+            "making_location",
+            "making_location_label",
+            "making_status",
+            "making_status_label",
+            "making_notes",
+            "making_completed_at",
             "is_production_completed",
             "production_completed_at",
             "is_ready_for_dispatch",
@@ -345,83 +369,48 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
         read_only_fields = fields
 
     def get_workflow_stages(self, obj: ProductionJob) -> list[dict[str, Any]]:
-        """Return category-specific step timeline metadata for the UI."""
-        if obj.order_item.category == "id_card":
-            return [
-                {
-                    "key": "design",
-                    "label": "1. Design",
-                    "status": obj.design_status,
-                    "status_label": obj.get_design_status_display(),
-                    "is_completed": obj.design_status in {"approved", "completed"},
-                    "is_active": obj.current_stage == "design" and obj.design_status not in {"approved", "completed"},
-                },
-                {
-                    "key": "printing",
-                    "label": "2. Printing",
-                    "status": obj.printing_status,
-                    "status_label": obj.get_printing_status_display(),
-                    "is_completed": obj.printing_status == "completed",
-                    "is_active": obj.current_stage == "printing" or (obj.design_status == "approved" and obj.printing_status != "completed"),
-                },
-                {
-                    "key": "production_completed",
-                    "label": "3. Production Completed",
-                    "status": "completed" if obj.is_production_completed else "pending",
-                    "status_label": "Completed" if obj.is_production_completed else "Pending",
-                    "is_completed": obj.is_production_completed,
-                    "is_active": obj.current_stage == "production_completed",
-                },
-                {
-                    "key": "ready_for_dispatch",
-                    "label": "4. Ready for Packing / Dispatch",
-                    "status": "ready" if obj.is_ready_for_dispatch else "pending",
-                    "status_label": (
-                        f"Ready ({obj.ready_for_packing_quantity} pcs)"
-                        if obj.is_ready_for_dispatch
-                        else "Pending"
-                    ),
-                    "is_completed": obj.is_ready_for_dispatch,
-                    "is_active": obj.current_stage == "ready_for_dispatch",
-                },
-            ]
-
-        # Strictly 4 business stages for Lanyards (Section 4): Design, Printing, Assembly, Dispatch
+        """Return workflow step timeline metadata without an unused Design step."""
+        is_printing_done = obj.printing_status == "completed"
+        is_making_done = obj.making_status == "completed" or obj.is_production_completed
+        loc_label = obj.get_making_location_display() if obj.making_location else "Office / Labour"
+        making_status_text = (
+            f"{loc_label} · Done"
+            if is_making_done
+            else (
+                f"{loc_label} · In Progress"
+                if obj.making_status == "in_progress"
+                else ("Pending" if is_printing_done else "Awaiting Printing")
+            )
+        )
         return [
             {
-                "key": "design",
-                "label": "1. Design",
-                "status": obj.design_status,
-                "status_label": obj.get_design_status_display(),
-                "is_completed": obj.design_status in {"approved", "completed"},
-                "is_active": obj.current_stage == "design" and obj.design_status not in {"approved", "completed"},
-            },
-            {
                 "key": "printing",
-                "label": "2. Printing",
+                "label": "1. Printing",
                 "status": obj.printing_status,
                 "status_label": obj.get_printing_status_display(),
-                "is_completed": obj.printing_status == "completed",
-                "is_active": obj.current_stage == "printing" or (obj.design_status == "approved" and obj.printing_status != "completed"),
+                "is_completed": is_printing_done,
+                "is_active": not is_printing_done,
             },
             {
-                "key": "assembly",
-                "label": "3. Assembly",
-                "status": obj.assembly_status,
-                "status_label": obj.get_assembly_status_display(),
-                "is_completed": obj.assembly_status == "completed",
-                "is_active": obj.current_stage == "assembly",
+                "key": "making",
+                "label": "2. Making",
+                "status": obj.making_status,
+                "status_label": making_status_text,
+                "is_completed": is_making_done,
+                "is_active": is_printing_done and not is_making_done,
             },
             {
                 "key": "dispatch",
-                "label": "4. Dispatch",
+                "label": "3. Completed & Dispatch",
                 "status": "ready" if obj.is_ready_for_dispatch else "pending",
                 "status_label": (
-                    f"Ready for Packing ({obj.ready_for_packing_quantity} pcs)"
+                    f"Completed · {obj.order_item.dispatched_quantity}/{obj.order_item.ordered_quantity} Gone"
                     if obj.is_ready_for_dispatch
-                    else "Pending Assembly"
+                    else "Not Completed"
                 ),
-                "is_completed": obj.is_ready_for_dispatch,
-                "is_active": obj.current_stage == "dispatch",
+                "is_completed": obj.is_ready_for_dispatch
+                and obj.order_item.dispatched_quantity >= obj.order_item.ordered_quantity,
+                "is_active": obj.is_ready_for_dispatch
+                and obj.order_item.dispatched_quantity < obj.order_item.ordered_quantity,
             },
         ]

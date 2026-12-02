@@ -1,21 +1,8 @@
 import * as React from "react";
-import {
-  AlertCircle,
-  Check,
-  PackageCheck,
-  Palette,
-  Printer,
-  Truck,
-  Wrench,
-} from "lucide-react";
+import { AlertCircle, Check, PackageCheck, Printer, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ItemCategory } from "@/types/orders";
-import type {
-  AssemblyStatus,
-  DesignStatus,
-  PrintingStatus,
-  ProductionJobSummary,
-} from "@/types/production";
+import type { PrintingStatus, ProductionJobSummary } from "@/types/production";
 
 export type StepState = "completed" | "current" | "pending" | "blocked";
 
@@ -40,14 +27,12 @@ interface ItemWorkflowProgressProps {
 }
 
 export function computeWorkflowSteps(
-  category: ItemCategory,
+  _category: ItemCategory,
   job: ProductionJobSummary | null | undefined,
   orderedQuantity: number,
   dispatchedQuantity: number,
   isCancelled = false,
 ): WorkflowStep[] {
-  const isLanyard = category === "lanyard";
-
   if (isCancelled) {
     return [
       {
@@ -62,156 +47,98 @@ export function computeWorkflowSteps(
     ];
   }
 
-  // 1. Stage 1: Design
-  const designStatus: DesignStatus = job?.design_status || "not_started";
-  const isDesignDone = designStatus === "approved" || designStatus === "completed";
-  const isDesignActive = !isDesignDone;
-
-  const designStep: WorkflowStep = {
-    key: "design",
-    label: "1. Design",
-    shortLabel: "Design",
-    icon: Palette,
-    state: isDesignDone ? "completed" : isDesignActive ? "current" : "pending",
-    statusText: isDesignDone
-      ? "Design Approved"
-      : designStatus === "in_progress"
-        ? "In Progress"
-        : designStatus === "review_required"
-          ? "Under Review"
-          : "Not Started",
-    detailText: isDesignDone
-      ? "Ready for printing"
-      : designStatus === "not_started"
-        ? "Requires artwork / layout"
-        : "Design being finalized",
-  };
-
-  // 2. Stage 2: Printing
+  // Step 1: Printing (no Design step; order starts ready for printing)
   const printingStatus: PrintingStatus = job?.printing_status || "not_started";
   const printedQty = job?.successful_printed_quantity || 0;
-  const isPrintingDone = printingStatus === "completed" || (job?.required_quantity && printedQty >= job.required_quantity);
-  const isPrintingActive = isDesignDone && !isPrintingDone;
-  const isPrintingBlocked = !isDesignDone;
+  const requiredQty = job?.required_quantity ?? orderedQuantity;
+  const isPrintingDone =
+    printingStatus === "completed" || (requiredQty === 0 && (job?.is_production_completed ?? false)) || (requiredQty > 0 && printedQty >= requiredQty);
+  const isSentToPrint = printingStatus === "in_progress" || printingStatus === "partially_printed";
 
   const printingStep: WorkflowStep = {
     key: "printing",
-    label: "2. Printing",
+    label: "1. Printing",
     shortLabel: "Printing",
     icon: Printer,
-    state: isPrintingDone
-      ? "completed"
-      : isPrintingActive
-        ? "current"
-        : isPrintingBlocked
-          ? "pending"
-          : "pending",
+    state: isPrintingDone ? "completed" : "current",
     statusText: isPrintingDone
-      ? `Completed (${printedQty.toLocaleString("en-IN")} pcs)`
-      : isPrintingActive
+      ? requiredQty === 0
+        ? "From Prev. Stock"
+        : `Printed (${printedQty.toLocaleString("en-IN")} pcs)`
+      : isSentToPrint
         ? printedQty > 0
-          ? `${printedQty.toLocaleString("en-IN")} / ${(job?.required_quantity || orderedQuantity).toLocaleString("en-IN")} pcs`
-          : "Ready to Print"
-        : "Awaiting Design",
+          ? `${printedQty.toLocaleString("en-IN")} / ${requiredQty.toLocaleString("en-IN")} pcs`
+          : "Sent for Printing"
+        : "Not Sent",
     detailText: isPrintingDone
-      ? "Printed successfully"
-      : isPrintingBlocked
-        ? "Blocked until design is approved"
-        : "Production printing run",
-    blockingReason: isPrintingBlocked ? "Design must be approved before printing can begin." : undefined,
+      ? "Printing completed"
+      : isSentToPrint
+        ? "Item went for printing"
+        : "Awaiting print run",
   };
 
-  if (!isLanyard) {
-    // ID Card Workflow: Exactly 3 stages: Design -> Printing -> Ready for Dispatch
-    const isDispatched = dispatchedQuantity >= orderedQuantity && orderedQuantity > 0;
-    const isDispatchCurrent = isPrintingDone && !isDispatched;
+  // Step 2: Making (In Office vs By Labour, and status Done / In Progress / Pending)
+  const makingLoc = job?.making_location || "";
+  const makingLocLabel =
+    makingLoc === "in_office" ? "In Office" : makingLoc === "by_labour" ? "By Labour" : "Select Mode";
+  const makingStatus = job?.making_status || "not_started";
+  const isMakingDone =
+    makingStatus === "completed" ||
+    Boolean(job?.is_production_completed) ||
+    Boolean(job?.is_ready_for_dispatch);
+  const isMakingActive = isPrintingDone && !isMakingDone;
 
-    const dispatchStep: WorkflowStep = {
-      key: "dispatch",
-      label: "3. Ready for Dispatch",
-      shortLabel: "Dispatch",
-      icon: PackageCheck,
-      state: isDispatched
-        ? "completed"
-        : isDispatchCurrent
-          ? "current"
-          : "pending",
-      statusText: isDispatched
-        ? `Dispatched (${dispatchedQuantity.toLocaleString("en-IN")} pcs)`
-        : isDispatchCurrent
-          ? dispatchedQuantity > 0
-            ? `Partially Dispatched (${dispatchedQuantity}/${orderedQuantity})`
-            : "Ready for Packing / Dispatch"
-          : "Awaiting Printing",
-      detailText: isDispatched
-        ? "Item fully dispatched to client"
-        : isDispatchCurrent
-          ? "Cards ready to be packed and dispatched"
-          : "Pending print completion",
-    };
-
-    return [designStep, printingStep, dispatchStep];
-  }
-
-  // Lanyard Workflow: Exactly 4 stages: Design -> Printing -> Assembly -> Dispatch
-  const assemblyStatus: AssemblyStatus = job?.assembly_status || "not_ready";
-  const isAssemblyDone = assemblyStatus === "completed" || job?.is_production_completed || job?.is_ready_for_dispatch;
-  const isAssemblyActive = isPrintingDone && !isAssemblyDone;
-  const isAssemblyBlocked = !isPrintingDone;
-
-  const assemblyStep: WorkflowStep = {
-    key: "assembly",
-    label: "3. Assembly",
-    shortLabel: "Assembly",
+  const makingStep: WorkflowStep = {
+    key: "making",
+    label: "2. Making",
+    shortLabel: "Making",
     icon: Wrench,
-    state: isAssemblyDone
-      ? "completed"
-      : isAssemblyActive
-        ? "current"
-        : "pending",
-    statusText: isAssemblyDone
-      ? `Completed (${(job?.completed_assembly_quantity || job?.required_quantity || orderedQuantity).toLocaleString("en-IN")} pcs)`
-      : isAssemblyActive
-        ? job?.is_assembly_ready
-          ? "Ready for Assembly"
-          : "Awaiting Printed Stock"
+    state: isMakingDone ? "completed" : isMakingActive ? "current" : "pending",
+    statusText: isMakingDone
+      ? `${makingLocLabel} · Done`
+      : isMakingActive
+        ? makingStatus === "in_progress"
+          ? `${makingLocLabel} · In Progress`
+          : makingLoc
+            ? `${makingLocLabel} · Pending`
+            : "Select Office / Labour"
         : "Awaiting Printing",
-    detailText: isAssemblyDone
-      ? "Lanyards assembled with hooks"
-      : isAssemblyBlocked
-        ? "Blocked until lanyards are printed"
-        : "Stitching and hook attachment",
-    blockingReason: isAssemblyBlocked ? "Printing must finish before lanyard assembly can start." : undefined,
+    detailText: isMakingDone
+      ? `Finished (${makingLocLabel})`
+      : isPrintingDone
+        ? "Finish items in office or by labour"
+        : "Blocked until printing completes",
   };
 
-  const isLanyardDispatched = dispatchedQuantity >= orderedQuantity && orderedQuantity > 0;
-  const isLanyardDispatchCurrent = isAssemblyDone && !isLanyardDispatched;
+  // Step 3: Completed & Dispatch
+  const isDispatched = dispatchedQuantity >= orderedQuantity && orderedQuantity > 0;
+  const isCompletedReady = isMakingDone;
+  const surplusInOffice = job?.actual_printed_surplus || 0;
+  const remainingDue = Math.max(0, orderedQuantity - dispatchedQuantity);
 
-  const lanyardDispatchStep: WorkflowStep = {
+  const dispatchStep: WorkflowStep = {
     key: "dispatch",
-    label: "4. Dispatch",
+    label: "3. Dispatch",
     shortLabel: "Dispatch",
-    icon: Truck,
-    state: isLanyardDispatched
-      ? "completed"
-      : isLanyardDispatchCurrent
-        ? "current"
-        : "pending",
-    statusText: isLanyardDispatched
-      ? `Dispatched (${dispatchedQuantity.toLocaleString("en-IN")} pcs)`
-      : isLanyardDispatchCurrent
+    icon: PackageCheck,
+    state: isDispatched ? "completed" : isCompletedReady ? "current" : "pending",
+    statusText: isDispatched
+      ? surplusInOffice > 0
+        ? `Gone (${dispatchedQuantity}) · ${surplusInOffice} in office`
+        : `Dispatched (${dispatchedQuantity.toLocaleString("en-IN")})`
+      : isCompletedReady
         ? dispatchedQuantity > 0
-          ? `Partially Dispatched (${dispatchedQuantity}/${orderedQuantity})`
-          : "Ready for Dispatch"
-        : "Awaiting Assembly",
-    detailText: isLanyardDispatched
-      ? "Item fully dispatched"
-      : isLanyardDispatchCurrent
-        ? "Packing & dispatch in progress"
-        : "Pending assembly completion",
+          ? `Partial (${dispatchedQuantity} gone, ${remainingDue} left)`
+          : "Completed · Ready"
+        : "Not Completed",
+    detailText: isDispatched
+      ? "All ordered items dispatched"
+      : isCompletedReady
+        ? "Ready to dispatch to client"
+        : "Pending making completion",
   };
 
-  return [designStep, printingStep, assemblyStep, lanyardDispatchStep];
+  return [printingStep, makingStep, dispatchStep];
 }
 
 export function ItemWorkflowProgress({
@@ -229,14 +156,11 @@ export function ItemWorkflowProgress({
 
   return (
     <div className={cn("w-full space-y-2 select-none", className)}>
-      {/* Horizontal Steps Bar */}
       <div className="flex w-full items-center justify-between gap-1 overflow-x-auto py-1">
         {steps.map((step, idx) => {
           const isFirst = idx === 0;
-
           return (
             <React.Fragment key={step.key}>
-              {/* Connector line from previous step */}
               {!isFirst && (
                 <div
                   className={cn(
@@ -250,7 +174,6 @@ export function ItemWorkflowProgress({
                 />
               )}
 
-              {/* Step Node */}
               <div
                 className={cn(
                   "group relative flex shrink-0 items-center gap-2 rounded-[8px] border px-2.5 py-1.5 transition-all",
@@ -260,17 +183,15 @@ export function ItemWorkflowProgress({
                     "border-blue-400 bg-blue-50/90 text-blue-950 shadow-sm ring-2 ring-blue-200/60",
                   step.state === "pending" &&
                     "border-slate-200 bg-slate-50/60 text-slate-500 opacity-80",
-                  step.state === "blocked" &&
-                    "border-amber-300 bg-amber-50 text-amber-950",
+                  step.state === "blocked" && "border-amber-300 bg-amber-50 text-amber-950",
                 )}
                 title={step.blockingReason || step.detailText}
               >
-                {/* State Indicator Icon/Circle */}
                 <div
                   className={cn(
                     "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
                     step.state === "completed" && "bg-emerald-600 text-white",
-                    step.state === "current" && "bg-blue-600 text-white animate-pulse",
+                    step.state === "current" && "bg-blue-600 text-white",
                     step.state === "pending" && "bg-slate-200 text-slate-600",
                     step.state === "blocked" && "bg-amber-600 text-white",
                   )}
@@ -284,13 +205,12 @@ export function ItemWorkflowProgress({
                   )}
                 </div>
 
-                {/* Step Labels */}
                 <div className="min-w-0 text-left">
                   <p
                     className={cn(
                       "text-[12px] font-semibold leading-tight",
                       step.state === "completed" && "text-emerald-900",
-                      step.state === "current" && "text-blue-900 font-bold",
+                      step.state === "current" && "font-bold text-blue-900",
                       step.state === "pending" && "text-slate-600",
                       step.state === "blocked" && "text-amber-900",
                     )}
@@ -300,8 +220,8 @@ export function ItemWorkflowProgress({
                   <p
                     className={cn(
                       "truncate text-[11px] leading-tight",
-                      step.state === "completed" && "text-emerald-700 font-medium",
-                      step.state === "current" && "text-blue-700 font-medium",
+                      step.state === "completed" && "font-medium text-emerald-700",
+                      step.state === "current" && "font-medium text-blue-700",
                       step.state === "pending" && "text-slate-400",
                       step.state === "blocked" && "text-amber-700",
                     )}
@@ -320,12 +240,8 @@ export function ItemWorkflowProgress({
 
 export interface ItemNextAction {
   actionId:
-    | "start_design"
-    | "complete_design"
     | "record_printing"
-    | "complete_id_production"
-    | "mark_assembly_ready"
-    | "complete_assembly"
+    | "update_making"
     | "update_dispatch"
     | "all_completed"
     | "none";
@@ -338,7 +254,7 @@ export interface ItemNextAction {
 }
 
 export function resolveItemNextAction(
-  category: ItemCategory,
+  _category: ItemCategory,
   job: ProductionJobSummary | null | undefined,
   orderedQuantity: number,
   dispatchedQuantity: number,
@@ -350,7 +266,7 @@ export function resolveItemNextAction(
       actionId: "none",
       label: "Cancelled",
       variant: "outline",
-      description: "Order is cancelled. No further production or dispatch actions can be performed.",
+      description: "Order is cancelled.",
       isAvailable: false,
       canExecute: false,
     };
@@ -361,115 +277,39 @@ export function resolveItemNextAction(
   const canManageOrders =
     userPermissions.includes("orders.manage") || userPermissions.length === 0;
 
-  const isLanyard = category === "lanyard";
-
-  // 1. Stage 1: Design
-  const designStatus = job?.design_status || "not_started";
-  const isDesignDone = designStatus === "approved" || designStatus === "completed";
-
-  if (!isDesignDone) {
-    if (designStatus === "not_started") {
-      return {
-        actionId: "start_design",
-        label: "Start Design",
-        variant: "default",
-        description: "Artwork and layout preparation has not started yet.",
-        isAvailable: true,
-        canExecute: canManageProduction,
-        blockingMessage: !canManageProduction ? "Permission required to advance design." : undefined,
-      };
-    }
-    return {
-      actionId: "complete_design",
-      label: "Complete Design",
-      variant: "default",
-      description: "Artwork is drafted/under review. Approve and complete design to unlock printing.",
-      isAvailable: true,
-      canExecute: canManageProduction,
-      blockingMessage: !canManageProduction ? "Permission required to approve design." : undefined,
-    };
-  }
-
-  // 2. Stage 2: Printing
   const printingStatus = job?.printing_status || "not_started";
   const printedQty = job?.successful_printed_quantity || 0;
-  const requiredQty = job?.required_quantity || orderedQuantity;
-  const isPrintingDone = printingStatus === "completed" || (requiredQty > 0 && printedQty >= requiredQty);
+  const requiredQty = job?.required_quantity ?? orderedQuantity;
+  const isPrintingDone =
+    printingStatus === "completed" ||
+    (requiredQty === 0 && Boolean(job?.is_production_completed)) ||
+    (requiredQty > 0 && printedQty >= requiredQty);
 
   if (!isPrintingDone) {
     return {
       actionId: "record_printing",
-      label: "Record Printing Run",
+      label: printingStatus === "in_progress" ? "Mark Printed" : "Send for Printing",
       variant: "default",
       description:
         printedQty > 0
-          ? `${printedQty.toLocaleString("en-IN")} of ${requiredQty.toLocaleString("en-IN")} pcs printed so far.`
-          : "Design is approved. Record the first press/printing run.",
+          ? `${printedQty.toLocaleString("en-IN")} of ${requiredQty.toLocaleString("en-IN")} pcs printed.`
+          : "Not sent to print yet. Send for printing or record run output.",
       isAvailable: true,
       canExecute: canManageProduction,
-      blockingMessage: !canManageProduction ? "Permission required to record printing runs." : undefined,
     };
   }
 
-  // 3. Stage 3: ID Card Dispatch Readiness vs Lanyard Assembly
-  if (!isLanyard) {
-    const isReadyForDispatch = Boolean(
-      job?.is_ready_for_dispatch || job?.is_production_completed,
-    );
+  const isMakingDone =
+    job?.making_status === "completed" ||
+    Boolean(job?.is_production_completed) ||
+    Boolean(job?.is_ready_for_dispatch);
 
-    if (!isReadyForDispatch) {
-      return {
-        actionId: "complete_id_production",
-        label: "Mark Ready for Dispatch",
-        variant: "default",
-        description: "Printing is complete. Finalize card production to unlock dispatch.",
-        isAvailable: true,
-        canExecute: canManageProduction,
-      };
-    }
-
-    if (dispatchedQuantity < orderedQuantity) {
-      return {
-        actionId: "update_dispatch",
-        label: "Record Dispatch",
-        variant: "default",
-        description: `${(orderedQuantity - dispatchedQuantity).toLocaleString("en-IN")} pcs ready to be packed and dispatched.`,
-        isAvailable: true,
-        canExecute: canManageOrders,
-      };
-    }
-
+  if (!isMakingDone) {
     return {
-      actionId: "all_completed",
-      label: "Fully Completed & Dispatched",
-      variant: "success",
-      description: "All ordered units have been printed, verified, and dispatched.",
-      isAvailable: false,
-      canExecute: false,
-    };
-  }
-
-  // Lanyard Stages: Assembly -> Dispatch
-  const assemblyStatus = job?.assembly_status || "not_ready";
-  const isAssemblyDone = assemblyStatus === "completed" || job?.is_production_completed;
-
-  if (!isAssemblyDone) {
-    if (!job?.is_assembly_ready) {
-      return {
-        actionId: "mark_assembly_ready",
-        label: "Mark Assembly Ready",
-        variant: "default",
-        description: "Lanyards printed. Advance status to allow assembly stitching.",
-        isAvailable: true,
-        canExecute: canManageProduction,
-      };
-    }
-
-    return {
-      actionId: "complete_assembly",
-      label: "Complete Assembly",
+      actionId: "update_making",
+      label: job?.making_location ? "Complete Making" : "Assign Office / Labour",
       variant: "default",
-      description: "Ribbons and hooks are ready. Record assembled units.",
+      description: "Choose In Office or By Labour and mark making Done.",
       isAvailable: true,
       canExecute: canManageProduction,
     };
@@ -480,7 +320,7 @@ export function resolveItemNextAction(
       actionId: "update_dispatch",
       label: "Record Dispatch",
       variant: "default",
-      description: `${(orderedQuantity - dispatchedQuantity).toLocaleString("en-IN")} assembled lanyards ready to dispatch.`,
+      description: `${(orderedQuantity - dispatchedQuantity).toLocaleString("en-IN")} pcs completed and ready to dispatch.`,
       isAvailable: true,
       canExecute: canManageOrders,
     };
@@ -488,9 +328,9 @@ export function resolveItemNextAction(
 
   return {
     actionId: "all_completed",
-    label: "Fully Completed & Dispatched",
+    label: "Dispatched",
     variant: "success",
-    description: "All lanyards have been printed, assembled, and dispatched.",
+    description: "All ordered units are completed and dispatched.",
     isAvailable: false,
     canExecute: false,
   };

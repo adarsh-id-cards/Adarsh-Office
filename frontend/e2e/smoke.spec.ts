@@ -53,7 +53,7 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
 
     await page.getByTestId("submit-create-order-btn").click();
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/);
-    await expect(page.getByText("2,050").first()).toBeVisible();
+    await expect(page.getByText("1,000").first()).toBeVisible();
 
     // 4. Open Lanyard Production inline tab inside Order Detail (Line 3)
     await page.getByTestId("open-production-job-3").click();
@@ -67,13 +67,8 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await expect(calcPanel).toContainText("1,020 pcs");
     await expect(calcPanel).toContainText("20 pcs");
 
-    // Advance Lanyard through Stage 1 (Design) -> Stage 2 (Printing) -> Stage 3 (Assembly) -> Stage 4 (Dispatch)
-    await page.getByTestId("design-start-btn").click();
-    await expect(page.getByText("Design Started").first()).toBeVisible();
-    await page.getByTestId("design-complete-btn").click();
+    // Step 1: Printing (no Design step; record Lanyard Printing Run: 34 batches = 1,020 gross, 5 rejected waste = 1,015 good)
     await expect(page.getByTestId("record-printing-run-btn")).toBeEnabled();
-
-    // Record Lanyard Printing Run (34 batches = 1,020 gross, 5 rejected waste = 1,015 good)
     await page.locator("#run-rejected-qty").fill("5");
     await page.getByTestId("record-printing-run-btn").click();
     await expect(page.getByText("1,015").first()).toBeVisible();
@@ -84,12 +79,13 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
       fullPage: true,
     });
 
-    // Complete Lanyard Assembly (1,000 units)
-    await page.getByTestId("assembly-complete-btn").click();
+    // Step 2: Making (select By Labour and mark Done)
+    await page.getByRole("button", { name: "By Labour" }).click();
+    await page.getByTestId("making-complete-panel-btn").click();
 
     // 5. Switch to Order Overview tab and open Student ID Card Production (Line 1)
     await page.getByTestId("order-tab-overview").click();
-    await expect(page.getByText(/Partially Completed \(1\/3 Items Ready\)/i)).toBeVisible();
+    await expect(page.getByText("Partially Completed").first()).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
@@ -100,9 +96,6 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     });
 
     await page.getByTestId("open-production-job-1").click();
-    await page.getByTestId("design-start-btn").click();
-    await expect(page.getByText("Design Started").first()).toBeVisible();
-    await page.getByTestId("design-complete-btn").click();
     await expect(page.getByTestId("record-printing-run-btn")).toBeEnabled();
 
     // Batch 1: 400 cards
@@ -113,9 +106,11 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     // Batch 2: 600 cards (reaching 1,000 required)
     await page.locator("#run-actual-qty").fill("600");
     await page.getByTestId("record-printing-run-btn").click();
-    await expect(page.getByTestId("complete-id-card-production-btn")).toBeEnabled();
-    await page.getByTestId("complete-id-card-production-btn").click();
-    await expect(page.getByText(/Ready for Packing \/ Dispatch/i).first()).toBeVisible();
+
+    // Step 2 Making (In Office -> Done)
+    await page.getByRole("button", { name: "In Office" }).click();
+    await page.getByTestId("making-complete-panel-btn").click();
+    await expect(page.getByText(/Completed.*Ready for Dispatch/i).first()).toBeVisible();
 
     // Capture screenshot of ID Card Production Detail with multiple printing runs
     await page.screenshot({

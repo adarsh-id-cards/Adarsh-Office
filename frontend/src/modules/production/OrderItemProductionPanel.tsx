@@ -8,7 +8,6 @@ import {
   History,
   Lock,
   PackageCheck,
-  Palette,
   Plus,
   Printer,
   Sliders,
@@ -33,12 +32,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import { formatDateTimeIST } from "@/lib/utils";
-import {
-  getAssemblyBadgeVariant,
-  getDesignBadgeVariant,
-  getPrintingBadgeVariant,
-} from "@/modules/production/ProductionDashboardPage";
+import { cn, formatDateTimeIST } from "@/lib/utils";
+import { getPrintingBadgeVariant } from "@/modules/production/ProductionDashboardPage";
+import type { MakingLocation } from "@/types/production";
 
 interface OrderItemProductionPanelProps {
   jobId: string;
@@ -61,11 +57,7 @@ export function OrderItemProductionPanel({
 
   const [actionError, setActionError] = React.useState<string | null>(null);
 
-  // Stage 1: Design form state
-  const [designReference, setDesignReference] = React.useState("");
-  const [designNotes, setDesignNotes] = React.useState("");
-
-  // Stage 2: Printing run form state
+  // Step 1: Printing run form state
   const [runPlannedBatches, setRunPlannedBatches] = React.useState(1);
   const [runPlannedQty, setRunPlannedQty] = React.useState(100);
   const [runActualPrintedQty, setRunActualPrintedQty] = React.useState(100);
@@ -78,12 +70,10 @@ export function OrderItemProductionPanel({
   const [overrideReason, setOverrideReason] = React.useState("");
   const [overrideError, setOverrideError] = React.useState<string | null>(null);
 
-  // Stage 3: Lanyard assembly state
-  const [assemblyCompletedQty, setAssemblyCompletedQty] = React.useState(0);
-  const [assemblyNotes, setAssemblyNotes] = React.useState("");
-
-  // ID Card completion notes
-  const [cardCompletionNotes, setCardCompletionNotes] = React.useState("");
+  // Step 2: Making (In Office vs By Labour) state
+  const [makingLocation, setMakingLocation] = React.useState<MakingLocation>("");
+  const [makingNotes, setMakingNotes] = React.useState("");
+  const [makingQty, setMakingQty] = React.useState(0);
 
   const {
     data: job,
@@ -101,10 +91,8 @@ export function OrderItemProductionPanel({
 
     if (prevJobIdRef.current !== job.id) {
       prevJobIdRef.current = job.id;
-      setDesignReference(job.design_reference || "");
-      setDesignNotes(job.design_notes || "");
-      setAssemblyNotes(job.assembly_notes || "");
-      setCardCompletionNotes("");
+      setMakingLocation(job.making_location || "");
+      setMakingNotes(job.making_notes || "");
       setRunNotes("");
       setActionError(null);
       setOverrideError(null);
@@ -129,13 +117,13 @@ export function OrderItemProductionPanel({
     setRunRejectedQty(0);
 
     setOverrideBatches(job.planned_batches);
-    setAssemblyCompletedQty(
+    setMakingQty(
       job.completed_assembly_quantity > 0
         ? job.completed_assembly_quantity
         : job.required_quantity,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.id, job?.printing_runs.length, job?.planned_batches, job?.successful_printed_quantity]);
+  }, [job?.id, job?.printing_runs.length, job?.planned_batches, job?.successful_printed_quantity, job?.making_location]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["production"] });
@@ -150,72 +138,24 @@ export function OrderItemProductionPanel({
     }
   };
 
-  // --- Design Mutations ---
-  const designStartMutation = useMutation({
+  // --- Step 1: Printing & Batch Override Mutations ---
+  const sendToPrintMutation = useMutation({
     mutationFn: () =>
-      productionService.startDesign(jobId, {
-        design_reference: designReference,
-        notes: designNotes,
+      productionService.createPrintingRun(jobId, {
+        planned_batches: runPlannedBatches,
+        planned_quantity: Math.max(1, runPlannedQty),
+        actual_printed_quantity: 0,
+        rejected_quantity: 0,
+        complete_immediately: false,
+        notes: runNotes || "Sent for printing",
       }),
     onSuccess: () => {
       setActionError(null);
       invalidateAll();
-      addToast({ title: "Design Started", variant: "success" });
+      addToast({ title: "Sent for Printing", variant: "success" });
     },
     onError: handleMutationError,
   });
-
-  const designReviewMutation = useMutation({
-    mutationFn: () =>
-      productionService.reviewDesign(jobId, {
-        design_reference: designReference,
-        notes: designNotes,
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({ title: "Design Marked for Review", variant: "default" });
-    },
-    onError: handleMutationError,
-  });
-
-  const designApproveMutation = useMutation({
-    mutationFn: () =>
-      productionService.approveDesign(jobId, {
-        design_reference: designReference,
-        notes: designNotes,
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({
-        title: "Design Approved",
-        description: "Item design is approved for printing.",
-        variant: "success",
-      });
-    },
-    onError: handleMutationError,
-  });
-
-  const designCompleteMutation = useMutation({
-    mutationFn: () =>
-      productionService.completeDesign(jobId, {
-        design_reference: designReference,
-        notes: designNotes,
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({
-        title: "Design Completed",
-        description: "Item has advanced to Printing stage.",
-        variant: "success",
-      });
-    },
-    onError: handleMutationError,
-  });
-
-  // --- Printing & Batch Override Mutations ---
   const overridePlanMutation = useMutation({
     mutationFn: () =>
       productionService.overridePrintingPlan(jobId, {
@@ -276,65 +216,28 @@ export function OrderItemProductionPanel({
     onError: handleMutationError,
   });
 
-  // --- Assembly & Completion Mutations ---
-  const markAssemblyReadyMutation = useMutation({
-    mutationFn: () =>
-      productionService.markAssemblyReady(jobId, {
-        planned_assembly_quantity: job?.required_quantity,
-        notes: assemblyNotes,
+  // --- Step 2: Making (In Office / By Labour) Mutation ---
+  const updateMakingMutation = useMutation({
+    mutationFn: (payload: {
+      making_location?: MakingLocation;
+      making_status?: "not_started" | "in_progress" | "completed";
+    }) =>
+      productionService.updateMaking(jobId, {
+        making_location: payload.making_location ?? makingLocation,
+        making_status: payload.making_status,
+        making_notes: makingNotes,
+        completed_quantity: job?.item.category === "lanyard" ? makingQty : undefined,
       }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({ title: "Marked Ready for Assembly", variant: "success" });
-    },
-    onError: handleMutationError,
-  });
-
-  const startAssemblyMutation = useMutation({
-    mutationFn: () =>
-      productionService.startAssembly(jobId, {
-        completed_assembly_quantity: assemblyCompletedQty,
-        notes: assemblyNotes,
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({ title: "Assembly Progress Updated", variant: "success" });
-    },
-    onError: handleMutationError,
-  });
-
-  const completeAssemblyMutation = useMutation({
-    mutationFn: () =>
-      productionService.completeAssembly(jobId, {
-        completed_assembly_quantity: assemblyCompletedQty,
-        notes: assemblyNotes,
-      }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       setActionError(null);
       invalidateAll();
       addToast({
-        title: "Lanyard Assembly Completed",
-        description: "Item is ready for packing & dispatch.",
-        variant: "success",
-      });
-    },
-    onError: handleMutationError,
-  });
-
-  const completeIdCardMutation = useMutation({
-    mutationFn: () =>
-      productionService.completeIdCardProduction(jobId, {
-        ready_for_packing_quantity: job?.required_quantity,
-        notes: cardCompletionNotes,
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateAll();
-      addToast({
-        title: "ID Card Production Completed",
-        description: "Item is ready for packing & dispatch.",
+        title:
+          vars.making_status === "completed"
+            ? "Making Completed — Ready for Dispatch"
+            : vars.making_status === "in_progress"
+              ? "Making Started"
+              : "Making Mode Updated",
         variant: "success",
       });
     },
@@ -358,7 +261,9 @@ export function OrderItemProductionPanel({
   }
 
   const isLanyard = job.item.category === "lanyard";
-  const canPrint = job.design_status === "approved" || job.design_status === "completed";
+  const isPrintingDone =
+    job.printing_status === "completed" ||
+    (job.required_quantity > 0 && job.successful_printed_quantity >= job.required_quantity);
   const previewSuccessfulRunQty = Math.max(
     0,
     (Number.isFinite(runActualPrintedQty) ? runActualPrintedQty : 0) -
@@ -380,8 +285,8 @@ export function OrderItemProductionPanel({
         </div>
       ) : null}
 
-      {/* Step Timeline + Quantity Strip */}
-      <div className="grid gap-3 sm:grid-cols-4">
+      {/* Step Timeline + Quantity Strip (No Design Step) */}
+      <div className="grid gap-3 sm:grid-cols-3">
         {job.workflow_stages.map((st) => (
           <div
             key={st.key}
@@ -405,7 +310,7 @@ export function OrderItemProductionPanel({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">
-            {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? "Net To Produce" : "Required Qty"}
+            {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? "Net To Print" : "To Print"}
           </p>
           <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
             {job.required_quantity.toLocaleString("en-IN")}
@@ -418,7 +323,7 @@ export function OrderItemProductionPanel({
           ) : null}
         </div>
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
-          <p className="text-[12.5px] font-medium text-slate-500">Successful Printed</p>
+          <p className="text-[12.5px] font-medium text-slate-500">Good Printed</p>
           <p className="mt-1 font-mono text-base font-bold text-blue-800">
             {job.successful_printed_quantity.toLocaleString("en-IN")}
           </p>
@@ -430,149 +335,50 @@ export function OrderItemProductionPanel({
           </p>
         </div>
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
-          <p className="text-[12.5px] font-medium text-slate-500">Printed Surplus</p>
+          <p className="text-[12.5px] font-medium text-slate-500">Remaining in Office</p>
           <p className="mt-1 font-mono text-base font-bold text-amber-800">
             {job.actual_printed_surplus.toLocaleString("en-IN")}
           </p>
         </div>
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
-          <p className="text-[12.5px] font-medium text-slate-500">Completed / Pending</p>
+          <p className="text-[12.5px] font-medium text-slate-500">Gone (Dispatched)</p>
           <p className="mt-1 font-mono text-base font-bold text-emerald-800">
-            {job.quantity_completed.toLocaleString("en-IN")} /{" "}
-            <span className="text-slate-600">{job.quantity_pending.toLocaleString("en-IN")}</span>
+            {job.item.dispatched_quantity.toLocaleString("en-IN")} /{" "}
+            <span className="text-slate-600">{job.item.ordered_quantity.toLocaleString("en-IN")}</span>
           </p>
         </div>
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
-          <p className="text-[12.5px] font-medium text-slate-500">Ready for Packing</p>
-          <p className="mt-1 font-mono text-base font-bold text-emerald-900">
-            {job.ready_for_packing_quantity.toLocaleString("en-IN")}
+          <p className="text-[12.5px] font-medium text-slate-500">Pending Dispatch</p>
+          <p className="mt-1 font-mono text-base font-bold text-slate-900">
+            {job.item.remaining_quantity.toLocaleString("en-IN")}
           </p>
         </div>
       </div>
 
-      {/* STAGE 1: DESIGN MANAGEMENT */}
-      <Card>
-        <CardHeader className="py-3.5">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Palette className="h-4 w-4 text-blue-700" />
-              Stage 1 — Design Management
-            </CardTitle>
-            <Badge variant={getDesignBadgeVariant(job.design_status)}>
-              {job.design_status_label}
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
-            <div>
-              <span className="text-slate-500">Staff:</span>{" "}
-              <strong className="text-slate-900">
-                {job.design_responsible_username || "Unassigned"}
-              </strong>
-            </div>
-            <div>
-              <span className="text-slate-500">Started:</span>{" "}
-              <strong>{formatDateTimeIST(job.design_started_at)}</strong>
-            </div>
-            <div>
-              <span className="text-slate-500">Completed:</span>{" "}
-              <strong>{formatDateTimeIST(job.design_completed_at)}</strong>
-            </div>
-          </div>
-
-          {!job.is_production_completed ? (
-            <div className="space-y-3">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField id="design-ref-input" label="Artwork Reference / File Code (Optional)">
-                  <Input
-                    id="design-ref-input"
-                    value={designReference}
-                    onChange={(e) => setDesignReference(e.target.value)}
-                    placeholder="e.g. ART-2026-1001.cdr"
-                  />
-                </FormField>
-
-                <FormField id="design-notes-input" label="Design Notes">
-                  <Input
-                    id="design-notes-input"
-                    value={designNotes}
-                    onChange={(e) => setDesignNotes(e.target.value)}
-                    placeholder="Layout remarks or proof feedback"
-                  />
-                </FormField>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => designStartMutation.mutate()}
-                  disabled={
-                    !canManageProduction ||
-                    designStartMutation.isPending ||
-                    job.design_status === "completed"
-                  }
-                  data-testid="design-start-btn"
-                >
-                  Start Design
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => designReviewMutation.mutate()}
-                  disabled={
-                    !canManageProduction ||
-                    designReviewMutation.isPending ||
-                    job.design_status === "completed"
-                  }
-                >
-                  Mark Review Required
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => designApproveMutation.mutate()}
-                  disabled={
-                    !canManageProduction ||
-                    designApproveMutation.isPending ||
-                    job.design_status === "completed"
-                  }
-                  data-testid="design-approve-btn"
-                >
-                  Approve Design
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => designCompleteMutation.mutate()}
-                  disabled={
-                    !canManageProduction ||
-                    designCompleteMutation.isPending ||
-                    job.design_status === "not_started" ||
-                    job.design_status === "completed"
-                  }
-                  data-testid="design-complete-btn"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Complete Design
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      {/* STAGE 2: PRINTING MANAGEMENT */}
+      {/* STEP 1: PRINTING MANAGEMENT */}
       <Card>
         <CardHeader className="py-3.5">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Printer className="h-4 w-4 text-blue-700" />
-              Stage 2 — Printing Runs ({job.printing_runs.length})
+              Step 1 — Printing ({job.printing_runs.length} runs)
             </CardTitle>
-            <Badge variant={getPrintingBadgeVariant(job.printing_status)}>
-              {job.printing_status_label}
-            </Badge>
+            <div className="flex items-center gap-2">
+              {job.printing_status === "not_started" && !job.is_production_completed ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => sendToPrintMutation.mutate()}
+                  disabled={!canManageProduction || sendToPrintMutation.isPending}
+                  data-testid="panel-send-to-print-btn"
+                >
+                  Mark Sent to Print
+                </Button>
+              ) : null}
+              <Badge variant={getPrintingBadgeVariant(job.printing_status)}>
+                {job.printing_status_label}
+              </Badge>
+            </div>
           </div>
         </CardHeader>
 
@@ -653,17 +459,11 @@ export function OrderItemProductionPanel({
             </div>
           ) : null}
 
-          {!job.is_production_completed ? (
+          {!job.is_production_completed && !isPrintingDone ? (
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Record Printing Run
               </h4>
-              {!canPrint ? (
-                <p className="mt-1.5 text-xs text-amber-800">
-                  Design must be marked <strong>Approved</strong> or <strong>Completed</strong>{" "}
-                  before recording printing runs.
-                </p>
-              ) : null}
 
               <div
                 className={`mt-3 grid gap-3 sm:grid-cols-2 ${isLanyard ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}
@@ -749,7 +549,7 @@ export function OrderItemProductionPanel({
                 <Button
                   size="sm"
                   onClick={() => recordPrintingRunMutation.mutate()}
-                  disabled={!canManageProduction || !canPrint || recordPrintingRunMutation.isPending}
+                  disabled={!canManageProduction || recordPrintingRunMutation.isPending}
                   data-testid="record-printing-run-btn"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -823,174 +623,212 @@ export function OrderItemProductionPanel({
         </CardContent>
       </Card>
 
-      {/* STAGE 3 & 4 */}
-      {isLanyard && showAssembly ? (
+      {/* STEP 2 & 3: MAKING (IN OFFICE / BY LABOUR) & COMPLETION */}
+      {showAssembly || true ? (
         <Card>
           <CardHeader className="py-3.5">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Wrench className="h-4 w-4 text-blue-700" />
-                Stage 3 — Lanyard Assembly
+                Step 2 — Making (In Office / By Labour)
               </CardTitle>
-              <Badge variant={getAssemblyBadgeVariant(job.assembly_status)}>
-                {job.assembly_status_label}
+              <Badge
+                variant={
+                  job.is_production_completed || job.making_status === "completed"
+                    ? "success"
+                    : job.making_status === "in_progress"
+                      ? "default"
+                      : "neutral"
+                }
+              >
+                {job.making_location_label && job.making_location
+                  ? `${job.making_location_label} · ${job.making_status_label || "Not Started"}`
+                  : job.making_status_label || "Not Started"}
               </Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 rounded-md border border-slate-200 bg-white p-3 text-xs sm:grid-cols-4">
-              <div>
-                <span className="text-slate-500">Readiness:</span>{" "}
-                <strong className={job.is_assembly_ready ? "text-emerald-700" : "text-slate-700"}>
-                  {job.is_assembly_ready ? "Ready for Assembly" : "Awaiting Printed Stock"}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Planned Qty:</span>{" "}
-                <strong className="font-mono">
-                  {job.planned_assembly_quantity.toLocaleString("en-IN")}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Completed Qty:</span>{" "}
-                <strong className="font-mono text-emerald-800">
-                  {job.completed_assembly_quantity.toLocaleString("en-IN")}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Completed At:</span>{" "}
-                <strong>{formatDateTimeIST(job.assembly_completed_at)}</strong>
-              </div>
-            </div>
-
             {!job.is_production_completed ? (
               <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-600">Making Place:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMakingLocation("in_office");
+                      updateMakingMutation.mutate({ making_location: "in_office" });
+                    }}
+                    disabled={!canManageProduction || updateMakingMutation.isPending}
+                    className={cn(
+                      "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      makingLocation === "in_office"
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                    )}
+                  >
+                    In Office
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMakingLocation("by_labour");
+                      updateMakingMutation.mutate({ making_location: "by_labour" });
+                    }}
+                    disabled={!canManageProduction || updateMakingMutation.isPending}
+                    className={cn(
+                      "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      makingLocation === "by_labour"
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                    )}
+                  >
+                    By Labour
+                  </button>
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
+                  {isLanyard ? (
+                    <FormField
+                      id="making-completed-qty"
+                      label={`Making Quantity (Required: ${job.required_quantity.toLocaleString("en-IN")})`}
+                    >
+                      <Input
+                        id="making-completed-qty"
+                        type="number"
+                        min={0}
+                        max={job.successful_printed_quantity}
+                        value={Number.isFinite(makingQty) ? makingQty : 0}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          setMakingQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                        }}
+                      />
+                    </FormField>
+                  ) : null}
+
                   <FormField
-                    id="assembly-completed-qty"
-                    label={`Assembled Quantity (Required: ${job.required_quantity.toLocaleString("en-IN")})`}
+                    id="making-notes-input"
+                    label="Worker / Labour Name or Notes (Optional)"
+                    className={!isLanyard ? "sm:col-span-2" : ""}
                   >
                     <Input
-                      id="assembly-completed-qty"
-                      type="number"
-                      min={0}
-                      max={job.successful_printed_quantity}
-                      value={Number.isFinite(assemblyCompletedQty) ? assemblyCompletedQty : 0}
-                      onChange={(e) => {
-                        const parsed = parseInt(e.target.value, 10);
-                        setAssemblyCompletedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
-                      }}
-                    />
-                  </FormField>
-
-                  <FormField id="assembly-notes-input" label="General Assembly Notes">
-                    <Input
-                      id="assembly-notes-input"
-                      value={assemblyNotes}
-                      onChange={(e) => setAssemblyNotes(e.target.value)}
-                      placeholder="Stitching, hook fitting, or holder remarks"
+                      id="making-notes-input"
+                      value={makingNotes}
+                      onChange={(e) => setMakingNotes(e.target.value)}
+                      placeholder="e.g. Office team or Ramesh Labour"
                     />
                   </FormField>
                 </div>
+
+                {!isPrintingDone ? (
+                  <p className="text-xs text-slate-500">
+                    Complete printing first before marking making done.
+                  </p>
+                ) : null}
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => markAssemblyReadyMutation.mutate()}
+                    onClick={() =>
+                      updateMakingMutation.mutate({
+                        making_location: makingLocation || "in_office",
+                        making_status: "in_progress",
+                      })
+                    }
                     disabled={
                       !canManageProduction ||
-                      markAssemblyReadyMutation.isPending ||
-                      job.successful_printed_quantity < job.required_quantity
+                      updateMakingMutation.isPending ||
+                      job.printing_status === "not_started"
                     }
+                    data-testid="making-start-panel-btn"
                   >
-                    Mark Ready for Assembly
+                    Mark In Progress
                   </Button>
                   <Button
                     size="sm"
-                    variant="secondary"
-                    onClick={() => startAssemblyMutation.mutate()}
+                    onClick={() =>
+                      updateMakingMutation.mutate({
+                        making_location: makingLocation || "in_office",
+                        making_status: "completed",
+                      })
+                    }
                     disabled={
                       !canManageProduction ||
-                      startAssemblyMutation.isPending ||
-                      job.successful_printed_quantity < 1
+                      updateMakingMutation.isPending ||
+                      !isPrintingDone
                     }
-                    data-testid="assembly-start-btn"
-                  >
-                    Update Assembly Progress
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => completeAssemblyMutation.mutate()}
-                    disabled={
-                      !canManageProduction ||
-                      completeAssemblyMutation.isPending ||
-                      job.successful_printed_quantity < job.required_quantity
-                    }
-                    data-testid="assembly-complete-btn"
+                    data-testid="making-complete-panel-btn"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Complete Assembly &amp; Advance to Dispatch
+                    Mark Making Done
                   </Button>
                 </div>
               </div>
-            ) : null}
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {!isLanyard ? (
-        <Card>
-          <CardHeader className="py-3.5">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <PackageCheck className="h-4 w-4 text-blue-700" />
-                ID Card Production Completion &amp; Dispatch Readiness
-              </CardTitle>
-              <Badge variant={job.is_ready_for_dispatch ? "success" : "neutral"}>
-                {job.is_ready_for_dispatch ? "Ready for Packing / Dispatch" : "Awaiting Completion"}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!job.is_production_completed ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <FormField
-                  id="card-completion-notes"
-                  label="Completion / Packing Readiness Notes (Optional)"
-                  className="flex-1"
-                >
-                  <Input
-                    id="card-completion-notes"
-                    value={cardCompletionNotes}
-                    onChange={(e) => setCardCompletionNotes(e.target.value)}
-                    placeholder="Quality checked and bundled for packing"
-                  />
-                </FormField>
-                <Button
-                  size="sm"
-                  onClick={() => completeIdCardMutation.mutate()}
-                  disabled={
-                    !canManageProduction ||
-                    completeIdCardMutation.isPending ||
-                    job.successful_printed_quantity < job.required_quantity
-                  }
-                  data-testid="complete-id-card-production-btn"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Complete Production &amp; Mark Ready for Packing
-                </Button>
-              </div>
             ) : (
-              <p className="text-xs font-medium text-emerald-800">
-                Production completed on {formatDateTimeIST(job.production_completed_at)}.{" "}
-                <strong>{job.ready_for_packing_quantity.toLocaleString("en-IN")}</strong> units are
-                ready for packing and dispatch.
-              </p>
+              <div className="grid gap-3 rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-slate-500">Completed By:</span>{" "}
+                  <strong className="text-slate-900">
+                    {job.making_location === "by_labour" ? "By Labour" : "In Office"}
+                  </strong>
+                  {job.making_notes ? ` (${job.making_notes})` : ""}
+                </div>
+                <div>
+                  <span className="text-slate-500">Completed At:</span>{" "}
+                  <strong>{formatDateTimeIST(job.making_completed_at || job.production_completed_at)}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Status:</span>{" "}
+                  <strong className="text-emerald-700">Done &amp; Ready for Dispatch</strong>
+                </div>
+              </div>
             )}
           </CardContent>
         </Card>
       ) : null}
+
+      <Card>
+        <CardHeader className="py-3.5">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <PackageCheck className="h-4 w-4 text-blue-700" />
+              Step 3 — Completion &amp; Office Balance
+            </CardTitle>
+            <Badge variant={job.is_ready_for_dispatch ? "success" : "neutral"}>
+              {job.is_ready_for_dispatch ? "Completed · Ready for Dispatch" : "Not Completed"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <div>
+              <span className="text-slate-500">Ordered:</span>{" "}
+              <strong className="tabular-nums text-slate-900">
+                {job.item.ordered_quantity.toLocaleString("en-IN")} pcs
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500">Gone (Dispatched):</span>{" "}
+              <strong className="tabular-nums text-emerald-700">
+                {job.item.dispatched_quantity.toLocaleString("en-IN")} pcs
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500">Remaining to Send:</span>{" "}
+              <strong className="tabular-nums text-slate-900">
+                {job.item.remaining_quantity.toLocaleString("en-IN")} pcs
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500">Extra Left in Office:</span>{" "}
+              <strong className="tabular-nums text-amber-800">
+                {job.actual_printed_surplus.toLocaleString("en-IN")} pcs
+              </strong>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Production History */}
       {showHistory && job.history.length > 0 ? (

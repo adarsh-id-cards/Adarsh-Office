@@ -68,6 +68,7 @@ from .services import (
     start_design,
     start_lanyard_assembly,
     submit_design_for_review,
+    update_making_stage,
 )
 
 
@@ -171,10 +172,7 @@ def filter_production_jobs_queryset(
             ]
         )
     elif bucket == "awaiting_printing":
-        queryset = queryset.filter(
-            design_status__in=[DesignStatus.APPROVED, DesignStatus.COMPLETED],
-            printing_status=PrintingStatus.NOT_STARTED,
-        )
+        queryset = queryset.filter(printing_status=PrintingStatus.NOT_STARTED)
     elif bucket == "currently_printing":
         queryset = queryset.filter(
             printing_status__in=[
@@ -247,7 +245,6 @@ class ProductionOverviewAPIView(APIView):
                     ]
                 ).count(),
                 "awaiting_printing": base_qs.filter(
-                    design_status__in=[DesignStatus.APPROVED, DesignStatus.COMPLETED],
                     printing_status=PrintingStatus.NOT_STARTED,
                 ).count(),
                 "currently_printing": base_qs.filter(
@@ -580,6 +577,35 @@ class JobCompleteProductionAPIView(APIView):
             job=job,
             ready_for_packing_quantity=packing_qty,
             notes=str(request.data.get("notes") or ""),
+            actor=request.user,
+            request=request,
+        )
+        refreshed = build_production_job_queryset().get(pk=job.pk)
+        return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+
+class JobMakingUpdateAPIView(APIView):
+    """Update Making mode (In Office vs By Labour) & status (`POST /api/v1/production/jobs/{id}/making/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "production.manage"
+
+    def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        job = get_object_or_404(build_production_job_queryset(), pk=pk)
+        comp_qty = _parse_int_field(
+            request.data.get("completed_quantity"),
+            "completed_quantity",
+            required=False,
+        )
+        raw_loc = request.data.get("making_location")
+        raw_status = request.data.get("making_status")
+        raw_notes = request.data.get("making_notes")
+        update_making_stage(
+            job=job,
+            making_location=str(raw_loc) if raw_loc is not None else None,
+            making_status=str(raw_status) if raw_status is not None else None,
+            making_notes=str(raw_notes) if raw_notes is not None else None,
+            completed_quantity=comp_qty,
             actor=request.user,
             request=request,
         )

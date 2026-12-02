@@ -5,6 +5,8 @@ import { apiRequest } from "@/services/apiClient";
 import type { PaginatedResponse } from "@/types/api";
 import type {
   CreatePrintingRunPayload,
+  MakingLocation,
+  MakingStatus,
   PrintingRunRecord,
   ProductionJobDetailRecord,
   ProductionJobListItem,
@@ -192,6 +194,21 @@ export const productionService = {
     return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/complete/`, {
       method: "POST",
       body: payload || {},
+    });
+  },
+
+  async updateMaking(
+    jobId: string,
+    payload: {
+      making_location?: MakingLocation;
+      making_status?: MakingStatus;
+      making_notes?: string;
+      completed_quantity?: number;
+    },
+  ): Promise<ProductionJobDetailRecord> {
+    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/making/`, {
+      method: "POST",
+      body: payload,
     });
   },
 };

@@ -34,6 +34,10 @@ export type AssemblyStatus =
 
 export type PrintingRunStatus = "in_progress" | "completed";
 
+export type MakingLocation = "" | "in_office" | "by_labour";
+
+export type MakingStatus = "not_started" | "in_progress" | "completed";
+
 export interface ProductionOverviewCounts {
   total_active_jobs: number;
   awaiting_design: number;
@@ -56,6 +60,12 @@ export interface ProductionJobSummary {
   assembly_status: AssemblyStatus;
   assembly_status_label: string;
   is_assembly_ready: boolean;
+  making_location?: MakingLocation;
+  making_location_label?: string;
+  making_status?: MakingStatus;
+  making_status_label?: string;
+  making_notes?: string;
+  making_completed_at?: string | null;
   is_production_completed: boolean;
   is_ready_for_dispatch: boolean;
   batch_capacity: number;
@@ -209,6 +219,12 @@ export interface ProductionJobListItem {
   assembly_started_at: string | null;
   assembly_completed_at: string | null;
   assembly_responsible_username: string;
+  making_location?: MakingLocation;
+  making_location_label?: string;
+  making_status?: MakingStatus;
+  making_status_label?: string;
+  making_notes?: string;
+  making_completed_at?: string | null;
   is_production_completed: boolean;
   production_completed_at: string | null;
   is_ready_for_dispatch: boolean;

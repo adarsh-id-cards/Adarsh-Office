@@ -21,6 +21,8 @@ from apps.orders.models import ItemCategory, Order, OrderItem, OrderItemStatus, 
 from .models import (
     AssemblyStatus,
     DesignStatus,
+    MakingLocation,
+    MakingStatus,
     PrintingRun,
     PrintingRunStatus,
     PrintingStatus,
@@ -111,6 +113,7 @@ def ensure_production_job_for_item(
         job_defaults = {
             "current_stage": ProductionStage.DISPATCH if is_lanyard else ProductionStage.READY_FOR_DISPATCH,
             "design_status": DesignStatus.COMPLETED,
+            "design_approved_at": now,
             "design_completed_at": now,
             "printing_status": PrintingStatus.COMPLETED,
             "printing_completed_at": now,
@@ -126,6 +129,9 @@ def ensure_production_job_for_item(
             "planned_assembly_quantity": 0,
             "completed_assembly_quantity": 0,
             "assembly_completed_at": now if is_lanyard else None,
+            "making_location": MakingLocation.IN_OFFICE,
+            "making_status": MakingStatus.COMPLETED,
+            "making_completed_at": now,
             "is_production_completed": True,
             "production_completed_at": now,
             "is_ready_for_dispatch": True,
@@ -135,8 +141,10 @@ def ensure_production_job_for_item(
         cap = resolve_lanyard_batch_capacity(order_item)
         plan = calculate_lanyard_batch_plan(required_qty, cap)
         job_defaults = {
-            "current_stage": ProductionStage.DESIGN,
-            "design_status": DesignStatus.NOT_STARTED,
+            "current_stage": ProductionStage.PRINTING,
+            "design_status": DesignStatus.COMPLETED,
+            "design_approved_at": now,
+            "design_completed_at": now,
             "printing_status": PrintingStatus.NOT_STARTED,
             "batch_capacity": plan["batch_capacity"],
             "calculated_batches": plan["calculated_batches"],
@@ -147,6 +155,8 @@ def ensure_production_job_for_item(
             "expected_surplus_quantity": plan["calculated_expected_surplus"],
             "assembly_status": AssemblyStatus.NOT_READY,
             "planned_assembly_quantity": required_qty,
+            "making_location": MakingLocation.UNASSIGNED,
+            "making_status": MakingStatus.NOT_STARTED,
         }
     else:
         plan = {
@@ -156,8 +166,10 @@ def ensure_production_job_for_item(
             "calculated_expected_surplus": 0,
         }
         job_defaults = {
-            "current_stage": ProductionStage.DESIGN,
-            "design_status": DesignStatus.NOT_STARTED,
+            "current_stage": ProductionStage.PRINTING,
+            "design_status": DesignStatus.COMPLETED,
+            "design_approved_at": now,
+            "design_completed_at": now,
             "printing_status": PrintingStatus.NOT_STARTED,
             "batch_capacity": 1,
             "calculated_batches": 1,
@@ -168,6 +180,8 @@ def ensure_production_job_for_item(
             "expected_surplus_quantity": 0,
             "assembly_status": AssemblyStatus.NOT_APPLICABLE,
             "planned_assembly_quantity": 0,
+            "making_location": MakingLocation.UNASSIGNED,
+            "making_status": MakingStatus.NOT_STARTED,
         }
 
     auth_actor = actor if getattr(actor, "is_authenticated", False) else None
@@ -218,8 +232,9 @@ def sync_order_and_item_from_production(job: ProductionJob, actor: Any = None) -
     if job.is_production_completed:
         new_item_status = OrderItemStatus.COMPLETED
     elif (
-        job.design_status != DesignStatus.NOT_STARTED
-        or job.printing_status != PrintingStatus.NOT_STARTED
+        job.printing_status != PrintingStatus.NOT_STARTED
+        or job.making_status != MakingStatus.NOT_STARTED
+        or job.assembly_status not in {AssemblyStatus.NOT_APPLICABLE, AssemblyStatus.NOT_READY}
     ):
         if job.quantity_completed > 0:
             new_item_status = OrderItemStatus.PARTIALLY_COMPLETED
@@ -247,8 +262,10 @@ def sync_order_and_item_from_production(job: ProductionJob, actor: Any = None) -
     any_prod_started = any(
         getattr(it, "production_job", None) is not None
         and (
-            it.production_job.design_status != DesignStatus.NOT_STARTED
-            or it.production_job.printing_status != PrintingStatus.NOT_STARTED
+            it.production_job.printing_status != PrintingStatus.NOT_STARTED
+            or it.production_job.making_status != MakingStatus.NOT_STARTED
+            or it.production_job.assembly_status
+            not in {AssemblyStatus.NOT_APPLICABLE, AssemblyStatus.NOT_READY}
         )
         for it in all_items
     )
@@ -586,15 +603,6 @@ def create_printing_run(
     """Create a printing run for a ProductionJob (supports immediate completion or in-progress)."""
     _ensure_order_eligible_for_production(job)
 
-    if job.design_status not in {DesignStatus.APPROVED, DesignStatus.COMPLETED}:
-        raise DRFValidationError(
-            {
-                "design_status": (
-                    "Design must be Approved or Completed before recording printing runs."
-                )
-            }
-        )
-
     idempotency_key = (validated_data.get("idempotency_key") or "").strip() or None
     if idempotency_key:
         existing_run = PrintingRun.objects.filter(idempotency_key=idempotency_key).first()
@@ -636,24 +644,51 @@ def create_printing_run(
     auth_actor = actor if getattr(actor, "is_authenticated", False) else None
     now = timezone.now()
 
-    run = PrintingRun(
-        production_job=locked_job,
-        order_item=job.order_item,
-        run_number=next_run_num,
-        run_identifier=run_identifier,
-        status=run_status,
-        run_date=validated_data.get("run_date") or local_today(),
-        completed_at=now if mark_completed else None,
-        planned_batches=planned_batches,
-        planned_quantity=planned_quantity,
-        actual_printed_quantity=actual_printed,
-        rejected_quantity=rejected,
-        successful_quantity=successful,
-        idempotency_key=idempotency_key,
-        responsible_user=auth_actor,
-        responsible_username=getattr(auth_actor, "username", "") if auth_actor else "",
-        notes=(validated_data.get("notes") or "").strip(),
+    pending_placeholder = (
+        locked_job.printing_runs.filter(
+            status=PrintingRunStatus.IN_PROGRESS,
+            actual_printed_quantity=0,
+        )
+        .order_by("-run_number")
+        .first()
+        if mark_completed
+        else None
     )
+
+    if pending_placeholder is not None:
+        run = pending_placeholder
+        run.planned_batches = planned_batches
+        run.planned_quantity = max(1, planned_quantity)
+        run.actual_printed_quantity = actual_printed
+        run.rejected_quantity = rejected
+        run.successful_quantity = successful
+        run.status = PrintingRunStatus.COMPLETED
+        run.completed_at = now
+        if idempotency_key:
+            run.idempotency_key = idempotency_key
+        if auth_actor:
+            run.responsible_user = auth_actor
+            run.responsible_username = getattr(auth_actor, "username", "")
+        run.notes = (validated_data.get("notes") or "").strip() or run.notes
+    else:
+        run = PrintingRun(
+            production_job=locked_job,
+            order_item=job.order_item,
+            run_number=next_run_num,
+            run_identifier=run_identifier,
+            status=run_status,
+            run_date=validated_data.get("run_date") or local_today(),
+            completed_at=now if mark_completed else None,
+            planned_batches=planned_batches,
+            planned_quantity=planned_quantity,
+            actual_printed_quantity=actual_printed,
+            rejected_quantity=rejected,
+            successful_quantity=successful,
+            idempotency_key=idempotency_key,
+            responsible_user=auth_actor,
+            responsible_username=getattr(auth_actor, "username", "") if auth_actor else "",
+            notes=(validated_data.get("notes") or "").strip(),
+        )
     try:
         run.full_clean()
     except DjangoValidationError as exc:
@@ -664,6 +699,12 @@ def create_printing_run(
 
     # Update parent ProductionJob printing timestamps, status, and totals
     prev_print_status = locked_job.printing_status
+    if locked_job.design_status != DesignStatus.COMPLETED:
+        locked_job.design_status = DesignStatus.COMPLETED
+        if not locked_job.design_approved_at:
+            locked_job.design_approved_at = now
+        if not locked_job.design_completed_at:
+            locked_job.design_completed_at = now
     if not locked_job.printing_started_at:
         locked_job.printing_started_at = now
     if auth_actor:
@@ -922,6 +963,9 @@ def start_lanyard_assembly(
     else:
         job.assembly_status = AssemblyStatus.IN_PROGRESS
 
+    job.making_status = MakingStatus.IN_PROGRESS
+    if not job.making_location:
+        job.making_location = MakingLocation.IN_OFFICE
     job.current_stage = ProductionStage.ASSEMBLY
     if notes.strip():
         job.assembly_notes = notes.strip()
@@ -997,6 +1041,11 @@ def complete_lanyard_assembly(
     if notes.strip():
         job.assembly_notes = notes.strip()
 
+    job.making_status = MakingStatus.COMPLETED
+    job.making_completed_at = now
+    if not job.making_location:
+        job.making_location = MakingLocation.IN_OFFICE
+
     # Lanyard Stage 4 is Dispatch (basic dispatch readiness)
     job.current_stage = ProductionStage.DISPATCH
     job.is_production_completed = True
@@ -1046,10 +1095,6 @@ def complete_id_card_production(
         raise DRFValidationError(
             {"category": "Use lanyard assembly completion for Lanyard items."}
         )
-    if job.design_status not in {DesignStatus.APPROVED, DesignStatus.COMPLETED}:
-        raise DRFValidationError(
-            {"design_status": "ID Card design must be Approved or Completed first."}
-        )
     if job.successful_printed_quantity < job.required_quantity:
         raise DRFValidationError(
             {
@@ -1088,6 +1133,11 @@ def complete_id_card_production(
     if not job.printing_completed_at:
         job.printing_completed_at = now
 
+    job.making_status = MakingStatus.COMPLETED
+    job.making_completed_at = now
+    if not job.making_location:
+        job.making_location = MakingLocation.IN_OFFICE
+
     job.is_production_completed = True
     job.production_completed_at = now
     job.is_ready_for_dispatch = True
@@ -1112,3 +1162,155 @@ def complete_id_card_production(
     )
     sync_order_and_item_from_production(job, actor=auth_actor)
     return job
+
+
+# =============================================================================
+# UNIFIED STEP 2: MAKING (IN OFFICE / BY LABOUR) SERVICES
+# =============================================================================
+
+
+@transaction.atomic
+def update_making_stage(
+    *,
+    job: ProductionJob,
+    making_location: str | None = None,
+    making_status: str | None = None,
+    making_notes: str | None = None,
+    completed_quantity: int | None = None,
+    actor: Any = None,
+    request: HttpRequest | None = None,
+) -> ProductionJob:
+    """Update Making mode (In Office vs By Labour) and status (Not Started / In Progress / Done)."""
+    order = job.order_item.order
+    if order.status == OrderStatus.CANCELLED:
+        raise DRFValidationError("Cannot update making stage on a cancelled order.")
+    if order.status == OrderStatus.DRAFT:
+        raise DRFValidationError(
+            "Order is currently in Draft status. Confirm the order before starting production."
+        )
+
+    locked_job = ProductionJob.objects.select_for_update().get(pk=job.pk)
+    auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+    now = timezone.now()
+    is_lanyard = locked_job.order_item.category == ItemCategory.LANYARD
+
+    prev_loc = locked_job.making_location
+    prev_status = locked_job.making_status
+
+    if making_location is not None:
+        if making_location not in {
+            MakingLocation.UNASSIGNED,
+            MakingLocation.IN_OFFICE,
+            MakingLocation.BY_LABOUR,
+        }:
+            raise DRFValidationError(
+                {"making_location": "Making location must be 'in_office' or 'by_labour'."}
+            )
+        locked_job.making_location = making_location
+
+    if making_notes is not None:
+        locked_job.making_notes = making_notes.strip()
+
+    target_status = making_status if making_status is not None else locked_job.making_status
+    if target_status not in {
+        MakingStatus.NOT_STARTED,
+        MakingStatus.IN_PROGRESS,
+        MakingStatus.COMPLETED,
+    }:
+        raise DRFValidationError(
+            {"making_status": "Making status must be 'not_started', 'in_progress', or 'completed'."}
+        )
+
+    if target_status != prev_status and locked_job.is_production_completed:
+        raise DRFValidationError(
+            "Production is already completed for this item and status cannot be reverted."
+        )
+
+    if target_status == MakingStatus.IN_PROGRESS:
+        if (
+            locked_job.required_quantity > 0
+            and locked_job.printing_status == PrintingStatus.NOT_STARTED
+        ):
+            raise DRFValidationError(
+                {"printing_status": "Send or complete printing before starting making."}
+            )
+        if not locked_job.making_location:
+            raise DRFValidationError(
+                {"making_location": "Select In Office or By Labour before starting making."}
+            )
+        locked_job.making_status = MakingStatus.IN_PROGRESS
+        if is_lanyard:
+            locked_job.assembly_status = AssemblyStatus.IN_PROGRESS
+            locked_job.is_assembly_ready = True
+            if not locked_job.assembly_started_at:
+                locked_job.assembly_started_at = now
+            locked_job.current_stage = ProductionStage.ASSEMBLY
+            if auth_actor:
+                locked_job.assembly_responsible = auth_actor
+
+    elif target_status == MakingStatus.COMPLETED:
+        if locked_job.successful_printed_quantity < locked_job.required_quantity:
+            raise DRFValidationError(
+                {
+                    "successful_printed_quantity": (
+                        f"Cannot mark making done: printed quantity ({locked_job.successful_printed_quantity}) "
+                        f"is less than required quantity ({locked_job.required_quantity})."
+                    )
+                }
+            )
+        if not locked_job.making_location:
+            raise DRFValidationError(
+                {"making_location": "Select whether making was done In Office or By Labour."}
+            )
+        locked_job.making_status = MakingStatus.COMPLETED
+        locked_job.making_completed_at = now
+        locked_job.printing_status = PrintingStatus.COMPLETED
+        if not locked_job.printing_completed_at:
+            locked_job.printing_completed_at = now
+
+        if is_lanyard:
+            final_qty = (
+                int(completed_quantity)
+                if completed_quantity is not None
+                else max(locked_job.completed_assembly_quantity, locked_job.required_quantity)
+            )
+            if final_qty < locked_job.required_quantity or final_qty > locked_job.successful_printed_quantity:
+                final_qty = locked_job.required_quantity
+            if not locked_job.assembly_started_at:
+                locked_job.assembly_started_at = now
+            locked_job.assembly_completed_at = now
+            locked_job.assembly_status = AssemblyStatus.COMPLETED
+            locked_job.is_assembly_ready = True
+            locked_job.completed_assembly_quantity = final_qty
+            if auth_actor:
+                locked_job.assembly_responsible = auth_actor
+            locked_job.current_stage = ProductionStage.DISPATCH
+        else:
+            locked_job.current_stage = ProductionStage.READY_FOR_DISPATCH
+
+        locked_job.is_production_completed = True
+        locked_job.production_completed_at = now
+        locked_job.is_ready_for_dispatch = True
+        locked_job.ready_for_packing_quantity = int(locked_job.order_item.ordered_quantity)
+
+    locked_job.save()
+
+    loc_label = locked_job.get_making_location_display()
+    status_label = locked_job.get_making_status_display()
+    summary = (
+        f"Updated making for '{locked_job.order_item.item_name}': "
+        f"{loc_label} ({status_label})."
+    )
+    if prev_loc != locked_job.making_location or prev_status != locked_job.making_status:
+        _log_production_history(
+            job=locked_job,
+            stage="making",
+            previous_status=f"{prev_loc or 'unassigned'}:{prev_status}",
+            new_status=f"{locked_job.making_location or 'unassigned'}:{locked_job.making_status}",
+            summary=summary,
+            actor=auth_actor,
+            notes=locked_job.making_notes,
+            request=request,
+        )
+    sync_order_and_item_from_production(locked_job, actor=auth_actor)
+    return locked_job

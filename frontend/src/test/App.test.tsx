@@ -79,6 +79,7 @@ vi.mock("@/services/productionService", () => ({
     createPrintingRun: vi.fn(),
     completeIdCardProduction: vi.fn(),
     completeAssembly: vi.fn(),
+    updateMaking: vi.fn(),
   },
 }));
 
@@ -436,6 +437,10 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
             assembly_status: "not_applicable",
             assembly_status_label: "N/A",
             is_assembly_ready: false,
+            making_location: "in_office",
+            making_location_label: "In Office",
+            making_status: "not_started",
+            making_status_label: "Not Started",
             is_production_completed: false,
             is_ready_for_dispatch: false,
             required_quantity: 100,
@@ -474,9 +479,10 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     };
 
     vi.mocked(productionService.createPrintingRun).mockResolvedValueOnce({} as never);
-    vi.mocked(productionService.completeIdCardProduction).mockResolvedValueOnce({} as never);
+    vi.mocked(productionService.updateMaking).mockResolvedValueOnce({} as never);
 
-    render(
+    // Part A: Sent to print (not_started) -> clicks Send to Print
+    const { rerender } = render(
       <QueryClientProvider client={queryClient}>
         <OrderItemWorkflowTable
           order={mockOrder}
@@ -487,18 +493,52 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       </QueryClientProvider>,
     );
 
-    const printBtn = screen.getByRole("button", { name: /Print \(20\/100\)/i });
-    await user.click(printBtn);
+    const sendBtn = screen.getByTestId("send-to-print-btn-1");
+    await user.click(sendBtn);
 
     await waitFor(() => {
       expect(productionService.createPrintingRun).toHaveBeenCalledWith("job-1", {
-        planned_quantity: 80,
-        actual_printed_quantity: 80,
+        planned_batches: 1,
+        planned_quantity: 100,
+        actual_printed_quantity: 0,
         rejected_quantity: 0,
-        complete_immediately: true,
+        complete_immediately: false,
+        notes: "Sent for printing",
       });
-      expect(productionService.completeIdCardProduction).toHaveBeenCalledWith("job-1", {
-        ready_for_packing_quantity: 100,
+    });
+
+    // Part B: Partially printed -> clicks Mark Printed; assigns Labour & Done
+    const printedReadyOrder = {
+      ...mockOrder,
+      items: [
+        {
+          ...mockOrder.items[0]!,
+          production_job: {
+            ...mockOrder.items[0]!.production_job!,
+            printing_status: "completed" as const,
+            printing_status_label: "Completed",
+            successful_printed_quantity: 100,
+          },
+        },
+      ],
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <OrderItemWorkflowTable
+          order={printedReadyOrder}
+          expandedItemLines={{}}
+          onToggleItemExpansion={vi.fn()}
+          onOpenDispatchModal={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByTestId("making-done-btn-1"));
+    await waitFor(() => {
+      expect(productionService.updateMaking).toHaveBeenCalledWith("job-1", {
+        making_location: "in_office",
+        making_status: "completed",
       });
     });
   });

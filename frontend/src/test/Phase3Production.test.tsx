@@ -44,6 +44,7 @@ vi.mock("@/services/productionService", () => ({
     startAssembly: vi.fn(),
     completeAssembly: vi.fn(),
     completeIdCardProduction: vi.fn(),
+    updateMaking: vi.fn(),
   },
 }));
 

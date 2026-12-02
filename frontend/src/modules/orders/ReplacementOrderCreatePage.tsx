@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckSquare,
-  RefreshCw,
   Save,
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
@@ -13,7 +12,7 @@ import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -215,13 +214,7 @@ export function ReplacementOrderCreatePage(): React.ReactElement {
       <PageHeader
         backLink={{ to: "/orders", label: "Orders" }}
         title="Create Replacement Order"
-        badge={
-          <Badge variant="warning">
-            <RefreshCw className="h-3 w-3" />
-            Linked Replacement
-          </Badge>
-        }
-        subtitle="Reference an original order and choose replacement items without altering original counts."
+        subtitle="Link replacement items to an original order."
       />
 
       {formError ? (
@@ -241,10 +234,7 @@ export function ReplacementOrderCreatePage(): React.ReactElement {
         {/* Step 1: Select Client and Original Order */}
         <Card>
           <CardHeader>
-            <CardTitle>Step 1 — Select Client &amp; Original Order</CardTitle>
-            <CardDescription>
-              Only original orders belonging to the selected client are listed.
-            </CardDescription>
+            <CardTitle>Step 1 — Client &amp; Original Order</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <FormField id="rep-client-select" label="Client" required>
@@ -310,11 +300,7 @@ export function ReplacementOrderCreatePage(): React.ReactElement {
         {selectedOriginalOrderId ? (
           <Card>
             <CardHeader>
-              <CardTitle>Step 2 — Select Original Items &amp; Replacement Quantities</CardTitle>
-              <CardDescription>
-                Choose items from <strong>{originalOrderDetail?.order_number}</strong> and enter
-                replacement quantities and reasons.
-              </CardDescription>
+              <CardTitle>Step 2 — Replacement Items ({originalOrderDetail?.order_number})</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {isDetailLoading || !originalOrderDetail ? (

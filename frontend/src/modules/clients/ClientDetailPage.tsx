@@ -227,9 +227,8 @@ export function ClientDetailPage(): React.ReactElement {
           <CardContent className="p-4">
             <p className="text-[13px] font-medium text-slate-500">Total Associated Orders</p>
             <p className="mt-1 font-mono text-2xl font-bold text-slate-900">{client.order_count}</p>
-            <p className="mt-1 text-[12.5px] text-slate-500">
-              {client.original_order_count} Original &bull; {client.replacement_order_count}{" "}
-              Replacement
+            <p className="mt-1 text-[12px] text-slate-500">
+              {client.original_order_count} Original &bull; {client.replacement_order_count} Replacement
             </p>
           </CardContent>
         </Card>
@@ -240,7 +239,6 @@ export function ClientDetailPage(): React.ReactElement {
             <p className="mt-1 font-mono text-2xl font-bold text-slate-900">
               {client.total_original_ordered_quantity.toLocaleString("en-IN")}
             </p>
-            <p className="mt-1 text-[12.5px] text-slate-500">Across active original orders</p>
           </CardContent>
         </Card>
 
@@ -250,7 +248,6 @@ export function ClientDetailPage(): React.ReactElement {
             <p className="mt-1 font-mono text-2xl font-bold text-amber-800">
               {client.total_replacement_ordered_quantity.toLocaleString("en-IN")}
             </p>
-            <p className="mt-1 text-[12.5px] text-slate-500">Tracked separately from originals</p>
           </CardContent>
         </Card>
 
@@ -260,7 +257,6 @@ export function ClientDetailPage(): React.ReactElement {
             <p className="mt-1 font-mono text-2xl font-bold text-emerald-800">
               {client.total_dispatched_quantity.toLocaleString("en-IN")}
             </p>
-            <p className="mt-1 text-[12.5px] text-slate-500">Original &amp; replacement dispatches</p>
           </CardContent>
         </Card>
       </div>
@@ -269,12 +265,7 @@ export function ClientDetailPage(): React.ReactElement {
       <Card>
         <CardHeader>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <CardTitle>Order History</CardTitle>
-              <CardDescription>
-                Original and linked replacement orders for {client.name}
-              </CardDescription>
-            </div>
+            <CardTitle>Order History</CardTitle>
 
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -357,10 +348,8 @@ export function ClientDetailPage(): React.ReactElement {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={order.order_type === "replacement" ? "warning" : "neutral"}>
-                          {order.order_type_label}
-                        </Badge>
+                      <TableCell className="text-[13px] text-slate-600 whitespace-nowrap">
+                        {order.order_type_label}
                       </TableCell>
                       <TableCell className="text-[13.5px] text-slate-700">{order.order_date}</TableCell>
                       <TableCell className="text-[13.5px] text-slate-600">

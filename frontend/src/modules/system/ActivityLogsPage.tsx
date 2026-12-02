@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
@@ -41,10 +41,10 @@ export function ActivityLogsPage(): React.ReactElement {
 
   if (!canViewAuditLogs) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader
           title="System Activity & Audit Logs"
-          description="Immutable audit trail of authentication, session, and administrative operations."
+          description="Authentication and order audit trail."
         />
         <Card>
           <CardContent className="py-10 text-center text-sm text-slate-600">
@@ -56,10 +56,10 @@ export function ActivityLogsPage(): React.ReactElement {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="System Activity & Audit Logs"
-        description="Immutable audit trail of authentication, session, and administrative operations."
+        description="Authentication and order audit trail."
         actions={
           <Button
             variant="outline"
@@ -68,7 +68,7 @@ export function ActivityLogsPage(): React.ReactElement {
             disabled={isFetching}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Refresh Logs
+            Refresh
           </Button>
         }
       />
@@ -76,16 +76,11 @@ export function ActivityLogsPage(): React.ReactElement {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-blue-700" />
-                Recent Audit Events
-              </CardTitle>
-              <CardDescription>
-                Authentication, session, and administrative actions with Asia/Kolkata timestamps.
-              </CardDescription>
-            </div>
-            {data ? <Badge variant="neutral">{data.count} Total Entries</Badge> : null}
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-blue-700" />
+              Recent Audit Events
+            </CardTitle>
+            {data ? <span className="text-xs font-medium text-slate-500">{data.count} entries</span> : null}
           </div>
         </CardHeader>
         <CardContent>

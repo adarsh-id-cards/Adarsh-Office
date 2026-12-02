@@ -85,7 +85,7 @@ export function OrdersListPage(): React.ReactElement {
     <div className="space-y-5">
       <PageHeader
         title="Orders"
-        subtitle="Manage original customer orders and linked replacement orders"
+        subtitle="Customer orders and replacements"
         actions={
           <>
             <Button variant="secondary" onClick={() => navigate("/orders/replacements/new")}>
@@ -248,10 +248,8 @@ export function OrdersListPage(): React.ReactElement {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={order.order_type === "replacement" ? "warning" : "neutral"}>
-                          {order.order_type === "replacement" ? "Replacement" : "Original"}
-                        </Badge>
+                      <TableCell className="text-[13px] text-slate-600 whitespace-nowrap">
+                        {order.order_type === "replacement" ? "Replacement" : "Original"}
                       </TableCell>
                       <TableCell>
                         <Link

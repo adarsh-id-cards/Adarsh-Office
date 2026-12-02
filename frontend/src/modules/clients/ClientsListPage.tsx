@@ -137,7 +137,7 @@ export function ClientsListPage(): React.ReactElement {
     <div className="space-y-5">
       <PageHeader
         title="Clients"
-        subtitle="Manage client records, order history, and quantities"
+        subtitle="Client accounts and order totals"
         actions={
           <>
             <Button variant="outline" onClick={() => navigate("/orders/new")}>
@@ -359,7 +359,7 @@ export function ClientsListPage(): React.ReactElement {
           }
         }}
         title="Add New Client"
-        description="Duplicate names are detected automatically across case and spacing."
+        description="Duplicates across case and spacing are blocked."
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4" noValidate>
           {createError ? (

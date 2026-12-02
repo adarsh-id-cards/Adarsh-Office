@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Shield, Users as UsersIcon } from "lucide-react";
+import { Shield } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { authService } from "@/services/authService";
 import { Badge } from "@/components/ui/badge";
@@ -39,16 +39,10 @@ export function UsersPage(): React.ReactElement {
   }, [data, page, pageSize]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Internal Users & Roles"
-        description="Internal staff directory and role permissions. Only Owner / Admin and Office Worker accounts are permitted."
-        actions={
-          <Badge variant="default" className="text-xs">
-            <UsersIcon className="h-3.5 w-3.5" />
-            No Labourer Logins Policy Active
-          </Badge>
-        }
+        description="Owner / Admin and Office Worker accounts."
       />
 
       {!isOwnerAdmin ? (
@@ -65,9 +59,6 @@ export function UsersPage(): React.ReactElement {
         <Card>
           <CardHeader>
             <CardTitle>Registered Internal Accounts</CardTitle>
-            <CardDescription>
-              View and manage internal operational and administrative team accounts.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (

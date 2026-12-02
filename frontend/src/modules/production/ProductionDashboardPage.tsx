@@ -205,7 +205,7 @@ export function ProductionDashboardPage(): React.ReactElement {
     <div className="space-y-5">
       <PageHeader
         title="Production Management"
-        subtitle="Track ID cards and lanyards across design, printing, assembly, and dispatch readiness."
+        subtitle="Design, printing, assembly, and dispatch stages."
         actions={
           activeBucket ? (
             <Button
@@ -416,7 +416,9 @@ export function ProductionDashboardPage(): React.ReactElement {
                               {job.item.order_number}
                             </Link>
                             {job.item.order_type === "replacement" ? (
-                              <Badge variant="warning">Replacement</Badge>
+                              <span className="text-[11px] font-medium text-amber-700">
+                                Replacement
+                              </span>
                             ) : null}
                           </div>
                           <Link
@@ -435,8 +437,8 @@ export function ProductionDashboardPage(): React.ReactElement {
                           >
                             {job.item.item_name}
                           </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <Badge variant={isCard ? "default" : "neutral"}>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-600">
                               {isCard ? (
                                 <>
                                   <CreditCard className="h-3 w-3" />
@@ -448,7 +450,8 @@ export function ProductionDashboardPage(): React.ReactElement {
                                   Lanyard
                                 </>
                               )}
-                            </Badge>
+                            </span>
+                            <span>&bull;</span>
                             {isCard ? (
                               <span className="text-[12px] text-slate-500">
                                 {job.item.card_orientation_label} &bull; {job.item.card_printing_label}

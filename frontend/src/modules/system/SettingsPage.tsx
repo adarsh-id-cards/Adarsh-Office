@@ -15,7 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Spinner } from "@/components/ui/spinner";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
@@ -37,10 +37,10 @@ export function SettingsPage(): React.ReactElement {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Administration & Settings"
-        description="Account preferences, staff access controls, and system health."
+        description="Account, access, and system health."
         actions={
           <Button size="sm" onClick={() => setIsPasswordDialogOpen(true)}>
             <KeyRound className="h-3.5 w-3.5" />
@@ -85,9 +85,6 @@ export function SettingsPage(): React.ReactElement {
               <Activity className="h-4 w-4 text-blue-700" />
               System &amp; Database Health
             </CardTitle>
-            <CardDescription>
-              Live status reported by <code>GET /api/v1/health/</code>
-            </CardDescription>
           </div>
           {isHealthLoading ? (
             <Spinner label="Checking health..." />
@@ -150,7 +147,6 @@ export function SettingsPage(): React.ReactElement {
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Signed-In Profile</CardTitle>
-            <CardDescription>Active user account and granted permissions</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <div className="flex justify-between border-b border-slate-100 pb-2">
@@ -191,7 +187,6 @@ export function SettingsPage(): React.ReactElement {
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Workspace Configuration</CardTitle>
-            <CardDescription>Environment parameters for {envConfig.companyName}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <div className="flex justify-between border-b border-slate-100 pb-2">

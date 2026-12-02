@@ -56,50 +56,50 @@ export function UsersPage(): React.ReactElement {
           </CardHeader>
         </Card>
       ) : (
-        <Card>
-          <CardHeader>
+        <Card className="overflow-hidden">
+          <CardHeader className="px-5 py-3.5">
             <CardTitle>Registered Internal Accounts</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {isLoading ? (
-              <div className="py-6">
+              <div className="py-10 text-center">
                 <Spinner label="Loading user accounts..." />
               </div>
             ) : isError || !data ? (
-              <p className="text-xs text-red-600">Unable to load user directory.</p>
+              <p className="p-5 text-xs text-red-600">Unable to load user directory.</p>
             ) : (
               <>
-                <Table>
+                <Table embedded>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Full Name</TableHead>
-                      <TableHead>Username</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Last Sign In (IST)</TableHead>
+                      <TableHead className="px-5">Full Name</TableHead>
+                      <TableHead className="px-3">Username</TableHead>
+                      <TableHead className="px-3">Email</TableHead>
+                      <TableHead className="px-3">Role</TableHead>
+                      <TableHead className="px-3">Status</TableHead>
+                      <TableHead className="px-5">Last Sign In (IST)</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.results.map((account) => (
                       <TableRow key={account.id}>
-                        <TableCell className="text-[13.5px] font-medium text-slate-900">
+                        <TableCell className="px-5 font-medium text-slate-900">
                           {account.full_name}
                         </TableCell>
-                        <TableCell className="font-mono text-xs">{account.username}</TableCell>
-                        <TableCell className="text-[13px] text-slate-600">{account.email}</TableCell>
-                        <TableCell>
+                        <TableCell className="px-3 text-slate-600">{account.username}</TableCell>
+                        <TableCell className="px-3 text-slate-600">{account.email}</TableCell>
+                        <TableCell className="px-3">
                           <Badge variant={account.is_owner_admin ? "default" : "neutral"}>
                             <Shield className="h-3 w-3" />
                             {account.role_label}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={account.is_active ? "success" : "destructive"}>
+                        <TableCell className="px-3">
+                          <Badge dot variant={account.is_active ? "success" : "destructive"}>
                             {account.is_active ? "Active" : "Inactive"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-slate-500">
+                        <TableCell className="px-5 text-xs text-slate-500">
                           {formatDateTimeIST(account.last_login)}
                         </TableCell>
                       </TableRow>

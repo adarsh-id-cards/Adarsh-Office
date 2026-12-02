@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatDateTimeIST } from "@/lib/utils";
+import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 import type { ClientRecord } from "@/types/clients";
 
 export function ClientsListPage(): React.ReactElement {
@@ -159,9 +159,9 @@ export function ClientsListPage(): React.ReactElement {
         }
       />
 
-      {/* Search & Status Filters */}
-      <Card>
-        <CardHeader className="pb-4">
+      {/* Search & Status Filters + Directory Table */}
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="w-full sm:max-w-sm">
               <SearchInput
@@ -176,10 +176,11 @@ export function ClientsListPage(): React.ReactElement {
                   setPage(1);
                 }}
                 aria-label="Search clients by name"
+                className="bg-white"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="inline-flex items-center self-start rounded-lg bg-slate-100 p-0.5 sm:self-auto">
               {(["active", "all", "archived"] as const).map((mode) => (
                 <button
                   key={mode}
@@ -188,10 +189,10 @@ export function ClientsListPage(): React.ReactElement {
                     setArchiveFilter(mode);
                     setPage(1);
                   }}
-                  className={`rounded-[8px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  className={`rounded-md px-3 py-1 text-[13px] font-medium transition-all ${
                     archiveFilter === mode
-                      ? "border border-blue-200 bg-blue-50 text-blue-800"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {mode === "active"
@@ -205,24 +206,24 @@ export function ClientsListPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="p-0">
           {isLoading ? (
-            <div className="py-8 text-center">
+            <div className="py-12 text-center">
               <Spinner label="Loading clients directory..." />
             </div>
           ) : isError || !data ? (
-            <p className="py-6 text-center text-sm text-red-600">
+            <p className="py-10 text-center text-sm text-red-600">
               Unable to load clients directory. Please refresh.
             </p>
           ) : (
             <>
               {data.results.length === 0 ? (
-                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-                  <Building2 className="mx-auto h-7 w-7 text-slate-400" />
+                <div className="px-4 py-12 text-center">
+                  <Building2 className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">No matching clients found</p>
                   <p className="mt-1 text-[13px] text-slate-500">
                     {searchQuery
-                      ? `No client matched "${searchQuery}". Add it now or create inline during order entry.`
+                      ? `No client matched "${searchQuery}".`
                       : "Add a client or create one during order entry."}
                   </p>
                   <div className="mt-4 flex justify-center gap-2">
@@ -240,31 +241,31 @@ export function ClientsListPage(): React.ReactElement {
                   </div>
                 </div>
               ) : (
-                <Table>
+                <Table embedded>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-3">Client Name</TableHead>
-                      <TableHead className="px-3">Orders</TableHead>
-                      <TableHead className="px-3">Ordered</TableHead>
-                      <TableHead className="px-3">Dispatched</TableHead>
+                      <TableHead className="px-5">Client Name</TableHead>
+                      <TableHead className="px-3 text-right">Orders</TableHead>
+                      <TableHead className="px-3 text-right">Ordered</TableHead>
+                      <TableHead className="px-3 text-right">Dispatched</TableHead>
                       <TableHead className="px-3">Last Order</TableHead>
                       <TableHead className="px-3">Created</TableHead>
                       <TableHead className="px-3">Status</TableHead>
-                      <TableHead className="px-3 text-right">Actions</TableHead>
+                      <TableHead className="px-5 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.results.map((client) => (
                     <TableRow key={client.id}>
-                      <TableCell className="px-3">
+                      <TableCell className="px-5">
                         <Link
                           to={`/clients/${client.id}`}
-                          className="font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+                          className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
                         >
                           {client.name}
                         </Link>
                       </TableCell>
-                      <TableCell className="px-3 text-[13px] whitespace-nowrap">
+                      <TableCell className="px-3 text-right text-[13px] tabular-nums whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{client.order_count}</span>
                         {client.replacement_order_count > 0 ? (
                           <span className="ml-1 text-[11.5px] text-slate-500">
@@ -272,35 +273,35 @@ export function ClientsListPage(): React.ReactElement {
                           </span>
                         ) : null}
                       </TableCell>
-                      <TableCell className="px-3 font-mono text-[13px] text-slate-800 whitespace-nowrap">
+                      <TableCell className="px-3 text-right text-[13px] font-medium text-slate-800 tabular-nums whitespace-nowrap">
                         {client.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell className="px-3 font-mono text-[13px] text-slate-700 whitespace-nowrap">
+                      <TableCell className="px-3 text-right text-[13px] text-slate-600 tabular-nums whitespace-nowrap">
                         {client.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="px-3 text-[12.5px] text-slate-600 whitespace-nowrap">
-                        {client.last_order_date || "No orders"}
+                        {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                       </TableCell>
                       <TableCell className="px-3 text-[12.5px] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
                       <TableCell className="px-3 whitespace-nowrap">
-                        <Badge variant={client.is_archived ? "warning" : "success"}>
+                        <Badge dot variant={client.is_archived ? "warning" : "success"}>
                           {client.is_archived ? "Archived" : "Active"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="px-3 text-right whitespace-nowrap">
+                      <TableCell className="px-5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <Link
                             to={`/clients/${client.id}`}
-                            className="whitespace-nowrap rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                           >
                             Profile
                           </Link>
                           {!client.is_archived ? (
                             <Link
                               to={`/orders/new?clientId=${client.id}`}
-                              className="whitespace-nowrap rounded-[6px] border border-blue-200 bg-blue-50 px-2.5 py-1 text-[13px] font-medium text-blue-800 hover:bg-blue-100"
+                              className="inline-flex h-7 items-center rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
                             >
                               + Order
                             </Link>
@@ -314,12 +315,12 @@ export function ClientsListPage(): React.ReactElement {
                                 archive: !client.is_archived,
                               })
                             }
-                            className="rounded-[6px] border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
                             title={client.is_archived ? "Restore Client" : "Archive Client"}
                             aria-label={client.is_archived ? `Restore ${client.name}` : `Archive ${client.name}`}
                           >
                             {client.is_archived ? (
-                              <ArchiveRestore className="h-3.5 w-3.5 text-emerald-700" />
+                              <ArchiveRestore className="h-3.5 w-3.5 text-emerald-600" />
                             ) : (
                               <Archive className="h-3.5 w-3.5" />
                             )}

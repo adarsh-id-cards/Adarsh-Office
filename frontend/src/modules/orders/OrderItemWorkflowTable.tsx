@@ -131,39 +131,19 @@ export function OrderItemWorkflowTable({
   });
 
   return (
-    <Table className="w-full rounded-xl border border-slate-200/90 bg-white shadow-sm">
+    <Table>
       <TableHeader>
-        <TableRow className="bg-slate-50/70 border-b border-slate-200">
-          <TableHead className="w-10 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            #
-          </TableHead>
-          <TableHead className="min-w-[170px] px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Item &amp; Specifications
-          </TableHead>
-          <TableHead className="w-16 px-2 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Ordered
-          </TableHead>
-          <TableHead className="w-16 px-2 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Ready
-          </TableHead>
-          <TableHead className="w-16 px-2 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Shipped
-          </TableHead>
-          <TableHead className="w-24 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            1. Design
-          </TableHead>
-          <TableHead className="w-24 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            2. Printing
-          </TableHead>
-          <TableHead className="w-24 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            3. Assembly
-          </TableHead>
-          <TableHead className="w-24 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            4. Dispatch
-          </TableHead>
-          <TableHead className="w-20 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Details
-          </TableHead>
+        <TableRow>
+          <TableHead className="w-10 px-3 text-center">#</TableHead>
+          <TableHead className="min-w-[190px] px-3">Item &amp; Specifications</TableHead>
+          <TableHead className="px-3 text-right">Ordered</TableHead>
+          <TableHead className="px-3 text-right">Ready</TableHead>
+          <TableHead className="px-3 text-right">Shipped</TableHead>
+          <TableHead className="px-2.5 text-center">1. Design</TableHead>
+          <TableHead className="px-2.5 text-center">2. Printing</TableHead>
+          <TableHead className="px-2.5 text-center">3. Assembly</TableHead>
+          <TableHead className="px-2.5 text-center">4. Dispatch</TableHead>
+          <TableHead className="px-3 text-right">Details</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -277,12 +257,10 @@ export function OrderItemWorkflowTable({
                     </TableCell>
 
                     {/* 1. Design Column */}
-                    <TableCell className="w-24 px-2 text-center">
+                    <TableCell className="px-2.5 text-center whitespace-nowrap">
                       {isDesignDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Approved</span>
                         </div>
                       ) : job ? (
@@ -290,7 +268,7 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => approveDesignMutation.mutate({ jobId: job.id })}
                           disabled={approveDesignMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
                           title="Click checkbox to mark Design as Approved"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
@@ -304,21 +282,17 @@ export function OrderItemWorkflowTable({
                     </TableCell>
 
                     {/* 2. Printing Column */}
-                    <TableCell className="w-24 px-2 text-center">
+                    <TableCell className="px-2.5 text-center whitespace-nowrap">
                       {isPrintingDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Printed</span>
                         </div>
                       ) : !isDesignDone ? (
                         <span className="text-xs text-slate-300 select-none">—</span>
                       ) : isCard && isReadyForDispatch ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Ready</span>
                         </div>
                       ) : isCard && job ? (
@@ -326,7 +300,7 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => completeIdCardMutation.mutate({ job })}
                           disabled={completeIdCardMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
                           title="Click to complete remaining printing and mark ready for dispatch"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
@@ -342,7 +316,7 @@ export function OrderItemWorkflowTable({
                         <button
                           type="button"
                           onClick={() => onToggleItemExpansion(item.line_number)}
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shadow-sm"
+                          className="inline-flex items-center gap-1 rounded-full bg-blue-50/90 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 hover:bg-blue-100 transition whitespace-nowrap"
                         >
                           <Printer className="h-3 w-3" />
                           <span>
@@ -355,16 +329,12 @@ export function OrderItemWorkflowTable({
                     </TableCell>
 
                     {/* 3. Assembly Column */}
-                    <TableCell className="w-24 px-2 text-center">
+                    <TableCell className="px-2.5 text-center whitespace-nowrap">
                       {!isLanyard ? (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-400 select-none">
-                          N/A (Cards)
-                        </span>
+                        <span className="text-xs text-slate-400 select-none">N/A</span>
                       ) : isAssemblyDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Assembled</span>
                         </div>
                       ) : !isPrintingDone ? (
@@ -379,7 +349,7 @@ export function OrderItemWorkflowTable({
                             })
                           }
                           disabled={completeAssemblyMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-emerald-600 hover:bg-emerald-50/80 hover:text-emerald-900 active:scale-95 disabled:opacity-50"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-600 hover:bg-emerald-50/80 hover:text-emerald-800 active:scale-95 disabled:opacity-50 whitespace-nowrap"
                           title="Click checkbox to mark Assembly as Complete"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-emerald-600 group-hover:bg-emerald-100">
@@ -393,12 +363,10 @@ export function OrderItemWorkflowTable({
                     </TableCell>
 
                     {/* 4. Dispatch Column */}
-                    <TableCell className="w-24 px-2 text-center">
+                    <TableCell className="px-2.5 text-center whitespace-nowrap">
                       {isDispatched ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 select-none whitespace-nowrap">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Dispatched</span>
                         </div>
                       ) : isReadyForDispatch ? (
@@ -406,7 +374,7 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => onOpenDispatchModal(item)}
                           disabled={isCancelled}
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-400 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-full bg-blue-50/90 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 transition hover:bg-blue-100 active:scale-95 disabled:opacity-50 whitespace-nowrap"
                         >
                           <Truck className="h-3 w-3 text-blue-600" />
                           <span>{item.dispatched_quantity > 0 ? `Ship (${item.dispatched_quantity})` : "Dispatch"}</span>
@@ -416,7 +384,7 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => completeIdCardMutation.mutate({ job })}
                           disabled={completeIdCardMutation.isPending || isCancelled}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 shadow-sm transition hover:bg-amber-100 active:scale-95 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 transition hover:bg-amber-100 active:scale-95 disabled:opacity-50 whitespace-nowrap"
                           title="Mark ID Card batch ready for packing and dispatch"
                         >
                           <Check className="h-3 w-3" />

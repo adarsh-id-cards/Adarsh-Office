@@ -337,10 +337,12 @@ export function OrderCreatePage(): React.ReactElement {
 
       <form id="create-order-form" onSubmit={handleSubmit} className="space-y-5" noValidate>
         {/* CLIENT SELECTION */}
-        <Card className="border-slate-200 shadow-sm">
+        <Card>
           <CardHeader className="py-3.5">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-              <CardTitle className="text-[15px] font-semibold text-slate-900">Client</CardTitle>
+              <CardTitle className="text-[15px] font-semibold text-slate-900">
+                Step 1 — Client
+              </CardTitle>
               {resolvedExistingClient ? (
                 <Badge variant="success">
                   <CheckCircle2 className="h-3 w-3" />
@@ -428,7 +430,7 @@ export function OrderCreatePage(): React.ReactElement {
               <h2 className="text-base font-semibold text-slate-900">
                 Step 2 — Order Items ({items.length})
               </h2>
-              <Badge variant="neutral" className="font-mono text-xs">
+              <Badge variant="neutral" className="tabular-nums">
                 {totalUnits.toLocaleString("en-IN")} total units
               </Badge>
             </div>
@@ -835,8 +837,8 @@ export function OrderCreatePage(): React.ReactElement {
         </div>
 
         {/* BOTTOM ACTION BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-[13.5px] text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="text-[13.5px] text-slate-600 tabular-nums">
             {resolvedExistingClient ? (
               <span>Order for <strong className="text-slate-900">{resolvedExistingClient.name}</strong></span>
             ) : clientSearchText.trim() ? (
@@ -844,10 +846,10 @@ export function OrderCreatePage(): React.ReactElement {
             ) : (
               <span>Enter client name above</span>
             )}
-            <span className="mx-2 text-slate-300">•</span>
-            <span className="font-mono font-semibold text-slate-900">{items.length} item(s)</span>
-            <span className="mx-2 text-slate-300">•</span>
-            <span className="font-mono font-bold text-blue-700">{totalUnits.toLocaleString("en-IN")} units</span>
+            <span className="mx-2 text-slate-300">&middot;</span>
+            <span className="font-semibold text-slate-900">{items.length} item(s)</span>
+            <span className="mx-2 text-slate-300">&middot;</span>
+            <span className="font-semibold text-blue-600">{totalUnits.toLocaleString("en-IN")} units</span>
           </div>
 
           <div className="flex items-center gap-2">

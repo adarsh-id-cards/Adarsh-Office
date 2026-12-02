@@ -31,16 +31,16 @@ export function SidebarNav(): React.ReactElement {
               to={item.path}
               onClick={() => setMobileSidebarOpen(false)}
               className={cn(
-                "group flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                "group flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
                 active
-                  ? "bg-blue-50 font-semibold text-blue-800"
-                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
+                  ? "bg-blue-50/90 font-semibold text-blue-700"
+                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               )}
             >
               <Icon
                 className={cn(
-                  "h-4 w-4 shrink-0",
-                  active ? "text-blue-700" : "text-slate-500 group-hover:text-slate-800",
+                  "h-4 w-4 shrink-0 transition-colors",
+                  active ? "text-blue-600" : "text-slate-400 group-hover:text-slate-700",
                 )}
               />
               <span className="truncate">{item.label}</span>
@@ -52,18 +52,18 @@ export function SidebarNav(): React.ReactElement {
   );
 
   const renderNavContent = () => (
-    <div className="flex h-full flex-col border-r border-slate-200 bg-white">
+    <div className="flex h-full flex-col border-r border-slate-200/80 bg-white">
       {/* Brand Header */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+      <div className="flex h-14 items-center justify-between border-b border-slate-100 px-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-blue-700 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm">
             <CreditCard className="h-4 w-4" />
           </div>
           <div>
-            <p className="text-sm font-bold leading-tight tracking-tight text-slate-900">
+            <p className="text-[13.5px] font-bold leading-tight tracking-tight text-slate-900">
               PRO OFFICE
             </p>
-            <p className="text-xs font-medium text-slate-500">{envConfig.companyName}</p>
+            <p className="text-[11px] font-medium text-slate-500">{envConfig.companyName}</p>
           </div>
         </div>
         <button
@@ -83,7 +83,7 @@ export function SidebarNav(): React.ReactElement {
       >
         {primarySections.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               {section.title === "TODAY" ? "Home" : "Workspace"}
             </p>
             {renderSectionItems(section.items)}
@@ -93,8 +93,8 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Compact Secondary Navigation: Administration */}
       {adminSection ? (
-        <div className="border-t border-slate-200 bg-slate-50/70 px-3 py-3">
-          <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <div className="border-t border-slate-100 bg-slate-50/40 px-3 py-3.5">
+          <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Administration
           </p>
           {renderSectionItems(adminSection.items)}
@@ -105,7 +105,7 @@ export function SidebarNav(): React.ReactElement {
 
   return (
     <>
-      <aside className="hidden w-56 shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden w-[232px] shrink-0 lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
         <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">

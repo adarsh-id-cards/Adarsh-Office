@@ -39,7 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import { cn, formatDateTimeIST } from "@/lib/utils";
+import { cn, formatDateTimeIST, formatShortDate } from "@/lib/utils";
 import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
 import { OrderItemProductionPanel } from "@/modules/production/OrderItemProductionPanel";
 import {
@@ -304,42 +304,39 @@ export function OrderDetailPage(): React.ReactElement {
   return (
     <div className="space-y-5">
       {/* 1. COMPACT WORKFLOW HEADER */}
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 pb-1 sm:flex-row sm:items-end">
         <div>
           <Link
             to="/orders"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
           >
-            <ArrowLeft className="h-3 w-3" />
+            <ArrowLeft className="h-3.5 w-3.5" />
             Orders Directory
           </Link>
 
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="font-mono text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-slate-900 tabular-nums">
               {order.order_number}
             </h1>
-            <Badge variant={isReplacement ? "warning" : "neutral"} className="text-xs">
+            <Badge variant={isReplacement ? "warning" : "neutral"}>
               {order.order_type_label}
             </Badge>
-            <Badge variant={getOrderStatusBadgeVariant(order.status)} className="text-xs">
+            <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
               {order.status_label}
             </Badge>
           </div>
 
-          <p className="mt-1 text-[13px] text-slate-600">
-            Client:{" "}
+          <p className="mt-1 text-[13px] text-slate-500">
+            Client{" "}
             <Link
               to={`/clients/${order.client}`}
-              className="font-semibold text-blue-700 hover:underline"
+              className="font-medium text-slate-800 hover:text-blue-600 hover:underline"
             >
               {order.client_name}
             </Link>{" "}
-            &bull; Ordered: <strong className="text-slate-800">{order.order_date}</strong>
+            &middot; Ordered {formatShortDate(order.order_date)}
             {order.expected_completion_date ? (
-              <>
-                {" "}
-                &bull; Due: <strong className="text-slate-800">{order.expected_completion_date}</strong>
-              </>
+              <> &middot; Due {formatShortDate(order.expected_completion_date)}</>
             ) : null}
           </p>
         </div>
@@ -470,58 +467,58 @@ export function OrderDetailPage(): React.ReactElement {
       ) : null}
 
       {/* 2. UNIFIED METRICS STRIP */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-sm">
+      <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5">
         <div className="grid grid-cols-2 divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-2 sm:px-4 sm:first:pl-0">
+          <div className="p-2 sm:px-5 sm:first:pl-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               {isReplacement ? "Replacement Qty" : "Ordered Quantity"}
             </p>
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
                 {order.total_ordered_quantity.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-normal text-slate-500">pcs</span>
+              <span className="text-xs text-slate-400">pcs</span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">{order.items.length} item line(s)</p>
           </div>
 
-          <div className="p-2 sm:px-4">
+          <div className="p-2 sm:px-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Produced / Ready
             </p>
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-blue-700 tabular-nums">
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-semibold tracking-tight text-blue-600 tabular-nums">
                 {order.total_prepared_quantity.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-normal text-slate-500">pcs</span>
+              <span className="text-xs text-slate-400">pcs</span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               {order.production_progress?.production_completed_items ?? 0} of {order.items.length} items ready
             </p>
           </div>
 
-          <div className="p-2 sm:px-4">
+          <div className="p-2 sm:px-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Dispatched
             </p>
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums">
                 {order.total_dispatched_quantity.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-normal text-slate-500">pcs</span>
+              <span className="text-xs text-slate-400">pcs</span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">Sent to client</p>
           </div>
 
-          <div className="p-2 sm:px-4 sm:last:pr-0">
+          <div className="p-2 sm:px-5 sm:last:pr-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Remaining Balance
             </p>
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-700 tabular-nums">
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-semibold tracking-tight text-slate-800 tabular-nums">
                 {order.total_remaining_quantity.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs font-normal text-slate-500">pcs</span>
+              <span className="text-xs text-slate-400">pcs</span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">To be shipped</p>
           </div>
@@ -529,32 +526,42 @@ export function OrderDetailPage(): React.ReactElement {
       </div>
 
       {/* 3. WORKSPACE VIEW SWITCHER */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={activeView === "workflow" ? "default" : "outline"}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center rounded-lg bg-slate-200/60 p-1">
+          <button
+            type="button"
             onClick={() => switchView("workflow")}
             data-testid="order-tab-overview"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+              activeView === "workflow"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
+            )}
           >
             <LayoutList className="h-3.5 w-3.5" />
             Order Items &amp; Workflows ({order.items.length})
-          </Button>
+          </button>
 
-          <Button
-            size="sm"
-            variant={activeView === "history" ? "default" : "outline"}
+          <button
+            type="button"
             onClick={() => switchView("history")}
             data-testid="order-tab-history"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+              activeView === "history"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
+            )}
           >
             <History className="h-3.5 w-3.5" />
             History &amp; Replacements
             {order.replacement_orders.length > 0 && (
-              <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.2 text-[10.5px] font-bold text-amber-800">
+              <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.2 text-[10.5px] font-semibold text-amber-800">
                 {order.replacement_orders.length}
               </span>
             )}
-          </Button>
+          </button>
         </div>
 
         <div className="flex items-center gap-3">

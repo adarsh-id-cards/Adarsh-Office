@@ -128,7 +128,7 @@ export function TopHeader(): React.ReactElement {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-6">
         {/* Left: Mobile Menu + Breadcrumbs */}
         <div className="flex min-w-0 items-center gap-3">
           <button
@@ -174,7 +174,7 @@ export function TopHeader(): React.ReactElement {
                 setIsSearchOpen(true);
               }}
               placeholder="Search orders, clients..."
-              className="pl-9"
+              className="border-slate-200 bg-slate-50/70 pl-9 focus:bg-white"
               aria-label="Global search"
               data-testid="global-search-input"
             />
@@ -207,9 +207,9 @@ export function TopHeader(): React.ReactElement {
                             className="flex items-center justify-between rounded-[6px] px-2.5 py-1.5 hover:bg-slate-100"
                           >
                             <span className="flex items-center gap-2 truncate font-medium text-slate-900">
-                              <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-700" />
-                              <span className="font-mono">{o.order_number}</span>
-                              <span className="truncate text-slate-600">{o.client_name}</span>
+                              <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-600" />
+                              <span className="font-semibold tabular-nums">{o.order_number}</span>
+                              <span className="truncate text-slate-500">{o.client_name}</span>
                             </span>
                             <span className="ml-2 shrink-0 text-xs text-slate-500">
                               {o.status_label}

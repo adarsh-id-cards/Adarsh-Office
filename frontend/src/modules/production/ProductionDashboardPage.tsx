@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { formatShortDate } from "@/lib/utils";
 import type { ItemCategory } from "@/types/orders";
 import type {
   AssemblyStatus,
@@ -239,27 +240,33 @@ export function ProductionDashboardPage(): React.ReactElement {
               key={b.key}
               type="button"
               onClick={() => handleBucketToggle(b.key)}
-              className={`flex flex-col justify-between rounded-[10px] border p-3.5 text-left transition-colors ${
+              className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
                 isSelected
-                  ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600"
-                  : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/50"
+                  ? "border-blue-600 bg-blue-50/60 ring-1 ring-blue-600"
+                  : "border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/50"
               }`}
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="text-[12px] font-medium leading-tight text-slate-600">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11.5px] font-medium leading-snug text-slate-600">
                   {b.label}
                 </span>
-                <Icon className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                <Icon
+                  className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
+                    isSelected ? "text-blue-600" : "text-slate-400"
+                  }`}
+                />
               </div>
-              <p className="mt-2 font-mono text-xl font-bold text-slate-900">{countVal}</p>
+              <p className="mt-2.5 text-xl font-semibold tracking-tight text-slate-900 tabular-nums">
+                {countVal.toLocaleString("en-IN")}
+              </p>
             </button>
           );
         })}
       </div>
 
       {/* Production Queue Filters & Table */}
-      <Card>
-        <CardHeader className="pb-4">
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
               <div className="sm:col-span-2 lg:col-span-6">
@@ -275,6 +282,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                     setPage(1);
                   }}
                   aria-label="Search production queue"
+                  className="bg-white"
                 />
               </div>
 
@@ -367,20 +375,20 @@ export function ProductionDashboardPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="p-0">
           {isLoading ? (
-            <div className="py-10 text-center">
+            <div className="py-12 text-center">
               <Spinner label="Loading production queue..." />
             </div>
           ) : isError || !queueData ? (
-            <p className="py-6 text-center text-sm text-red-600">
+            <p className="py-10 text-center text-sm text-red-600">
               Unable to load production queue. Please refresh.
             </p>
           ) : (
             <>
               {queueData.results.length === 0 ? (
-                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-                  <Printer className="mx-auto h-7 w-7 text-slate-400" />
+                <div className="px-4 py-12 text-center">
+                  <Printer className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">
                     No production items match the current filters
                   </p>
@@ -389,17 +397,17 @@ export function ProductionDashboardPage(): React.ReactElement {
                   </p>
                 </div>
               ) : (
-                <Table>
+                <Table embedded>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Order &amp; Client</TableHead>
-                    <TableHead>Item &amp; Specs</TableHead>
-                    <TableHead>Required Qty</TableHead>
-                    <TableHead>1. Design</TableHead>
-                    <TableHead>2. Printing</TableHead>
-                    <TableHead>3. Assembly</TableHead>
-                    <TableHead>Dispatch Readiness</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead className="px-5">Order &amp; Client</TableHead>
+                    <TableHead className="px-3">Item &amp; Specs</TableHead>
+                    <TableHead className="px-3 text-right">Required Qty</TableHead>
+                    <TableHead className="px-3">1. Design</TableHead>
+                    <TableHead className="px-3">2. Printing</TableHead>
+                    <TableHead className="px-3">3. Assembly</TableHead>
+                    <TableHead className="px-3">Dispatch Readiness</TableHead>
+                    <TableHead className="px-5 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -407,11 +415,11 @@ export function ProductionDashboardPage(): React.ReactElement {
                     const isCard = job.item.category === "id_card";
                     return (
                       <TableRow key={job.id}>
-                        <TableCell>
+                        <TableCell className="px-5">
                           <div className="flex items-center gap-1.5">
                             <Link
                               to={`/orders/${job.item.order_id}`}
-                              className="font-mono text-[13.5px] font-semibold text-blue-700 hover:underline"
+                              className="font-semibold text-blue-600 tabular-nums hover:underline"
                             >
                               {job.item.order_number}
                             </Link>
@@ -423,21 +431,24 @@ export function ProductionDashboardPage(): React.ReactElement {
                           </div>
                           <Link
                             to={`/clients/${job.item.client_id}`}
-                            className="mt-0.5 block text-[13px] font-medium text-slate-800 hover:text-blue-700 hover:underline"
+                            className="mt-0.5 block max-w-[190px] truncate text-[13px] font-medium text-slate-800 hover:text-blue-600 hover:underline"
+                            title={job.item.client_name}
                           >
                             {job.item.client_name}
                           </Link>
-                          <span className="text-[12px] text-slate-400">{job.item.order_date}</span>
+                          <span className="text-[11.5px] text-slate-400">
+                            {formatShortDate(job.item.order_date)}
+                          </span>
                         </TableCell>
 
-                        <TableCell>
+                        <TableCell className="px-3">
                           <Link
                             to={`/production/jobs/${job.id}`}
-                            className="text-[13.5px] font-semibold text-slate-900 hover:text-blue-700 hover:underline"
+                            className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
                           >
                             {job.item.item_name}
                           </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                             <span className="inline-flex items-center gap-1 font-medium text-slate-600">
                               {isCard ? (
                                 <>
@@ -451,13 +462,13 @@ export function ProductionDashboardPage(): React.ReactElement {
                                 </>
                               )}
                             </span>
-                            <span>&bull;</span>
+                            <span>&middot;</span>
                             {isCard ? (
-                              <span className="text-[12px] text-slate-500">
-                                {job.item.card_orientation_label} &bull; {job.item.card_printing_label}
+                              <span className="text-slate-500">
+                                {job.item.card_orientation_label} &middot; {job.item.card_printing_label}
                               </span>
                             ) : (
-                              <span className="text-[12px] font-medium text-slate-600">
+                              <span className="text-slate-600">
                                 {job.item.lanyard_size_option_detail?.name || "Size"} ({job.batch_capacity}
                                 /batch)
                               </span>
@@ -465,41 +476,41 @@ export function ProductionDashboardPage(): React.ReactElement {
                           </div>
                         </TableCell>
 
-                        <TableCell className="font-mono text-[13.5px] font-semibold text-slate-900">
+                        <TableCell className="px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                           {job.required_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
-                        <TableCell>
-                          <Badge variant={getDesignBadgeVariant(job.design_status)}>
+                        <TableCell className="px-3 whitespace-nowrap">
+                          <Badge dot variant={getDesignBadgeVariant(job.design_status)}>
                             {job.design_status_label}
                           </Badge>
                         </TableCell>
 
-                        <TableCell>
-                          <Badge variant={getPrintingBadgeVariant(job.printing_status)}>
+                        <TableCell className="px-3 whitespace-nowrap">
+                          <Badge dot variant={getPrintingBadgeVariant(job.printing_status)}>
                             {job.printing_status_label}
                           </Badge>
-                          <div className="mt-1 font-mono text-[12px] text-slate-600">
-                            Good: {job.successful_printed_quantity.toLocaleString("en-IN")} /{" "}
-                            {job.required_quantity.toLocaleString("en-IN")}
+                          <div className="mt-1 text-xs text-slate-500 tabular-nums">
+                            {job.successful_printed_quantity.toLocaleString("en-IN")} /{" "}
+                            {job.required_quantity.toLocaleString("en-IN")} good
                             {job.total_rejected_quantity > 0 ? (
                               <span className="ml-1 text-red-600">
-                                (Waste: {job.total_rejected_quantity})
+                                ({job.total_rejected_quantity} waste)
                               </span>
                             ) : null}
                           </div>
                         </TableCell>
 
-                        <TableCell>
+                        <TableCell className="px-3 whitespace-nowrap">
                           {isCard ? (
-                            <span className="text-[13px] text-slate-400">Not applicable</span>
+                            <span className="text-xs text-slate-400">N/A</span>
                           ) : (
                             <div>
-                              <Badge variant={getAssemblyBadgeVariant(job.assembly_status)}>
+                              <Badge dot variant={getAssemblyBadgeVariant(job.assembly_status)}>
                                 {job.assembly_status_label}
                               </Badge>
                               {job.completed_assembly_quantity > 0 ? (
-                                <div className="mt-1 font-mono text-[12px] text-slate-600">
+                                <div className="mt-1 text-xs text-slate-500 tabular-nums">
                                   {job.completed_assembly_quantity.toLocaleString("en-IN")} /{" "}
                                   {job.required_quantity.toLocaleString("en-IN")}
                                 </div>
@@ -508,23 +519,23 @@ export function ProductionDashboardPage(): React.ReactElement {
                           )}
                         </TableCell>
 
-                        <TableCell>
+                        <TableCell className="px-3 whitespace-nowrap">
                           {job.is_ready_for_dispatch ? (
                             <Badge variant="success">
                               <CheckCircle2 className="h-3 w-3" />
                               Ready ({job.ready_for_packing_quantity.toLocaleString("en-IN")})
                             </Badge>
                           ) : (
-                            <span className="text-[13px] text-slate-500">
+                            <span className="text-xs text-slate-500 tabular-nums">
                               Pending ({job.quantity_pending.toLocaleString("en-IN")})
                             </span>
                           )}
                         </TableCell>
 
-                        <TableCell className="text-right">
+                        <TableCell className="px-5 text-right whitespace-nowrap">
                           <Link
                             to={`/production/jobs/${job.id}`}
-                            className="inline-flex items-center rounded-[6px] border border-blue-200 bg-blue-50 px-2.5 py-1 text-[13px] font-medium text-blue-800 hover:bg-blue-100"
+                            className="inline-flex h-7 items-center rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
                             data-testid={`manage-job-${job.id}`}
                           >
                             Manage

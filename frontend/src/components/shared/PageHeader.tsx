@@ -25,20 +25,20 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col justify-between gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center",
+        "flex flex-col justify-between gap-3 pb-1 sm:flex-row sm:items-end",
         className,
       )}
     >
       <div className="min-w-0 space-y-1">
         {backLink ? (
-          <div className="mb-1">
+          <div className="mb-1.5">
             {typeof backLink === "object" &&
             backLink !== null &&
             "to" in backLink &&
             "label" in backLink ? (
               <Link
                 to={(backLink as { to: string; label: string }).to}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {(backLink as { to: string; label: string }).label}
@@ -49,7 +49,7 @@ export function PageHeader({
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[24px]">
             {title}
           </h1>
           {badge}

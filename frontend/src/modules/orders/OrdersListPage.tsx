@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { formatShortDate } from "@/lib/utils";
 import type { OrderStatus, OrderType } from "@/types/orders";
 
 export function getOrderStatusBadgeVariant(
@@ -103,13 +104,13 @@ export function OrdersListPage(): React.ReactElement {
         }
       />
 
-      {/* Filters Card */}
-      <Card>
-        <CardHeader className="pb-4">
+      {/* Filters Card + Table */}
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div className="min-w-0 lg:col-span-2">
               <SearchInput
-                placeholder="Search by order #, client name, or item..."
+                placeholder="Search order #, client, or item..."
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -120,6 +121,7 @@ export function OrdersListPage(): React.ReactElement {
                   setPage(1);
                 }}
                 aria-label="Search orders"
+                className="bg-white"
               />
             </div>
 
@@ -186,20 +188,20 @@ export function OrdersListPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="p-0">
           {isLoading ? (
-            <div className="py-10 text-center">
+            <div className="py-12 text-center">
               <Spinner label="Loading orders..." />
             </div>
           ) : isError || !data ? (
-            <p className="py-6 text-center text-sm text-red-600">
+            <p className="py-10 text-center text-sm text-red-600">
               Unable to load orders. Please refresh the page.
             </p>
           ) : (
             <>
               {data.results.length === 0 ? (
-                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-                  <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-400" />
+                <div className="px-4 py-12 text-center">
+                  <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">No orders found</p>
                   <p className="mt-1 text-[13px] text-slate-500">
                     Create a new original order or adjust your search filters.
@@ -212,89 +214,90 @@ export function OrdersListPage(): React.ReactElement {
                   </div>
                 </div>
               ) : (
-                <Table>
+                <Table embedded>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Order #</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Client</TableHead>
-                    <TableHead>Order Date</TableHead>
-                    <TableHead>Items &amp; Quantities</TableHead>
-                    <TableHead>Total Qty</TableHead>
-                    <TableHead>Dispatched</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead className="px-4">Order #</TableHead>
+                    <TableHead className="px-2.5">Type</TableHead>
+                    <TableHead className="px-2.5">Client</TableHead>
+                    <TableHead className="px-2.5">Date</TableHead>
+                    <TableHead className="px-2.5">Items</TableHead>
+                    <TableHead className="px-2.5 text-right">Qty</TableHead>
+                    <TableHead className="px-2.5 text-right">Shipped</TableHead>
+                    <TableHead className="px-2.5">Status</TableHead>
+                    <TableHead className="px-4 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.results.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell>
+                      <TableCell className="px-4 whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="font-mono text-[13.5px] font-semibold text-blue-700 hover:underline"
+                          className="font-semibold text-blue-600 tabular-nums hover:underline"
                         >
                           {order.order_number}
                         </Link>
                         {order.original_order && order.original_order_number ? (
-                          <div className="mt-0.5 text-[12px] text-slate-500">
+                          <div className="mt-0.5 text-xs text-slate-500">
                             Orig:{" "}
                             <Link
                               to={`/orders/${order.original_order}`}
-                              className="font-mono text-blue-700 hover:underline"
+                              className="font-medium text-blue-600 hover:underline"
                             >
                               {order.original_order_number}
                             </Link>
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="text-[13px] text-slate-600 whitespace-nowrap">
+                      <TableCell className="px-2.5 text-[13px] text-slate-600 whitespace-nowrap">
                         {order.order_type === "replacement" ? "Replacement" : "Original"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-2.5">
                         <Link
                           to={`/clients/${order.client}`}
-                          className="text-[13.5px] font-semibold text-slate-900 hover:text-blue-700 hover:underline"
+                          className="block max-w-[145px] truncate font-medium text-slate-900 hover:text-blue-600 hover:underline"
+                          title={order.client_name}
                         >
                           {order.client_name}
                         </Link>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-[13.5px] text-slate-600">
-                        <div>{order.order_date}</div>
+                      <TableCell className="px-2.5 whitespace-nowrap text-[13px] text-slate-600">
+                        <div>{formatShortDate(order.order_date)}</div>
                         {order.expected_completion_date ? (
-                          <div className="text-[12px] text-slate-400">
-                            Due: {order.expected_completion_date}
+                          <div className="text-[11.5px] text-slate-400">
+                            Due: {formatShortDate(order.expected_completion_date)}
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="text-[13.5px] text-slate-700">
-                        <div className="space-y-0.5">
+                      <TableCell className="px-2.5 text-[12.5px] text-slate-700">
+                        <div className="space-y-0.5 max-w-[205px]">
                           {order.items_summary.map((item) => (
-                            <div key={item.id} className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-medium">{item.item_name}</span>
-                              <span className="text-[12px] text-slate-500">
-                                ({item.category_label} &bull;{" "}
-                                {item.ordered_quantity.toLocaleString("en-IN")})
+                            <div key={item.id} className="flex items-center justify-between gap-2">
+                              <span className="truncate font-medium text-slate-800">{item.item_name}</span>
+                              <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums">
+                                {item.category === "id_card" ? "ID" : "Lanyard"} &middot;{" "}
+                                {item.ordered_quantity.toLocaleString("en-IN")}
                               </span>
                             </div>
                           ))}
                         </div>
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] font-semibold text-slate-900">
+                      <TableCell className="px-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {order.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] text-slate-700">
+                      <TableCell className="px-2.5 text-right text-slate-600 tabular-nums whitespace-nowrap">
                         {order.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={getOrderStatusBadgeVariant(order.status)}>
+                      <TableCell className="px-2.5 whitespace-nowrap">
+                        <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
                           {order.status_label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-4 text-right whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="whitespace-nowrap rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
                           Details
                         </Link>

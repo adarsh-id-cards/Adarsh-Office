@@ -2,6 +2,7 @@ import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 export interface PaginationProps {
   totalCount: number;
@@ -11,6 +12,7 @@ export interface PaginationProps {
   onPageSizeChange: (nextPageSize: number) => void;
   pageSizeOptions?: number[];
   isLoading?: boolean;
+  className?: string;
 }
 
 export function Pagination({
@@ -21,6 +23,7 @@ export function Pagination({
   onPageSizeChange,
   pageSizeOptions = [10, 20, 50],
   isLoading = false,
+  className,
 }: PaginationProps): React.ReactElement | null {
   if (totalCount === 0) return null;
 
@@ -30,19 +33,24 @@ export function Pagination({
   const end = Math.min(totalCount, safePage * pageSize);
 
   return (
-    <div className="flex flex-col justify-between gap-3 border-t border-slate-200 pt-3 text-[13px] text-slate-600 sm:flex-row sm:items-center">
-      <p>
+    <div
+      className={cn(
+        "flex flex-col justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500 sm:flex-row sm:items-center",
+        className,
+      )}
+    >
+      <p className="tabular-nums">
         Showing{" "}
-        <span className="font-semibold text-slate-900">
+        <span className="font-semibold text-slate-800">
           {start.toLocaleString("en-IN")}–{end.toLocaleString("en-IN")}
         </span>{" "}
-        of <span className="font-semibold text-slate-900">{totalCount.toLocaleString("en-IN")}</span>
+        of <span className="font-semibold text-slate-800">{totalCount.toLocaleString("en-IN")}</span>
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] text-slate-500">Rows</span>
-          <div className="w-20">
+          <span className="text-xs text-slate-500">Rows</span>
+          <div className="w-[72px]">
             <Select
               compact
               value={String(pageSize)}
@@ -72,7 +80,7 @@ export function Pagination({
             <ChevronLeft className="h-3.5 w-3.5" />
             Prev
           </Button>
-          <span className="px-2 font-mono text-[13px] font-medium text-slate-700">
+          <span className="px-2 text-[13px] font-medium text-slate-600 tabular-nums">
             {safePage} / {totalPages}
           </span>
           <Button

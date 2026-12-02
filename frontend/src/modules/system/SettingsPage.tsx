@@ -99,40 +99,40 @@ export function SettingsPage(): React.ReactElement {
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
-                <Server className="h-4 w-4 text-slate-500" />
+                <Server className="h-4 w-4 text-slate-400" />
                 <div>
-                  <p className="text-xs font-medium text-slate-700">REST API Service</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs font-medium text-slate-800">REST API Service</p>
+                  <p className="text-[11.5px] text-slate-500">
                     {health?.service || "pro-office-api"}
                   </p>
                 </div>
               </div>
-              <Badge variant={health?.checks.application === "up" ? "success" : "neutral"}>
+              <Badge dot variant={health?.checks.application === "up" ? "success" : "neutral"}>
                 {health?.checks.application || "checking"}
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
-                <Database className="h-4 w-4 text-slate-500" />
+                <Database className="h-4 w-4 text-slate-400" />
                 <div>
-                  <p className="text-xs font-medium text-slate-700">PostgreSQL Database</p>
-                  <p className="text-xs text-slate-500">Primary store</p>
+                  <p className="text-xs font-medium text-slate-800">PostgreSQL Database</p>
+                  <p className="text-[11.5px] text-slate-500">Primary store</p>
                 </div>
               </div>
-              <Badge variant={health?.checks.database === "connected" ? "success" : "destructive"}>
+              <Badge dot variant={health?.checks.database === "connected" ? "success" : "destructive"}>
                 {health?.checks.database || "checking"}
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
-                <Clock className="h-4 w-4 text-slate-500" />
+                <Clock className="h-4 w-4 text-slate-400" />
                 <div>
-                  <p className="text-xs font-medium text-slate-700">Last Check</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs font-medium text-slate-800">Last Check</p>
+                  <p className="text-[11.5px] text-slate-500">
                     {health ? formatDateTimeIST(health.timestamp) : "Pending..."}
                   </p>
                 </div>
@@ -169,12 +169,12 @@ export function SettingsPage(): React.ReactElement {
               </Badge>
             </div>
             <div>
-              <p className="mb-1.5 text-slate-500">Effective Capabilities</p>
+              <p className="mb-1.5 text-slate-500">Permissions</p>
               <div className="flex flex-wrap gap-1.5">
                 {user?.permissions.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700"
+                    className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
                   >
                     {perm}
                   </span>

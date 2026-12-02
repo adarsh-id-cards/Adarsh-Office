@@ -69,19 +69,19 @@ export function LoginPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12 sm:px-6">
-      <div className="mx-auto w-full max-w-sm">
+    <div className="flex min-h-screen flex-col justify-center bg-[#f4f6f9] bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] px-4 py-12 sm:px-6">
+      <div className="mx-auto w-full max-w-[390px]">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-blue-700 text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20">
             <CreditCard className="h-5 w-5" />
           </div>
-          <h1 className="mt-3 text-[22px] font-semibold tracking-tight text-slate-900">
+          <h1 className="mt-3 text-[22px] font-bold tracking-tight text-slate-900">
             PRO OFFICE
           </h1>
           <p className="text-[13px] font-medium text-slate-500">{envConfig.companyName}</p>
         </div>
 
-        <Card>
+        <Card className="shadow-[0_10px_30px_rgba(15,23,42,0.06)]">
           <CardHeader>
             <CardTitle>Internal Staff Sign In</CardTitle>
             <CardDescription>Sign in with your office staff credentials.</CardDescription>

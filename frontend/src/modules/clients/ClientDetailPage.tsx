@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatDateTimeIST } from "@/lib/utils";
+import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 import type { OrderListItem, OrderStatus } from "@/types/orders";
 
 function getStatusBadgeVariant(
@@ -158,12 +158,12 @@ export function ClientDetailPage(): React.ReactElement {
         backLink={{ to: "/clients", label: "Clients" }}
         title={client.name}
         badge={
-          <Badge variant={client.is_archived ? "warning" : "success"}>
+          <Badge dot variant={client.is_archived ? "warning" : "success"}>
             {client.is_archived ? "Archived" : "Active"}
           </Badge>
         }
         subtitle={`Created ${formatDateTimeIST(client.created_at)} • Last order: ${
-          client.last_order_date || "None"
+          client.last_order_date ? formatShortDate(client.last_order_date) : "None"
         }`}
         actions={
           <>
@@ -222,39 +222,49 @@ export function ClientDetailPage(): React.ReactElement {
       />
 
       {/* Quantity & Order Summary Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
         <Card>
-          <CardContent className="p-4">
-            <p className="text-[13px] font-medium text-slate-500">Total Associated Orders</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-slate-900">{client.order_count}</p>
-            <p className="mt-1 text-[12px] text-slate-500">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Associated Orders
+            </p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+              {client.order_count}
+            </p>
+            <p className="mt-1 text-xs text-slate-500 tabular-nums">
               {client.original_order_count} Original &bull; {client.replacement_order_count} Replacement
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <p className="text-[13px] font-medium text-slate-500">Original Ordered Qty</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-slate-900">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Original Ordered Qty
+            </p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
               {client.total_original_ordered_quantity.toLocaleString("en-IN")}
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <p className="text-[13px] font-medium text-slate-500">Replacement Ordered Qty</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-amber-800">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Replacement Ordered Qty
+            </p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-amber-700 tabular-nums">
               {client.total_replacement_ordered_quantity.toLocaleString("en-IN")}
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <p className="text-[13px] font-medium text-slate-500">Total Dispatched Qty</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-emerald-800">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Dispatched Qty
+            </p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">
               {client.total_dispatched_quantity.toLocaleString("en-IN")}
             </p>
           </CardContent>
@@ -262,12 +272,12 @@ export function ClientDetailPage(): React.ReactElement {
       </div>
 
       {/* Order History Section */}
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <CardTitle>Order History</CardTitle>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex flex-wrap items-center self-start rounded-lg bg-slate-100 p-0.5 sm:self-auto">
               {(
                 [
                   { id: "all", label: `All Orders (${client.order_count})` },
@@ -282,10 +292,10 @@ export function ClientDetailPage(): React.ReactElement {
                     setActiveTab(tab.id);
                     setPage(1);
                   }}
-                  className={`rounded-[8px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  className={`rounded-md px-3 py-1 text-[13px] font-medium transition-all ${
                     activeTab === tab.id
-                      ? "border border-blue-200 bg-blue-50 text-blue-800"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {tab.label}
@@ -295,85 +305,92 @@ export function ClientDetailPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="p-0">
           {isOrdersLoading ? (
-            <div className="py-8 text-center">
+            <div className="py-10 text-center">
               <Spinner label="Loading client order history..." />
             </div>
           ) : isOrdersError || !ordersData ? (
-            <p className="py-6 text-center text-sm text-red-600">
+            <p className="py-8 text-center text-sm text-red-600">
               Unable to load client order history. Please refresh.
             </p>
           ) : (
             <>
               {orders.length === 0 ? (
-                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-8 text-center">
+                <div className="px-4 py-10 text-center">
                   <p className="text-sm font-medium text-slate-700">
                     No {activeTab === "all" ? "" : activeTab} orders recorded for this client yet.
                   </p>
                 </div>
               ) : (
-                <Table>
+                <Table embedded>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Order Date</TableHead>
-                      <TableHead>Items Summary</TableHead>
-                      <TableHead>Ordered Qty</TableHead>
-                      <TableHead>Dispatched Qty</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead className="px-5">Order #</TableHead>
+                      <TableHead className="px-3">Type</TableHead>
+                      <TableHead className="px-3">Order Date</TableHead>
+                      <TableHead className="px-3">Items Summary</TableHead>
+                      <TableHead className="px-3 text-right">Ordered Qty</TableHead>
+                      <TableHead className="px-3 text-right">Dispatched Qty</TableHead>
+                      <TableHead className="px-3">Status</TableHead>
+                      <TableHead className="px-5 text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {orders.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell>
+                      <TableCell className="px-5">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="font-mono text-[13.5px] font-semibold text-blue-700 hover:underline"
+                          className="font-semibold text-blue-600 tabular-nums hover:underline"
                         >
                           {order.order_number}
                         </Link>
                         {order.original_order && order.original_order_number ? (
-                          <div className="mt-0.5 text-[12px] text-slate-500">
+                          <div className="mt-0.5 text-xs text-slate-500">
                             Ref:{" "}
                             <Link
                               to={`/orders/${order.original_order}`}
-                              className="font-mono text-blue-700 hover:underline"
+                              className="font-medium text-blue-600 hover:underline"
                             >
                               {order.original_order_number}
                             </Link>
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="text-[13px] text-slate-600 whitespace-nowrap">
+                      <TableCell className="px-3 text-[13px] text-slate-600 whitespace-nowrap">
                         {order.order_type_label}
                       </TableCell>
-                      <TableCell className="text-[13.5px] text-slate-700">{order.order_date}</TableCell>
-                      <TableCell className="text-[13.5px] text-slate-600">
-                        {order.items_summary.map((it) => (
-                          <div key={it.id}>
-                            {it.item_name} ({it.ordered_quantity.toLocaleString("en-IN")})
-                          </div>
-                        ))}
+                      <TableCell className="px-3 text-[13px] text-slate-700 whitespace-nowrap">
+                        {formatShortDate(order.order_date)}
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] text-slate-800">
+                      <TableCell className="px-3 text-[13px] text-slate-600">
+                        <div className="space-y-0.5 max-w-[260px]">
+                          {order.items_summary.map((it) => (
+                            <div key={it.id} className="flex items-center justify-between gap-3">
+                              <span className="truncate font-medium text-slate-700">{it.item_name}</span>
+                              <span className="shrink-0 text-xs text-slate-500 tabular-nums">
+                                {it.ordered_quantity.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 text-right font-medium text-slate-800 tabular-nums">
                         {order.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] text-slate-700">
+                      <TableCell className="px-3 text-right text-slate-600 tabular-nums">
                         {order.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={getStatusBadgeVariant(order.status)}>
+                      <TableCell className="px-3 whitespace-nowrap">
+                        <Badge dot variant={getStatusBadgeVariant(order.status)}>
                           {order.status_label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-5 text-right whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="whitespace-nowrap rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
                           View Order
                         </Link>

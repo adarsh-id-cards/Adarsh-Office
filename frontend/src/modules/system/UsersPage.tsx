@@ -30,11 +30,19 @@ export function UsersPage(): React.ReactElement {
     enabled: isOwnerAdmin,
   });
 
+  React.useEffect(() => {
+    if (!data || data.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [data, page, pageSize]);
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Internal Users & Roles"
-        description="Phase 1 role and permission foundation. Only internal staff accounts (Owner/Admin and Office Worker) are permitted."
+        description="Internal staff directory and role permissions. Only Owner / Admin and Office Worker accounts are permitted."
         actions={
           <Badge variant="default" className="text-xs">
             <UsersIcon className="h-3.5 w-3.5" />

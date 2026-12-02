@@ -260,105 +260,108 @@ export function ProductionDashboardPage(): React.ReactElement {
       {/* Production Queue Filters & Table */}
       <Card>
         <CardHeader className="pb-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
-            <div className="sm:col-span-2 lg:col-span-2">
-              <SearchInput
-                placeholder="Search by order #, client, or item..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                onClear={() => {
-                  setSearch("");
-                  setPage(1);
-                }}
-                aria-label="Search production queue"
-              />
-            </div>
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="sm:col-span-2 lg:col-span-6">
+                <SearchInput
+                  placeholder="Search by order #, client, or item..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  onClear={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
+                  aria-label="Search production queue"
+                />
+              </div>
 
-            <div>
-              <Select
-                value={categoryFilter}
-                onChange={(e) => {
-                  const nextCat = e.target.value as ItemCategory | "";
-                  setCategoryFilter(nextCat);
-                  if (nextCat === "id_card") {
-                    setLanyardSizeFilter("");
-                  }
-                  setPage(1);
-                }}
-                aria-label="Filter by item category"
-              >
-                <option value="">All Categories</option>
-                <option value="id_card">ID Card Items</option>
-                <option value="lanyard">Lanyard Items</option>
-              </Select>
-            </div>
-
-            <div>
-              <Select
-                value={lanyardSizeFilter}
-                disabled={categoryFilter === "id_card"}
-                onChange={(e) => {
-                  setLanyardSizeFilter(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filter by lanyard size"
-              >
-                <option value="">
-                  {categoryFilter === "id_card" ? "Lanyard Size (N/A)" : "All Lanyard Sizes"}
-                </option>
-                {(catalog?.lanyard_sizes || []).map((sz) => (
-                  <option key={sz.id} value={sz.id}>
-                    {sz.name} ({sz.batch_capacity || 30}/batch)
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
-              <Select
-                value={stageFilter}
-                onChange={(e) => {
-                  setStageFilter(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filter by production stage"
-              >
-                <option value="">All Workflow Stages</option>
-                <option value="design">Stage: Design</option>
-                <option value="printing">Stage: Printing</option>
-                <option value="assembly">Stage: Assembly (Lanyard)</option>
-                <option value="production_completed">Stage: Production Completed</option>
-                <option value="ready_for_dispatch">Stage: Ready for Dispatch</option>
-                <option value="dispatch">Stage: Dispatch (Lanyard)</option>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:col-span-2 lg:col-span-2">
-              <div className="min-w-0 flex-1">
+              <div className="lg:col-span-3">
                 <DatePicker
                   value={dateFrom}
                   onChange={(v) => {
                     setDateFrom(v);
                     setPage(1);
                   }}
-                  placeholder="From"
+                  placeholder="From date"
                   ariaLabel="Date from"
                 />
               </div>
-              <div className="min-w-0 flex-1">
+
+              <div className="lg:col-span-3">
                 <DatePicker
                   value={dateTo}
                   onChange={(v) => {
                     setDateTo(v);
                     setPage(1);
                   }}
-                  placeholder="To"
+                  placeholder="To date"
                   ariaLabel="Date to"
                   align="right"
                 />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Select
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as ItemCategory | "";
+                    setCategoryFilter(nextCat);
+                    if (nextCat === "id_card") {
+                      setLanyardSizeFilter("");
+                    }
+                    setPage(1);
+                  }}
+                  aria-label="Filter by item category"
+                >
+                  <option value="">All Categories</option>
+                  <option value="id_card">ID Card Items</option>
+                  <option value="lanyard">Lanyard Items</option>
+                </Select>
+              </div>
+
+              <div>
+                <Select
+                  value={lanyardSizeFilter}
+                  disabled={categoryFilter === "id_card"}
+                  onChange={(e) => {
+                    setLanyardSizeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by lanyard size"
+                >
+                  <option value="">
+                    {categoryFilter === "id_card" ? "Lanyard Size (N/A)" : "All Lanyard Sizes"}
+                  </option>
+                  {(catalog?.lanyard_sizes || []).map((sz) => (
+                    <option key={sz.id} value={sz.id}>
+                      {sz.name} ({sz.batch_capacity || 30}/batch)
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div>
+                <Select
+                  value={stageFilter}
+                  onChange={(e) => {
+                    setStageFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by production stage"
+                >
+                  <option value="">All Workflow Stages</option>
+                  <option value="design">Stage: Design</option>
+                  <option value="printing">Stage: Printing</option>
+                  <option value="assembly">Stage: Assembly (Lanyard)</option>
+                  <option value="production_completed">Stage: Production Completed</option>
+                  <option value="ready_for_dispatch">Stage: Ready for Dispatch</option>
+                  <option value="dispatch">Stage: Dispatch (Lanyard)</option>
+                </Select>
               </div>
             </div>
           </div>

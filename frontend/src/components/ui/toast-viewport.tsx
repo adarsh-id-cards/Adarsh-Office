@@ -12,7 +12,7 @@ export function ToastViewport(): React.ReactElement | null {
 
   return (
     <div
-      className="fixed top-4 right-4 z-50 flex w-full max-w-xs flex-col gap-2 pointer-events-none px-4 sm:px-0"
+      className="fixed bottom-4 right-4 z-50 flex w-full max-w-xs flex-col gap-2 pointer-events-none px-4 sm:px-0"
       aria-live="polite"
     >
       {toasts.map((toast) => {

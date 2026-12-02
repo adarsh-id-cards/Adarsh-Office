@@ -243,20 +243,20 @@ export function ClientsListPage(): React.ReactElement {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Client Name</TableHead>
-                      <TableHead>Orders</TableHead>
-                      <TableHead>Ordered Qty</TableHead>
-                      <TableHead>Dispatched Qty</TableHead>
-                      <TableHead>Last Order Date</TableHead>
-                      <TableHead>Created Date</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="px-3">Client Name</TableHead>
+                      <TableHead className="px-3">Orders</TableHead>
+                      <TableHead className="px-3">Ordered</TableHead>
+                      <TableHead className="px-3">Dispatched</TableHead>
+                      <TableHead className="px-3">Last Order</TableHead>
+                      <TableHead className="px-3">Created</TableHead>
+                      <TableHead className="px-3">Status</TableHead>
+                      <TableHead className="px-3 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.results.map((client) => (
                     <TableRow key={client.id}>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <Link
                           to={`/clients/${client.id}`}
                           className="font-semibold text-blue-700 hover:text-blue-900 hover:underline"
@@ -264,43 +264,43 @@ export function ClientsListPage(): React.ReactElement {
                           {client.name}
                         </Link>
                       </TableCell>
-                      <TableCell className="text-[13.5px]">
+                      <TableCell className="px-3 text-[13px] whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{client.order_count}</span>
                         {client.replacement_order_count > 0 ? (
-                          <span className="ml-1.5 text-[12px] text-slate-500">
-                            ({client.original_order_count} orig, {client.replacement_order_count} repl)
+                          <span className="ml-1 text-[11.5px] text-slate-500">
+                            ({client.original_order_count}o/{client.replacement_order_count}r)
                           </span>
                         ) : null}
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] text-slate-800">
+                      <TableCell className="px-3 font-mono text-[13px] text-slate-800 whitespace-nowrap">
                         {client.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell className="font-mono text-[13.5px] text-slate-700">
+                      <TableCell className="px-3 font-mono text-[13px] text-slate-700 whitespace-nowrap">
                         {client.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell className="text-[13px] text-slate-600">
-                        {client.last_order_date || "No orders yet"}
+                      <TableCell className="px-3 text-[12.5px] text-slate-600 whitespace-nowrap">
+                        {client.last_order_date || "No orders"}
                       </TableCell>
-                      <TableCell className="text-[13px] text-slate-500">
+                      <TableCell className="px-3 text-[12.5px] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3 whitespace-nowrap">
                         <Badge variant={client.is_archived ? "warning" : "success"}>
                           {client.is_archived ? "Archived" : "Active"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <Link
                             to={`/clients/${client.id}`}
-                            className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                            className="whitespace-nowrap rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
                           >
                             Profile
                           </Link>
                           {!client.is_archived ? (
                             <Link
                               to={`/orders/new?clientId=${client.id}`}
-                              className="rounded-[6px] border border-blue-200 bg-blue-50 px-2.5 py-1 text-[13px] font-medium text-blue-800 hover:bg-blue-100"
+                              className="whitespace-nowrap rounded-[6px] border border-blue-200 bg-blue-50 px-2.5 py-1 text-[13px] font-medium text-blue-800 hover:bg-blue-100"
                             >
                               + Order
                             </Link>

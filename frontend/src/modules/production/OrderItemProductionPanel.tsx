@@ -822,7 +822,7 @@ export function OrderItemProductionPanel({
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Wrench className="h-4 w-4 text-blue-700" />
-                Stage 3 — Lanyard Assembly &amp; Labour Allocation
+                Stage 3 — Lanyard Assembly
               </CardTitle>
               <Badge variant={getAssemblyBadgeVariant(job.assembly_status)}>
                 {job.assembly_status_label}

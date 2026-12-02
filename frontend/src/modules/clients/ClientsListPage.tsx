@@ -134,7 +134,7 @@ export function ClientsListPage(): React.ReactElement {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       <PageHeader
         title="Clients"
         subtitle="Client accounts and order totals"
@@ -160,8 +160,8 @@ export function ClientsListPage(): React.ReactElement {
       />
 
       {/* Search & Status Filters + Directory Table */}
-      <Card className="overflow-hidden">
-        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
+      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="w-full sm:max-w-sm">
               <SearchInput
@@ -206,7 +206,7 @@ export function ClientsListPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
           {isLoading ? (
             <div className="py-12 text-center">
               <Spinner label="Loading clients directory..." />
@@ -241,13 +241,15 @@ export function ClientsListPage(): React.ReactElement {
                   </div>
                 </div>
               ) : (
-                <Table embedded>
+                <Table
+                  embedded
+                  stickyHeader
+                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-5">Client Name</TableHead>
                       <TableHead className="px-3 text-right">Orders</TableHead>
-                      <TableHead className="px-3 text-right">Ordered</TableHead>
-                      <TableHead className="px-3 text-right">Dispatched</TableHead>
                       <TableHead className="px-3">Last Order</TableHead>
                       <TableHead className="px-3">Created</TableHead>
                       <TableHead className="px-3">Status</TableHead>
@@ -272,12 +274,6 @@ export function ClientsListPage(): React.ReactElement {
                             ({client.original_order_count}o/{client.replacement_order_count}r)
                           </span>
                         ) : null}
-                      </TableCell>
-                      <TableCell className="px-3 text-right text-[13px] font-medium text-slate-800 tabular-nums whitespace-nowrap">
-                        {client.total_ordered_quantity.toLocaleString("en-IN")}
-                      </TableCell>
-                      <TableCell className="px-3 text-right text-[13px] text-slate-600 tabular-nums whitespace-nowrap">
-                        {client.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="px-3 text-[12.5px] text-slate-600 whitespace-nowrap">
                         {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}

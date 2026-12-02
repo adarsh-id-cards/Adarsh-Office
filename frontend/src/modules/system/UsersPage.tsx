@@ -39,7 +39,7 @@ export function UsersPage(): React.ReactElement {
   }, [data, page, pageSize]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       <PageHeader
         title="Internal Users & Roles"
         description="Owner / Admin and Office Worker accounts."
@@ -56,11 +56,11 @@ export function UsersPage(): React.ReactElement {
           </CardHeader>
         </Card>
       ) : (
-        <Card className="overflow-hidden">
-          <CardHeader className="px-5 py-3.5">
+        <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+          <CardHeader className="shrink-0 px-5 py-3.5">
             <CardTitle>Registered Internal Accounts</CardTitle>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
             {isLoading ? (
               <div className="py-10 text-center">
                 <Spinner label="Loading user accounts..." />
@@ -69,7 +69,11 @@ export function UsersPage(): React.ReactElement {
               <p className="p-5 text-xs text-red-600">Unable to load user directory.</p>
             ) : (
               <>
-                <Table embedded>
+                <Table
+                  embedded
+                  stickyHeader
+                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-5">Full Name</TableHead>

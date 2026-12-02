@@ -153,7 +153,7 @@ export function ClientDetailPage(): React.ReactElement {
   const orders: OrderListItem[] = ordersData?.results || [];
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       <PageHeader
         backLink={{ to: "/clients", label: "Clients" }}
         title={client.name}
@@ -272,8 +272,8 @@ export function ClientDetailPage(): React.ReactElement {
       </div>
 
       {/* Order History Section */}
-      <Card className="overflow-hidden">
-        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
+      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <CardTitle>Order History</CardTitle>
 
@@ -305,7 +305,7 @@ export function ClientDetailPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
           {isOrdersLoading ? (
             <div className="py-10 text-center">
               <Spinner label="Loading client order history..." />
@@ -323,15 +323,17 @@ export function ClientDetailPage(): React.ReactElement {
                   </p>
                 </div>
               ) : (
-                <Table embedded>
+                <Table
+                  embedded
+                  stickyHeader
+                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-5">Order #</TableHead>
                       <TableHead className="px-3">Type</TableHead>
                       <TableHead className="px-3">Order Date</TableHead>
                       <TableHead className="px-3">Items Summary</TableHead>
-                      <TableHead className="px-3 text-right">Ordered Qty</TableHead>
-                      <TableHead className="px-3 text-right">Dispatched Qty</TableHead>
                       <TableHead className="px-3">Status</TableHead>
                       <TableHead className="px-5 text-right">Action</TableHead>
                     </TableRow>
@@ -375,12 +377,6 @@ export function ClientDetailPage(): React.ReactElement {
                             </div>
                           ))}
                         </div>
-                      </TableCell>
-                      <TableCell className="px-3 text-right font-medium text-slate-800 tabular-nums">
-                        {order.total_ordered_quantity.toLocaleString("en-IN")}
-                      </TableCell>
-                      <TableCell className="px-3 text-right text-slate-600 tabular-nums">
-                        {order.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="px-3 whitespace-nowrap">
                         <Badge dot variant={getStatusBadgeVariant(order.status)}>

@@ -185,7 +185,7 @@ export function DashboardPage(): React.ReactElement {
   }, [pendingSummary?.clients, pendingSearch, pendingCategoryFilter]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       {/* Page Header */}
       <PageHeader
         title={`${greeting}, ${user?.full_name || "User"}`}
@@ -320,11 +320,11 @@ export function DashboardPage(): React.ReactElement {
       </div>
 
       {/* Main Grid: Recent Orders & Remaining in Office */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
         {/* Recent Orders Table (7 cols on lg) */}
-        <div className="min-w-0 lg:col-span-7">
-          <Card className="overflow-hidden">
-            <CardHeader className="flex flex-row items-center justify-between gap-3 py-3.5">
+        <div className="flex min-w-0 flex-col lg:col-span-7 lg:min-h-0">
+          <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+            <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3 py-3.5">
               <CardTitle className="text-[15px] font-semibold text-slate-900">
                 Recent Orders
               </CardTitle>
@@ -338,7 +338,7 @@ export function DashboardPage(): React.ReactElement {
                 <ArrowRight className="ml-1 h-3.5 w-3.5" />
               </Button>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
               {!canViewOrders ? (
                 <div className="py-12 text-center text-xs text-slate-500">
                   You do not have permission to view orders.
@@ -368,7 +368,11 @@ export function DashboardPage(): React.ReactElement {
                   ) : null}
                 </div>
               ) : (
-                <Table embedded>
+                <Table
+                  embedded
+                  stickyHeader
+                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-3 sm:px-4">Order #</TableHead>
@@ -425,9 +429,12 @@ export function DashboardPage(): React.ReactElement {
         </div>
 
         {/* Clients & Orders with Highest Remaining in Office (5 cols on lg) */}
-        <div className="min-w-0 lg:col-span-5">
-          <Card className="flex flex-col overflow-hidden" data-testid="pending-office-panel">
-            <CardHeader className="space-y-3 py-3.5">
+        <div className="flex min-w-0 flex-col lg:col-span-5 lg:min-h-0">
+          <Card
+            className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+            data-testid="pending-office-panel"
+          >
+            <CardHeader className="shrink-0 space-y-3 py-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <CardTitle className="text-[15px] font-semibold text-slate-900">
@@ -510,7 +517,7 @@ export function DashboardPage(): React.ReactElement {
               ) : null}
             </CardHeader>
 
-            <CardContent className="p-0">
+            <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
               {!canViewOrders ? (
                 <div className="py-10 text-center text-xs text-slate-500">
                   Restricted for your role.
@@ -534,7 +541,7 @@ export function DashboardPage(): React.ReactElement {
                 </div>
               ) : (
                 <div
-                  className="max-h-[468px] divide-y divide-slate-100 overflow-y-auto"
+                  className="max-h-[468px] divide-y divide-slate-100 overflow-y-auto lg:max-h-none lg:flex-1"
                   data-testid="pending-office-scroll-list"
                 >
                   {filteredPendingClients.map((client) => (

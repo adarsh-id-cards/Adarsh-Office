@@ -1,20 +1,29 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+const TableStickyContext = React.createContext<boolean>(false);
+
 export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
   embedded?: boolean;
+  stickyHeader?: boolean;
+  wrapperClassName?: string;
 }
 
 export const Table = React.forwardRef<HTMLTableElement, TableProps>(
-  ({ className, embedded = false, ...props }, ref) => (
-    <div
-      className={cn(
-        "relative w-full overflow-x-auto bg-white",
-        embedded ? "" : "rounded-xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
-      )}
-    >
-      <table ref={ref} className={cn("w-full caption-bottom text-[13px]", className)} {...props} />
-    </div>
+  ({ className, embedded = false, stickyHeader = false, wrapperClassName, ...props }, ref) => (
+    <TableStickyContext.Provider value={stickyHeader}>
+      <div
+        className={cn(
+          "relative w-full overflow-x-auto bg-white",
+          embedded
+            ? ""
+            : "rounded-xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
+          wrapperClassName,
+        )}
+      >
+        <table ref={ref} className={cn("w-full caption-bottom text-[13px]", className)} {...props} />
+      </div>
+    </TableStickyContext.Provider>
   ),
 );
 Table.displayName = "Table";
@@ -22,13 +31,20 @@ Table.displayName = "Table";
 export const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
->(({ className, ...props }, ref) => (
-  <thead
-    ref={ref}
-    className={cn("border-b border-slate-200/80 bg-slate-50/70", className)}
-    {...props}
-  />
-));
+>(({ className, ...props }, ref) => {
+  const isSticky = React.useContext(TableStickyContext);
+  return (
+    <thead
+      ref={ref}
+      className={cn(
+        "border-b border-slate-200/80 bg-slate-50/90",
+        isSticky && "sticky top-0 z-10 backdrop-blur-sm",
+        className,
+      )}
+      {...props}
+    />
+  );
+});
 TableHeader.displayName = "TableHeader";
 
 export const TableBody = React.forwardRef<

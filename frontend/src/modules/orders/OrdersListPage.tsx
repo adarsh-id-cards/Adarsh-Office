@@ -83,7 +83,7 @@ export function OrdersListPage(): React.ReactElement {
   }, [data, page, pageSize]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       <PageHeader
         title="Orders"
         subtitle="Customer orders and replacements"
@@ -105,8 +105,8 @@ export function OrdersListPage(): React.ReactElement {
       />
 
       {/* Filters Card + Table */}
-      <Card className="overflow-hidden">
-        <CardHeader className="bg-slate-50/40 px-5 py-3.5">
+      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div className="min-w-0 lg:col-span-2">
               <SearchInput
@@ -188,7 +188,7 @@ export function OrdersListPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
           {isLoading ? (
             <div className="py-12 text-center">
               <Spinner label="Loading orders..." />
@@ -214,7 +214,11 @@ export function OrdersListPage(): React.ReactElement {
                   </div>
                 </div>
               ) : (
-                <Table embedded>
+                <Table
+                  embedded
+                  stickyHeader
+                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                >
                 <TableHeader>
                   <TableRow>
                     <TableHead className="px-4">Order #</TableHead>

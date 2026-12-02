@@ -4,19 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
-  ChevronDown,
-  CreditCard,
   ExternalLink,
-  LayoutList,
-  Printer,
   RefreshCw,
-  Ribbon,
-  Table as TableIcon,
-  Truck,
 } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { ApiClientError } from "@/services/apiClient";
-import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,13 +17,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { FormField } from "@/components/forms/FormField";
-import { cn, formatShortDate } from "@/lib/utils";
+import { formatShortDate } from "@/lib/utils";
 import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
-import { OrderItemProductionPanel } from "@/modules/production/OrderItemProductionPanel";
-import {
-  ItemWorkflowProgress,
-  resolveItemNextAction,
-} from "@/modules/orders/ItemWorkflowProgress";
 import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
 import type { OrderItemRecord } from "@/types/orders";
 
@@ -40,13 +27,9 @@ export function OrderDetailPage(): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
   const addToast = useUiShellStore((state) => state.addToast);
 
   const initialItem = searchParams.get("item") || "";
-
-  // Workflow display layout: "table" (checklist table default) or "cards"
-  const [workflowLayout, setWorkflowLayout] = React.useState<"table" | "cards">("table");
 
   // Set of item line numbers that have their inline production panel expanded
   const [expandedItemLines, setExpandedItemLines] = React.useState<Record<number, boolean>>(() => {
@@ -198,7 +181,6 @@ export function OrderDetailPage(): React.ReactElement {
     );
   }
 
-  const userPermissions = user?.permissions || [];
   const isCancelled = order.status === "cancelled";
 
   return (
@@ -289,248 +271,20 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* 2. ORDER ITEMS HEADER & LAYOUT SWITCHER */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <LayoutList className="h-4 w-4 text-slate-500" />
-          <span>Order Items ({order.items.length})</span>
-        </div>
+      {/* 2. ORDER ITEMS WORKFLOW TABLE */}
+      <OrderItemWorkflowTable
+        order={order}
+        expandedItemLines={expandedItemLines}
+        onToggleItemExpansion={toggleItemExpansion}
+        onOpenDispatchModal={(item) => {
+          setEditingItem(item);
+          setEditDispatchedQty(item.dispatched_quantity);
+          setItemQtyError(null);
+        }}
+        isCancelled={isCancelled}
+      />
 
-        <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 select-none">
-          <button
-            type="button"
-            onClick={() => setWorkflowLayout("table")}
-            className={cn(
-              "flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors",
-              workflowLayout === "table"
-                ? "bg-white text-blue-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-            title="Switch to Table Checklist view"
-          >
-            <TableIcon className="h-3.5 w-3.5" />
-            <span>Table Checklist</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setWorkflowLayout("cards")}
-            className={cn(
-              "flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors",
-              workflowLayout === "cards"
-                ? "bg-white text-blue-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-            title="Switch to Cards view"
-          >
-            <LayoutList className="h-3.5 w-3.5" />
-            <span>Cards</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 3. PRIMARY WORKFLOW WORKSPACE: TABLE CHECKLIST (DEFAULT) OR CARDS */}
-      {workflowLayout === "table" ? (
-          <OrderItemWorkflowTable
-            order={order}
-            expandedItemLines={expandedItemLines}
-            onToggleItemExpansion={toggleItemExpansion}
-            onOpenDispatchModal={(item) => {
-              setEditingItem(item);
-              setEditDispatchedQty(item.dispatched_quantity);
-              setItemQtyError(null);
-            }}
-            isCancelled={isCancelled}
-          />
-        ) : (
-          <div className="space-y-4">
-            {order.items.map((item) => {
-              const isCard = item.category === "id_card";
-              const isLanyard = item.category === "lanyard";
-              const job = item.production_job;
-              const isExpanded = Boolean(expandedItemLines[item.line_number]);
-
-              const nextAction = resolveItemNextAction(
-                item.category,
-              job,
-              item.ordered_quantity,
-              item.dispatched_quantity,
-              userPermissions,
-              isCancelled,
-            );
-
-            return (
-              <Card
-                key={item.id}
-                className="overflow-hidden border border-slate-200 transition-all hover:border-slate-300"
-              >
-                {/* Item Card Header */}
-                <CardHeader className="border-b border-slate-100 bg-slate-50/70 p-3.5">
-                  <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
-                        {item.line_number}
-                      </span>
-                      <h3 className="text-[15px] font-semibold text-slate-900">
-                        {item.item_name}
-                      </h3>
-                      <Badge
-                        variant="neutral"
-                        className={
-                          isCard
-                            ? "border-blue-200 bg-blue-50 text-blue-800 text-[11px]"
-                            : "border-purple-200 bg-purple-50 text-purple-800 text-[11px]"
-                        }
-                      >
-                        {isCard ? (
-                          <>
-                            <CreditCard className="mr-1 h-3 w-3" />
-                            ID Card
-                          </>
-                        ) : (
-                          <>
-                            <Ribbon className="mr-1 h-3 w-3" />
-                            Lanyard
-                          </>
-                        )}
-                      </Badge>
-
-                      {/* Compact specification tag */}
-                      <span className="text-xs text-slate-500">
-                        {isCard ? (
-                          <>
-                            {item.card_orientation_label} &bull; {item.card_printing_label}
-                            {item.holder_requirement !== "not_selected" &&
-                              item.holder_requirement !== "not_required" &&
-                              ` • ${item.holder_requirement_label}`}
-                          </>
-                        ) : (
-                          <>
-                            {item.lanyard_size_option_detail?.name || "16 mm"}
-                            {item.hook_requirement !== "not_required" &&
-                              item.hook_requirement !== "not_selected" &&
-                              ` • ${item.hook_requirement_label}`}
-                          </>
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Quantities summary chip */}
-                    <div className="flex items-center gap-3 text-xs tabular-nums">
-                      <div>
-                        <span className="text-slate-500">Ordered:</span>{" "}
-                        <strong className="font-mono text-slate-900">
-                          {item.ordered_quantity.toLocaleString("en-IN")}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Gone:</span>{" "}
-                        <strong className="font-mono text-emerald-700">
-                          {item.dispatched_quantity.toLocaleString("en-IN")}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">In Office:</span>{" "}
-                        <strong className="font-mono text-blue-700">
-                          {((item.available_surplus_quantity ?? 0) + item.remaining_quantity).toLocaleString("en-IN")}
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4 p-4">
-                  {/* Type-Specific Horizontal Step Progress Bar */}
-                  <div>
-                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Production Progress
-                    </p>
-                    <ItemWorkflowProgress
-                      category={item.category}
-                      job={job}
-                      orderedQuantity={item.ordered_quantity}
-                      dispatchedQuantity={item.dispatched_quantity}
-                      isCancelled={isCancelled}
-                    />
-                  </div>
-
-                  {/* Obvious Next Action Row */}
-                  <div className="flex flex-col justify-between gap-3 rounded-[8px] border border-slate-200 bg-slate-50/50 p-3 sm:flex-row sm:items-center">
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-semibold text-slate-800">
-                        Next Action:{" "}
-                        <span className="text-blue-700 font-bold">{nextAction.label}</span>
-                      </p>
-                      <p className="text-[12px] text-slate-500">{nextAction.description}</p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Secondary: Toggle Detailed Production Workspace */}
-                      {job ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => toggleItemExpansion(item.line_number)}
-                          data-testid={`open-production-job-${item.line_number}`}
-                          className="h-8 text-xs"
-                        >
-                          <Printer className="h-3.5 w-3.5" />
-                          {isExpanded ? "Hide Production Details" : "Production Details"}
-                          <ChevronDown
-                            className={`h-3 w-3 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                          />
-                        </Button>
-                      ) : null}
-
-                      {/* Quick Dispatch Qty adjustment */}
-                      {nextAction.actionId === "update_dispatch" ? (
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setEditingItem(item);
-                            setEditDispatchedQty(item.dispatched_quantity);
-                            setItemQtyError(null);
-                          }}
-                          className="h-8 text-xs"
-                        >
-                          <Truck className="h-3.5 w-3.5" />
-                          Update Dispatched Qty
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Expandable Inline Production Details Panel (retaining full testing & batch tool compatibility) */}
-                  {isExpanded && job ? (
-                    <div className="rounded-[8px] border border-slate-200 bg-white p-3.5 pt-2 animate-in fade-in-0 duration-200">
-                      <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                          {item.item_name} — Production Workspace
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => toggleItemExpansion(item.line_number)}
-                          className="h-6 text-xs text-slate-500 hover:text-slate-800"
-                        >
-                          Close Details
-                        </Button>
-                      </div>
-
-                      <OrderItemProductionPanel
-                        jobId={job.id}
-                        showAssembly={isLanyard}
-                        showHistory={true}
-                      />
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 4. DISPATCH MODAL */}
+      {/* 3. DISPATCH MODAL */}
       {/* Update Dispatched Quantity Dialog */}
       <Dialog
         open={Boolean(editingItem)}

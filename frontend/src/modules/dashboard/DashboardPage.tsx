@@ -32,50 +32,109 @@ import { formatCurrentBusinessDate } from "@/lib/utils";
 import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
 
 function getTimeGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  try {
+    const hourStr = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
+    const hour = Number.parseInt(hourStr, 10) % 24;
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  } catch {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  }
 }
 
 export function DashboardPage(): React.ReactElement {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const currentDateText = React.useMemo(() => formatCurrentBusinessDate(), []);
   const greeting = React.useMemo(() => getTimeGreeting(), []);
 
-  const { data: ordersData, isLoading: isOrdersLoading } = useQuery({
+  const canViewOrders = hasPermission("orders.view");
+  const canManageOrders = hasPermission("orders.manage");
+  const canViewClients = hasPermission("clients.view");
+  const canViewProduction = hasPermission("production.view");
+
+  const {
+    data: ordersData,
+    isLoading: isOrdersLoading,
+    isError: isOrdersError,
+  } = useQuery({
     queryKey: ["orders", "dashboard-recent"],
     queryFn: async () =>
       (await orderService.listOrders({ page_size: 20 })) ?? { count: 0, results: [] },
+    enabled: canViewOrders,
+    staleTime: 30_000,
+  });
+
+  const { data: completedOrdersData } = useQuery({
+    queryKey: ["orders", "dashboard-completed-count"],
+    queryFn: async () =>
+      (await orderService.listOrders({ status: "completed", page_size: 1 })) ?? {
+        count: 0,
+        results: [],
+      },
+    enabled: canViewOrders,
+    staleTime: 30_000,
+  });
+
+  const { data: cancelledOrdersData } = useQuery({
+    queryKey: ["orders", "dashboard-cancelled-count"],
+    queryFn: async () =>
+      (await orderService.listOrders({ status: "cancelled", page_size: 1 })) ?? {
+        count: 0,
+        results: [],
+      },
+    enabled: canViewOrders,
     staleTime: 30_000,
   });
 
   const { data: clientsData } = useQuery({
     queryKey: ["clients", "dashboard-count"],
     queryFn: async () =>
-      (await clientService.listClients({ page_size: 1 })) ?? { count: 0, results: [] },
+      (await clientService.listClients({ is_archived: false, page_size: 1 })) ?? {
+        count: 0,
+        results: [],
+      },
+    enabled: canViewClients,
     staleTime: 30_000,
   });
 
   const { data: productionOverview } = useQuery({
     queryKey: ["production", "overview"],
     queryFn: async () => (await productionService.getOverview()) ?? null,
-    enabled: Boolean(user?.permissions.includes("production.view") ?? true),
+    enabled: canViewProduction,
     staleTime: 30_000,
   });
 
-  const { data: productionQueueData, isLoading: isQueueLoading } = useQuery({
+  const {
+    data: productionQueueData,
+    isLoading: isQueueLoading,
+    isError: isQueueError,
+  } = useQuery({
     queryKey: ["production", "dashboard-queue"],
-    queryFn: async () => (await productionService.listQueue({ page_size: 15 })) ?? { results: [] },
+    queryFn: async () =>
+      (await productionService.listQueue({ page_size: 15 })) ?? { results: [] },
+    enabled: canViewProduction,
     staleTime: 30_000,
   });
 
   const allOrders = ordersData?.results || [];
-  const activeOrdersCount = allOrders.filter(
-    (o) => o.status !== "completed" && o.status !== "cancelled",
-  ).length;
-  const completedOrdersCount = allOrders.filter((o) => o.status === "completed").length;
+  const totalOrdersCount = ordersData?.count ?? allOrders.length;
+  const completedOrdersCount =
+    completedOrdersData?.count ?? allOrders.filter((o) => o.status === "completed").length;
+  const cancelledOrdersCount =
+    cancelledOrdersData?.count ?? allOrders.filter((o) => o.status === "cancelled").length;
+  const activeOrdersCount = Math.max(
+    0,
+    totalOrdersCount - completedOrdersCount - cancelledOrdersCount,
+  );
   const recentOrders = allOrders.slice(0, 6);
 
   const productionJobs = productionQueueData?.results || [];
@@ -89,32 +148,38 @@ export function DashboardPage(): React.ReactElement {
         subtitle={`Adarsh ID Cards operations summary for ${currentDateText}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate("/orders/replacements/new")}
-              data-testid="qa-new-replacement"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              New Replacement
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate("/clients")}
-              data-testid="qa-add-client"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              Clients Directory
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => navigate("/orders/new")}
-              data-testid="qa-new-order"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-              New Original Order
-            </Button>
+            {canManageOrders ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("/orders/replacements/new")}
+                data-testid="qa-new-replacement"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                New Replacement
+              </Button>
+            ) : null}
+            {canViewClients ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate("/clients")}
+                data-testid="qa-add-client"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Clients Directory
+              </Button>
+            ) : null}
+            {canManageOrders ? (
+              <Button
+                size="sm"
+                onClick={() => navigate("/orders/new")}
+                data-testid="qa-new-order"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                New Original Order
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -132,10 +197,10 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-              {activeOrdersCount}
+              {canViewOrders ? activeOrdersCount : "—"}
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              {allOrders.length} total recorded order(s)
+              {canViewOrders ? `${totalOrdersCount} total recorded order(s)` : "Orders access restricted"}
             </p>
           </CardContent>
         </Card>
@@ -151,9 +216,11 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-              {clientsData?.count ?? 0}
+              {canViewClients ? (clientsData?.count ?? 0) : "—"}
             </div>
-            <p className="mt-1 text-xs text-slate-500">Active customer profiles</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {canViewClients ? "Active customer profiles" : "Clients access restricted"}
+            </p>
           </CardContent>
         </Card>
 
@@ -168,10 +235,12 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight text-amber-900">
-              {productionOverview?.incomplete_production ?? activeJobs.length}
+              {canViewProduction ? (productionOverview?.incomplete_production ?? activeJobs.length) : "—"}
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              {productionOverview?.currently_printing ?? 0} currently printing
+              {canViewProduction
+                ? `${productionOverview?.currently_printing ?? 0} currently printing`
+                : "Production access restricted"}
             </p>
           </CardContent>
         </Card>
@@ -187,9 +256,11 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight text-emerald-900">
-              {completedOrdersCount}
+              {canViewOrders ? completedOrdersCount : "—"}
             </div>
-            <p className="mt-1 text-xs text-slate-500">Fulfilled orders</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {canViewOrders ? "Fulfilled orders" : "Orders access restricted"}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -219,9 +290,17 @@ export function DashboardPage(): React.ReactElement {
               </Button>
             </CardHeader>
             <CardContent className="p-0">
-              {isOrdersLoading ? (
+              {!canViewOrders ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  You do not have permission to view orders.
+                </div>
+              ) : isOrdersLoading ? (
                 <div className="py-12 text-center">
                   <Spinner label="Loading recent orders..." />
+                </div>
+              ) : isOrdersError ? (
+                <div className="py-12 text-center text-xs text-red-600">
+                  Unable to load recent orders. Please refresh the page.
                 </div>
               ) : recentOrders.length === 0 ? (
                 <div className="py-12 text-center">
@@ -230,12 +309,14 @@ export function DashboardPage(): React.ReactElement {
                   <p className="mt-1 text-xs text-slate-500">
                     Create your first original order to begin operations.
                   </p>
-                  <div className="mt-4">
-                    <Button size="sm" onClick={() => navigate("/orders/new")}>
-                      <FilePlus2 className="h-3.5 w-3.5" />
-                      Create Order
-                    </Button>
-                  </div>
+                  {canManageOrders ? (
+                    <div className="mt-4">
+                      <Button size="sm" onClick={() => navigate("/orders/new")}>
+                        <FilePlus2 className="h-3.5 w-3.5" />
+                        Create Order
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <Table>
@@ -324,9 +405,17 @@ export function DashboardPage(): React.ReactElement {
               </Button>
             </CardHeader>
             <CardContent className="p-0">
-              {isQueueLoading ? (
+              {!canViewProduction ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  Production queue view is restricted for your role.
+                </div>
+              ) : isQueueLoading ? (
                 <div className="py-8 text-center">
                   <Spinner label="Loading production jobs..." />
+                </div>
+              ) : isQueueError ? (
+                <div className="py-8 text-center text-xs text-red-600">
+                  Unable to load production queue. Please refresh.
                 </div>
               ) : activeJobs.length === 0 ? (
                 <div className="py-8 text-center">

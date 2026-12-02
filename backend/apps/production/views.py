@@ -1,10 +1,42 @@
 """API views for Phase 3 Production Management."""
+import uuid
+from typing import Any
+
 from django.db.models import Q, QuerySet
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+
+def _is_valid_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def _parse_int_field(
+    raw: Any,
+    field_name: str,
+    *,
+    required: bool = False,
+    default: int | None = None,
+) -> int | None:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if required:
+            raise DRFValidationError({field_name: f"'{field_name}' is required and must be an integer."})
+        return default
+    if isinstance(raw, bool):
+        raise DRFValidationError({field_name: f"'{field_name}' must be an integer."})
+    try:
+        return int(raw)
+    except (ValueError, TypeError) as exc:
+        raise DRFValidationError({field_name: f"'{field_name}' must be a valid integer."}) from exc
 
 from apps.accounts.permissions import HasModulePermission
 from apps.orders.models import OrderItem, OrderStatus
@@ -93,6 +125,8 @@ def filter_production_jobs_queryset(
 
     client_id = (params.get("client") or params.get("client_id") or "").strip()
     if client_id:
+        if not _is_valid_uuid(client_id):
+            raise DRFValidationError({"client": "Invalid client identifier."})
         queryset = queryset.filter(order_item__order__client_id=client_id)
 
     order_number = (params.get("order_number") or "").strip()
@@ -101,10 +135,13 @@ def filter_production_jobs_queryset(
 
     lanyard_size = (params.get("lanyard_size") or "").strip()
     if lanyard_size:
-        queryset = queryset.filter(
-            Q(order_item__lanyard_size_option_id=lanyard_size)
-            | Q(order_item__lanyard_size_option__code=lanyard_size)
-        )
+        if _is_valid_uuid(lanyard_size):
+            queryset = queryset.filter(
+                Q(order_item__lanyard_size_option_id=lanyard_size)
+                | Q(order_item__lanyard_size_option__code=lanyard_size)
+            )
+        else:
+            queryset = queryset.filter(order_item__lanyard_size_option__code=lanyard_size)
 
     stage = (params.get("stage") or "").strip()
     if stage:
@@ -161,11 +198,23 @@ def filter_production_jobs_queryset(
 
     date_from = (params.get("date_from") or "").strip()
     if date_from:
-        queryset = queryset.filter(order_item__order__order_date__gte=date_from)
+        try:
+            parsed_from = parse_date(date_from)
+        except ValueError:
+            parsed_from = None
+        if parsed_from is None:
+            raise DRFValidationError({"date_from": "Invalid date format. Use YYYY-MM-DD."})
+        queryset = queryset.filter(order_item__order__order_date__gte=parsed_from)
 
     date_to = (params.get("date_to") or "").strip()
     if date_to:
-        queryset = queryset.filter(order_item__order__order_date__lte=date_to)
+        try:
+            parsed_to = parse_date(date_to)
+        except ValueError:
+            parsed_to = None
+        if parsed_to is None:
+            raise DRFValidationError({"date_to": "Invalid date format. Use YYYY-MM-DD."})
+        queryset = queryset.filter(order_item__order__order_date__lte=parsed_to)
 
     return queryset.order_by(
         "-order_item__order__order_date",
@@ -329,14 +378,21 @@ class PrintingPlanOverrideAPIView(APIView):
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        planned_batches = int(request.data.get("planned_batches", 0))
-        raw_qty = request.data.get("planned_printing_quantity")
-        planned_qty = int(raw_qty) if raw_qty is not None else None
-        override_reason = str(request.data.get("override_reason", ""))
+        planned_batches = _parse_int_field(
+            request.data.get("planned_batches"),
+            "planned_batches",
+            required=True,
+        )
+        planned_qty = _parse_int_field(
+            request.data.get("planned_printing_quantity"),
+            "planned_printing_quantity",
+            required=False,
+        )
+        override_reason = str(request.data.get("override_reason") or "")
 
         override_lanyard_printing_plan(
             job=job,
-            planned_batches=planned_batches,
+            planned_batches=planned_batches or 0,
             planned_printing_quantity=planned_qty,
             override_reason=override_reason,
             actor=request.user,
@@ -443,12 +499,15 @@ class JobAssemblyReadyAPIView(APIView):
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_qty = request.data.get("planned_assembly_quantity")
-        planned_qty = int(raw_qty) if raw_qty is not None else None
+        planned_qty = _parse_int_field(
+            request.data.get("planned_assembly_quantity"),
+            "planned_assembly_quantity",
+            required=False,
+        )
         mark_lanyard_assembly_ready(
             job=job,
             planned_assembly_quantity=planned_qty,
-            notes=str(request.data.get("notes", "")),
+            notes=str(request.data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -464,12 +523,15 @@ class JobAssemblyStartAPIView(APIView):
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_qty = request.data.get("completed_assembly_quantity")
-        comp_qty = int(raw_qty) if raw_qty is not None else None
+        comp_qty = _parse_int_field(
+            request.data.get("completed_assembly_quantity"),
+            "completed_assembly_quantity",
+            required=False,
+        )
         start_lanyard_assembly(
             job=job,
             completed_assembly_quantity=comp_qty,
-            notes=str(request.data.get("notes", "")),
+            notes=str(request.data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -485,12 +547,15 @@ class JobAssemblyCompleteAPIView(APIView):
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_qty = request.data.get("completed_assembly_quantity")
-        comp_qty = int(raw_qty) if raw_qty is not None else None
+        comp_qty = _parse_int_field(
+            request.data.get("completed_assembly_quantity"),
+            "completed_assembly_quantity",
+            required=False,
+        )
         complete_lanyard_assembly(
             job=job,
             completed_assembly_quantity=comp_qty,
-            notes=str(request.data.get("notes", "")),
+            notes=str(request.data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -506,12 +571,15 @@ class JobCompleteProductionAPIView(APIView):
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_qty = request.data.get("ready_for_packing_quantity")
-        packing_qty = int(raw_qty) if raw_qty is not None else None
+        packing_qty = _parse_int_field(
+            request.data.get("ready_for_packing_quantity"),
+            "ready_for_packing_quantity",
+            required=False,
+        )
         complete_id_card_production(
             job=job,
             ready_for_packing_quantity=packing_qty,
-            notes=str(request.data.get("notes", "")),
+            notes=str(request.data.get("notes") or ""),
             actor=request.user,
             request=request,
         )

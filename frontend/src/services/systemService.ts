@@ -8,6 +8,7 @@ export const systemService = {
   async getHealth(): Promise<HealthCheckResponse> {
     return apiRequest<HealthCheckResponse>("/health/", {
       method: "GET",
+      acceptStatuses: [503],
     });
   },
 

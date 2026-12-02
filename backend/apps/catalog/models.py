@@ -3,6 +3,7 @@
 Note: Phase 2 establishes the specification catalog foundation for orders without
 implementing inventory stock ledger accounting (which is assigned to Phase 4).
 """
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.common.models import ArchivableModel, TimeStampedUUIDModel
@@ -78,3 +79,14 @@ class CatalogOption(TimeStampedUUIDModel, ArchivableModel):
 
     def __str__(self) -> str:
         return f"{self.get_category_display()}: {self.name}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.code = (self.code or "").strip()
+        self.name = (self.name or "").strip()
+        if not self.code:
+            raise ValidationError({"code": "Catalog option code cannot be blank."})
+        if not self.name:
+            raise ValidationError({"name": "Catalog option name cannot be blank."})
+        if self.batch_capacity is not None and self.batch_capacity < 1:
+            raise ValidationError({"batch_capacity": "Batch capacity must be at least 1."})

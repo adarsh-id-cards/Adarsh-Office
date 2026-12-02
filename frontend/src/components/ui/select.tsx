@@ -58,8 +58,11 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       value,
       defaultValue,
       onChange,
+      onBlur,
       disabled,
-      required,
+      required: _required,
+      "aria-label": ariaLabel,
+      "aria-labelledby": ariaLabelledBy,
       ...props
     },
     ref,
@@ -81,6 +84,16 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       return options[0]?.value ?? "";
     });
 
+    React.useEffect(() => {
+      if (isControlled || defaultValue !== undefined) return;
+      if (options.length > 0 && !options.some((o) => o.value === uncontrolledValue)) {
+        const firstEnabled = options.find((o) => !o.disabled) || options[0];
+        if (firstEnabled) {
+          setUncontrolledValue(firstEnabled.value);
+        }
+      }
+    }, [isControlled, defaultValue, options, uncontrolledValue]);
+
     const currentValue = isControlled ? String(value) : uncontrolledValue;
 
     // Find the currently selected option
@@ -101,6 +114,17 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       document.addEventListener("mousedown", handleClickOutside);
       return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [isOpen]);
+
+    const findNextEnabledIndex = (start: number, step: 1 | -1): number => {
+      if (options.length === 0) return -1;
+      for (let offset = 1; offset <= options.length; offset += 1) {
+        const idx = (start + step * offset + options.length) % options.length;
+        if (!options[idx]?.disabled) {
+          return idx;
+        }
+      }
+      return -1;
+    };
 
     // Handle Option Selection
     const handleSelectOption = (optVal: string) => {
@@ -133,30 +157,39 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         e.preventDefault();
         if (!isOpen) {
           setIsOpen(true);
-          const currIdx = options.findIndex((o) => o.value === currentValue);
-          setHighlightedIndex(currIdx >= 0 ? currIdx : 0);
+          const currIdx = options.findIndex((o) => o.value === currentValue && !o.disabled);
+          setHighlightedIndex(currIdx >= 0 ? currIdx : findNextEnabledIndex(-1, 1));
         } else {
-          setHighlightedIndex((prev) => (prev < options.length - 1 ? prev + 1 : 0));
+          const base = highlightedIndex >= 0 ? highlightedIndex : -1;
+          setHighlightedIndex(findNextEnabledIndex(base, 1));
         }
       } else if (e.key === "ArrowUp" || e.key === "Up") {
         e.preventDefault();
         if (!isOpen) {
           setIsOpen(true);
-          const currIdx = options.findIndex((o) => o.value === currentValue);
-          setHighlightedIndex(currIdx >= 0 ? currIdx : options.length - 1);
+          const currIdx = options.findIndex((o) => o.value === currentValue && !o.disabled);
+          setHighlightedIndex(currIdx >= 0 ? currIdx : findNextEnabledIndex(0, -1));
         } else {
-          setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : options.length - 1));
+          const base = highlightedIndex >= 0 ? highlightedIndex : 0;
+          setHighlightedIndex(findNextEnabledIndex(base, -1));
         }
       } else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        if (isOpen && highlightedIndex >= 0 && options[highlightedIndex]) {
+        if (!isOpen) {
+          setIsOpen(true);
+          const currIdx = options.findIndex((o) => o.value === currentValue && !o.disabled);
+          setHighlightedIndex(currIdx >= 0 ? currIdx : findNextEnabledIndex(-1, 1));
+        } else if (highlightedIndex >= 0 && options[highlightedIndex] && !options[highlightedIndex].disabled) {
           handleSelectOption(options[highlightedIndex].value);
         } else {
-          setIsOpen((prev) => !prev);
+          setIsOpen(false);
         }
       } else if (e.key === "Escape") {
-        e.preventDefault();
-        setIsOpen(false);
+        if (isOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsOpen(false);
+        }
       } else if (e.key === "Tab") {
         setIsOpen(false);
       }
@@ -172,9 +205,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           value={currentValue}
           onChange={handleNativeChange}
           onInput={(e) => handleNativeChange(e as unknown as React.ChangeEvent<HTMLSelectElement>)}
-          onFocus={() => triggerRef.current?.focus()}
           disabled={disabled}
-          required={required}
           tabIndex={-1}
           aria-hidden="true"
           className="absolute inset-0 -z-10 h-full w-full opacity-0 pointer-events-none"
@@ -189,8 +220,21 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           type="button"
           id={id ? `${id}-custom-trigger` : undefined}
           disabled={disabled}
-          onClick={() => !disabled && setIsOpen((prev) => !prev)}
+          onClick={() => {
+            if (disabled) return;
+            setIsOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                const currIdx = options.findIndex((o) => o.value === currentValue && !o.disabled);
+                setHighlightedIndex(currIdx >= 0 ? currIdx : findNextEnabledIndex(-1, 1));
+              }
+              return next;
+            });
+          }}
+          onBlur={onBlur as unknown as React.FocusEventHandler<HTMLButtonElement>}
           onKeyDown={handleKeyDown}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className={cn(

@@ -2,15 +2,28 @@
 from django.db import transaction
 from django.db.models import Count, Max, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.accounts.permissions import HasModulePermission
 from apps.audit_logs.services import record_audit_log
 
-from .models import Client, normalize_client_name
+from .models import Client, clean_display_client_name, normalize_client_name
 from .serializers import ClientSerializer
+
+
+def _parse_bool_param(raw: str | None, param_name: str) -> bool | None:
+    if raw is None:
+        return None
+    val = raw.strip().lower()
+    if val in {"1", "true", "yes"}:
+        return True
+    if val in {"0", "false", "no"}:
+        return False
+    raise DRFValidationError({param_name: f"Invalid boolean value '{raw}'."})
 
 
 def annotate_client_metrics(queryset: QuerySet[Client]) -> QuerySet[Client]:
@@ -67,14 +80,13 @@ class ClientListCreateAPIView(generics.ListCreateAPIView):
         queryset = annotate_client_metrics(Client.objects.all())
 
         archived_param = self.request.query_params.get("is_archived")
-        include_archived = self.request.query_params.get("include_archived", "").lower() in {
-            "1",
-            "true",
-            "yes",
-        }
+        include_archived = (
+            self.request.query_params.get("include_archived", "").strip().lower()
+            in {"1", "true", "yes"}
+        )
         if archived_param is not None:
-            is_arch = archived_param.lower() in {"1", "true", "yes"}
-            queryset = queryset.filter(is_archived=is_arch)
+            is_arch = _parse_bool_param(archived_param, "is_archived")
+            queryset = queryset.filter(is_archived=bool(is_arch))
         elif not include_archived:
             queryset = queryset.filter(is_archived=False)
 
@@ -119,13 +131,24 @@ class ClientRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
 
     @transaction.atomic
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
-        client: Client = self.get_object()
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Invalid JSON object payload."})
+
+        client = get_object_or_404(Client.objects.select_for_update(), pk=self.kwargs["pk"])
         was_archived = client.is_archived
 
         # Handle explicit archive/unarchive transitions cleanly
         if "is_archived" in request.data:
-            target_archived = bool(request.data.get("is_archived"))
-            archive_reason = str(request.data.get("archive_reason", "")).strip()
+            raw_archived = request.data.get("is_archived")
+            if isinstance(raw_archived, bool):
+                target_archived = raw_archived
+            elif isinstance(raw_archived, str):
+                target_archived = bool(_parse_bool_param(raw_archived, "is_archived"))
+            else:
+                raise DRFValidationError({"is_archived": "Must be a boolean value."})
+
+            raw_reason = request.data.get("archive_reason")
+            archive_reason = str(raw_reason).strip() if raw_reason is not None else ""
             if target_archived and not was_archived:
                 client.archive(user=request.user, reason=archive_reason)
                 record_audit_log(
@@ -149,26 +172,34 @@ class ClientRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
                     target_id=str(client.id),
                     request=request,
                 )
+            elif target_archived and was_archived and "archive_reason" in request.data:
+                if archive_reason != client.archive_reason:
+                    client.archive(user=request.user, reason=archive_reason)
 
-        if "name" in request.data and request.data["name"] != client.name:
-            old_name = client.name
-            serializer = self.get_serializer(
-                client,
-                data={"name": request.data["name"]},
-                partial=True,
-            )
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            record_audit_log(
-                action="CLIENT_UPDATED",
-                module="clients",
-                summary=f"Renamed client '{old_name}' to '{client.name}'.",
-                actor=request.user,
-                target_type="Client",
-                target_id=str(client.id),
-                metadata={"previous_name": old_name, "new_name": client.name},
-                request=request,
-            )
+        if "name" in request.data:
+            raw_name = request.data.get("name")
+            if not isinstance(raw_name, str):
+                raise DRFValidationError({"name": "Client name must be a string."})
+            candidate_name = clean_display_client_name(raw_name)
+            if candidate_name != client.name:
+                old_name = client.name
+                serializer = self.get_serializer(
+                    client,
+                    data={"name": raw_name},
+                    partial=True,
+                )
+                serializer.is_valid(raise_exception=True)
+                serializer.save()
+                record_audit_log(
+                    action="CLIENT_UPDATED",
+                    module="clients",
+                    summary=f"Renamed client '{old_name}' to '{client.name}'.",
+                    actor=request.user,
+                    target_type="Client",
+                    target_id=str(client.id),
+                    metadata={"previous_name": old_name, "new_name": client.name},
+                    request=request,
+                )
 
         refreshed = self.get_queryset().get(pk=client.pk)
         return Response(self.get_serializer(refreshed).data, status=status.HTTP_200_OK)

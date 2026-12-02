@@ -9,7 +9,18 @@ export interface CheckboxProps
 }
 
 export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className, id, checked, label, description, disabled, ...props }, ref) => {
+  ({ className, id, checked, defaultChecked, onChange, label, description, disabled, ...props }, ref) => {
+    const isControlled = checked !== undefined;
+    const [uncontrolledChecked, setUncontrolledChecked] = React.useState(Boolean(defaultChecked));
+    const isChecked = isControlled ? Boolean(checked) : uncontrolledChecked;
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (!isControlled) {
+        setUncontrolledChecked(e.target.checked);
+      }
+      onChange?.(e);
+    };
+
     return (
       <label
         htmlFor={id}
@@ -24,7 +35,9 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
             ref={ref}
             id={id}
             type="checkbox"
-            checked={checked}
+            checked={isControlled ? checked : undefined}
+            defaultChecked={!isControlled ? defaultChecked : undefined}
+            onChange={handleChange}
             disabled={disabled}
             className="peer sr-only"
             {...props}
@@ -32,12 +45,12 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
           <span
             className={cn(
               "flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 peer-focus-visible:ring-offset-1",
-              checked
+              isChecked
                 ? "border-blue-700 bg-blue-700 text-white"
                 : "border-slate-300 bg-white hover:border-slate-400",
             )}
           >
-            {checked ? <Check className="h-3 w-3 stroke-[3]" /> : null}
+            {isChecked ? <Check className="h-3 w-3 stroke-[3]" /> : null}
           </span>
         </span>
         {label || description ? (

@@ -386,24 +386,14 @@ def create_replacement_order(
             item_data=inherited_payload,
         )
 
-        surplus_pool_id = raw_item.get("surplus_pool_id")
         surplus_alloc_qty = int(raw_item.get("allocate_from_surplus_quantity") or 0)
-        if surplus_pool_id and surplus_alloc_qty > 0:
-            from apps.dispatch.models import OfficeSurplusPool
-            from apps.dispatch.services import allocate_office_surplus_to_replacement_item
-
-            pool = OfficeSurplusPool.objects.filter(pk=surplus_pool_id).first()
-            if pool is None:
-                raise DRFValidationError(
-                    {"items": f"Line {idx}: Selected office surplus record was not found."}
-                )
-            allocate_office_surplus_to_replacement_item(
-                surplus_pool=pool,
-                replacement_order_item=created_rep_item,
-                quantity_to_allocate=surplus_alloc_qty,
-                notes=f"Allocated inline during creation of {replacement_order.order_number}.",
-                actor=auth_actor,
-                request=request,
+        if surplus_alloc_qty > 0:
+            raise DRFValidationError(
+                {
+                    "items": (
+                        f"Line {idx}: Surplus pool allocation is not available in this workspace."
+                    )
+                }
             )
 
     OrderStatusHistory.objects.create(
@@ -526,3 +516,81 @@ def transition_order_status(
     )
 
     return order
+
+
+@transaction.atomic
+def sync_order_status_after_item_dispatch(
+    *,
+    item: OrderItem,
+    actor: Any = None,
+) -> None:
+    """Synchronize item status and parent order lifecycle status when dispatched_quantity changes."""
+    order = item.order
+    if order.status in {OrderStatus.DRAFT, OrderStatus.CANCELLED}:
+        return
+
+    new_item_status = item.status
+    if item.dispatched_quantity >= item.ordered_quantity:
+        new_item_status = OrderItemStatus.COMPLETED
+    elif item.dispatched_quantity > 0 and item.status in {
+        OrderItemStatus.PENDING,
+        OrderItemStatus.CONFIRMED,
+        OrderItemStatus.IN_PROGRESS,
+    }:
+        new_item_status = OrderItemStatus.PARTIALLY_COMPLETED
+
+    if new_item_status != item.status:
+        item.status = new_item_status
+        item.save(update_fields=["status", "updated_at"])
+
+    all_items = list(order.items.select_related("production_job").all())
+    if not all_items:
+        return
+
+    all_dispatched = all(it.dispatched_quantity >= it.ordered_quantity for it in all_items)
+    any_dispatched = any(it.dispatched_quantity > 0 for it in all_items)
+    all_prod_completed = all(
+        getattr(it, "production_job", None) is None or it.production_job.is_production_completed
+        for it in all_items
+    )
+
+    previous_status = order.status
+    target_status = previous_status
+
+    if all_dispatched and all_prod_completed:
+        target_status = OrderStatus.COMPLETED
+    elif all_dispatched and previous_status in {
+        OrderStatus.CONFIRMED,
+        OrderStatus.IN_PROGRESS,
+        OrderStatus.PARTIALLY_COMPLETED,
+    }:
+        # If dispatched directly without production tracking, only mark completed when all items dispatched
+        any_prod_job_incomplete = any(
+            getattr(it, "production_job", None) is not None
+            and not it.production_job.is_production_completed
+            for it in all_items
+        )
+        if not any_prod_job_incomplete:
+            target_status = OrderStatus.COMPLETED
+        elif previous_status in {OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS}:
+            target_status = OrderStatus.PARTIALLY_COMPLETED
+    elif any_dispatched and previous_status in {OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS}:
+        target_status = OrderStatus.PARTIALLY_COMPLETED
+
+    if target_status != previous_status:
+        auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+        order.status = target_status
+        order.updated_by = auth_actor
+        order.save(update_fields=["status", "updated_by", "updated_at"])
+        OrderStatusHistory.objects.create(
+            order=order,
+            previous_status=previous_status,
+            new_status=target_status,
+            changed_by=auth_actor,
+            changed_by_username=getattr(auth_actor, "username", "") if auth_actor else "",
+            reason=(
+                "All order items completed and dispatched."
+                if target_status == OrderStatus.COMPLETED
+                else "Updated from item dispatch progress."
+            ),
+        )

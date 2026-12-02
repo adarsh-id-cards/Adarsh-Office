@@ -75,6 +75,7 @@ export async function ensureCsrfToken(): Promise<string | null> {
 
 interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
+  acceptStatuses?: number[];
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -129,7 +130,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
   }
 
-  if (!response.ok) {
+  const isAcceptedStatus =
+    response.ok || Boolean(options.acceptStatuses?.includes(response.status));
+
+  if (!isAcceptedStatus) {
     const errorPayload = parsedData as Partial<ApiErrorPayload> | null;
     if (errorPayload?.error) {
       throw new ApiClientError(

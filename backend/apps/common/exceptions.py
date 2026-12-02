@@ -4,6 +4,7 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DataError, IntegrityError
 from django.http import Http404
 from rest_framework import exceptions, status
 from rest_framework.response import Response
@@ -17,8 +18,7 @@ def _extract_summary_message(data: Any, fallback: str) -> str:
     if isinstance(data, str):
         return data
     if isinstance(data, list) and data:
-        first = data[0]
-        return str(first)
+        return _extract_summary_message(data[0], fallback)
     if isinstance(data, dict):
         if "detail" in data:
             return _extract_summary_message(data["detail"], fallback)
@@ -52,6 +52,32 @@ def custom_exception_handler(exc: Exception, context: dict[str, Any]) -> Respons
         exc = exceptions.NotFound()
     elif isinstance(exc, DjangoPermissionDenied):
         exc = exceptions.PermissionDenied()
+    elif isinstance(exc, IntegrityError):
+        logger.warning("Database integrity conflict in %s: %s", context.get("view"), exc)
+        return Response(
+            {
+                "status": "error",
+                "error": {
+                    "code": "conflict",
+                    "message": "A conflicting record already exists or violates data constraints.",
+                    "details": {},
+                },
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    elif isinstance(exc, DataError):
+        logger.warning("Database data error in %s: %s", context.get("view"), exc)
+        return Response(
+            {
+                "status": "error",
+                "error": {
+                    "code": "validation_error",
+                    "message": "One or more fields contain invalid or overly long values.",
+                    "details": {},
+                },
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     response = exception_handler(exc, context)
 

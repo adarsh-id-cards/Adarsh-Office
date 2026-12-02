@@ -1,9 +1,13 @@
 """Views for Orders, OrderItems, Replacement Orders, and Status Transitions."""
+import uuid
+
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q, QuerySet, Sum, Value
+from django.db.models import Count, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -27,12 +31,25 @@ from .serializers import (
 from .services import (
     create_original_order,
     create_replacement_order,
+    sync_order_status_after_item_dispatch,
     transition_order_status,
 )
 
 
 def build_order_list_queryset() -> QuerySet[Order]:
-    """Optimized queryset for listing orders with item counts and quantity totals (no N+1)."""
+    """Optimized queryset for listing orders with item counts and quantity totals (no N+1 or join inflation)."""
+    ordered_subquery = (
+        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        .values("order_id")
+        .annotate(total=Sum("ordered_quantity"))
+        .values("total")[:1]
+    )
+    dispatched_subquery = (
+        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        .values("order_id")
+        .annotate(total=Sum("dispatched_quantity"))
+        .values("total")[:1]
+    )
     return (
         Order.objects.select_related(
             "client",
@@ -43,8 +60,8 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .prefetch_related("items", "items__production_job")
         .annotate(
             item_count=Count("items", distinct=True),
-            total_ordered_quantity=Coalesce(Sum("items__ordered_quantity"), Value(0)),
-            total_dispatched_quantity=Coalesce(Sum("items__dispatched_quantity"), Value(0)),
+            total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),
+            total_dispatched_quantity=Coalesce(Subquery(dispatched_subquery), Value(0)),
             replacement_orders_count=Count("replacement_orders", distinct=True),
         )
     )
@@ -100,6 +117,10 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
 
     client_id = (params.get("client") or params.get("client_id") or "").strip()
     if client_id:
+        try:
+            uuid.UUID(client_id)
+        except ValueError as exc:
+            raise DRFValidationError({"client": "Invalid client identifier."}) from exc
         queryset = queryset.filter(client_id=client_id)
 
     status_param = (params.get("status") or "").strip()
@@ -112,11 +133,23 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
 
     date_from = (params.get("date_from") or "").strip()
     if date_from:
-        queryset = queryset.filter(order_date__gte=date_from)
+        try:
+            parsed_from = parse_date(date_from)
+        except ValueError:
+            parsed_from = None
+        if parsed_from is None:
+            raise DRFValidationError({"date_from": "Invalid date format. Use YYYY-MM-DD."})
+        queryset = queryset.filter(order_date__gte=parsed_from)
 
     date_to = (params.get("date_to") or "").strip()
     if date_to:
-        queryset = queryset.filter(order_date__lte=date_to)
+        try:
+            parsed_to = parse_date(date_to)
+        except ValueError:
+            parsed_to = None
+        if parsed_to is None:
+            raise DRFValidationError({"date_to": "Invalid date format. Use YYYY-MM-DD."})
+        queryset = queryset.filter(order_date__lte=parsed_to)
 
     return queryset.order_by("-order_date", "-created_at")
 
@@ -345,6 +378,9 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
         serializer = self.get_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+
+        if "dispatched_quantity" in serializer.validated_data:
+            sync_order_status_after_item_dispatch(item=item, actor=request.user)
 
         record_audit_log(
             action="ORDER_ITEM_QUANTITIES_UPDATED",

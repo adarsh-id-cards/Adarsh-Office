@@ -59,31 +59,45 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError("Both username and password are required.")
 
         # Allow login via either username or email (case-insensitive)
-        candidate = (
+        candidates = list(
             User.objects.filter(
                 Q(username__iexact=identifier) | Q(email__iexact=identifier)
-            )
-            .only("username", "is_active")
-            .first()
+            ).only("id", "username", "password", "is_active")
         )
 
-        resolved_username = candidate.username if candidate else identifier
+        request = self.context.get("request")
+        matched_inactive = False
+        authenticated_user = None
 
-        if candidate and not candidate.is_active:
-            raise serializers.ValidationError(
-                "This user account is inactive. Please contact the administrator."
+        for candidate in candidates:
+            if candidate.check_password(password):
+                if not candidate.is_active:
+                    matched_inactive = True
+                    continue
+                authenticated_user = authenticate(
+                    request=request,
+                    username=candidate.username,
+                    password=password,
+                )
+                if authenticated_user is not None:
+                    break
+
+        if authenticated_user is None and not candidates:
+            authenticated_user = authenticate(
+                request=request, username=identifier, password=password
             )
 
-        request = self.context.get("request")
-        user = authenticate(request=request, username=resolved_username, password=password)
-
-        if user is None:
+        if authenticated_user is None:
+            if matched_inactive:
+                raise serializers.ValidationError(
+                    "This user account is inactive. Please contact the administrator."
+                )
             raise serializers.ValidationError("Invalid username or password.")
 
-        if not user.is_active:
+        if not authenticated_user.is_active:
             raise serializers.ValidationError("This user account is inactive.")
 
-        attrs["user"] = user
+        attrs["user"] = authenticated_user
         return attrs
 
 

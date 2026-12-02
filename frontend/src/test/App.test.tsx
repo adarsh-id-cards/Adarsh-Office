@@ -10,7 +10,13 @@ import { systemService } from "@/services/systemService";
 import { clientService } from "@/services/clientService";
 import { orderService } from "@/services/orderService";
 import { ApiClientError } from "@/services/apiClient";
+import { productionService } from "@/services/productionService";
+import { Select } from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Dialog } from "@/components/ui/dialog";
+import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
 import type { AuthUser } from "@/types/auth";
+import type { OrderDetailRecord } from "@/types/orders";
 
 vi.mock("@/services/authService", () => ({
   authService: {
@@ -67,6 +73,11 @@ vi.mock("@/services/productionService", () => ({
       incomplete_production: 0,
     }),
     listQueue: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, page_size: 25, results: [] }),
+    startDesign: vi.fn(),
+    approveDesign: vi.fn(),
+    createPrintingRun: vi.fn(),
+    completeIdCardProduction: vi.fn(),
+    completeAssembly: vi.fn(),
   },
 }));
 
@@ -238,6 +249,222 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
         password: "StrongPassword123!",
       });
       expect(screen.getByText(/Good (morning|afternoon|evening), Adarsh Administrator/i)).toBeInTheDocument();
+    });
+  });
+
+  it("redirects unauthorized users away from /system/activity-logs and renders System Degraded state", async () => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue({
+      ...mockAdminUser,
+      role: "office_worker",
+      role_label: "Office Worker",
+      is_owner_admin: false,
+      permissions: ["dashboard.view", "clients.view", "orders.view", "production.view"],
+    });
+    vi.mocked(systemService.getHealth).mockResolvedValueOnce({
+      status: "degraded",
+      service: "pro-office-api",
+      version: "1.1.0-phase2",
+      timezone: "Asia/Kolkata",
+      checks: {
+        application: "up",
+        database: "unavailable",
+      },
+      timestamp: "2026-11-24T14:00:00+05:30",
+    });
+
+    renderWithRouter(["/system/activity-logs"]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Good (morning|afternoon|evening), Adarsh Administrator/i)).toBeInTheDocument();
+    });
+    expect(systemService.getAuditLogs).not.toHaveBeenCalled();
+
+    renderWithRouter(["/system/settings"]);
+    expect(await screen.findByText(/System Degraded/i)).toBeInTheDocument();
+  });
+
+  it("handles Select disabled options, Escape inside Dialog, and invalid DatePicker dates safely", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onSelectChange = vi.fn();
+
+    render(
+      <div>
+        <DatePicker value="2026-02-31" onChange={vi.fn()} placeholder="Pick date" ariaLabel="Invalid date check" />
+        <Dialog open={true} onOpenChange={onOpenChange} title="Test Modal">
+          <Select aria-label="Test select" defaultValue="opt1" onChange={onSelectChange}>
+            <option value="opt1">Option 1</option>
+            <option value="opt2" disabled>
+              Disabled Option
+            </option>
+            <option value="opt3">Option 3</option>
+          </Select>
+        </Dialog>
+      </div>,
+    );
+
+    // Invalid calendar date should not roll over to March
+    expect(screen.getByRole("button", { name: /Invalid date check/i })).toHaveTextContent("Pick date");
+
+    // Open Select inside Dialog, ArrowDown should skip disabled Option 2 -> Option 3, Escape closes Select only
+    const trigger = screen.getByRole("button", { name: "Test select" });
+    await user.click(trigger);
+    await user.keyboard("{ArrowDown}{Escape}");
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(trigger);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onSelectChange).toHaveBeenCalled();
+  });
+
+  it("completes unprinted ID card via Mark Printed by recording printing run then completing production", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient();
+    const mockOrder: OrderDetailRecord = {
+      id: "ord-1",
+      order_number: "ORD-1001",
+      order_type: "original",
+      order_type_label: "Original Order",
+      client: "cli-1",
+      client_name: "Test School",
+      client_is_archived: false,
+      original_order: null,
+      original_order_number: null,
+      order_date: "2026-12-01",
+      expected_completion_date: null,
+      status: "in_progress",
+      status_label: "In Progress",
+      allowed_transitions: [],
+      notes: "",
+      cancel_reason: "",
+      total_ordered_quantity: 100,
+      total_prepared_quantity: 0,
+      total_dispatched_quantity: 0,
+      total_remaining_quantity: 100,
+      total_replacement_quantity: 0,
+      items: [
+        {
+          id: "item-1",
+          order: "ord-1",
+          line_number: 1,
+          item_name: "Student Cards",
+          category: "id_card",
+          category_label: "ID Card",
+          status: "in_progress",
+          status_label: "In Progress",
+          original_item: null,
+          original_item_name: "",
+          original_item_ordered_quantity: null,
+          replacement_reason: "",
+          replacement_reason_label: "",
+          replacement_reason_notes: "",
+          ordered_quantity: 100,
+          original_ordered_quantity: 100,
+          replacement_quantity: 0,
+          prepared_quantity: 0,
+          dispatched_quantity: 0,
+          replacement_dispatched_quantity: 0,
+          remaining_quantity: 100,
+          card_orientation: "vertical",
+          card_orientation_label: "Vertical",
+          card_printing: "double_sided",
+          card_printing_label: "Double Sided",
+          card_type_option: null,
+          card_type_option_detail: null,
+          card_type_custom_name: "",
+          lanyard_size_option: null,
+          lanyard_size_option_detail: null,
+          lanyard_design_requirements: "",
+          lanyard_printing_specs: "",
+          holder_requirement: "not_selected",
+          holder_requirement_label: "Not Selected",
+          holder_option: null,
+          holder_option_detail: null,
+          hook_requirement: "not_required",
+          hook_requirement_label: "Not Required",
+          hook_option: null,
+          hook_option_detail: null,
+          attachment_party: "not_applicable",
+          attachment_party_label: "N/A",
+          accessories_detail: [],
+          extra_specifications: {},
+          notes: "",
+          replacement_items: [],
+          production_job: {
+            id: "job-1",
+            current_stage: "printing",
+            current_stage_label: "Printing",
+            design_status: "approved",
+            design_status_label: "Approved",
+            printing_status: "not_started",
+            printing_status_label: "Not Started",
+            assembly_status: "not_applicable",
+            assembly_status_label: "N/A",
+            is_assembly_ready: false,
+            is_production_completed: false,
+            is_ready_for_dispatch: false,
+            required_quantity: 100,
+            batch_capacity: 1,
+            calculated_batches: 1,
+            calculated_planned_quantity: 100,
+            calculated_expected_surplus: 0,
+            planned_batches: 1,
+            planned_printing_quantity: 100,
+            expected_surplus_quantity: 0,
+            is_plan_overridden: false,
+            total_printed_quantity: 20,
+            successful_printed_quantity: 20,
+            total_rejected_quantity: 0,
+            actual_printed_surplus: 0,
+            planned_assembly_quantity: 0,
+            completed_assembly_quantity: 0,
+            ready_for_packing_quantity: 0,
+            production_quantity_available: 100,
+            quantity_completed: 20,
+            quantity_pending: 80,
+            updated_at: "2026-12-01T10:00:00Z",
+          },
+          created_at: "2026-12-01T10:00:00Z",
+          updated_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+      replacement_orders: [],
+      status_history: [],
+      created_by: null,
+      created_by_username: "admin",
+      updated_by: null,
+      updated_by_username: "admin",
+      created_at: "2026-12-01T10:00:00Z",
+      updated_at: "2026-12-01T10:00:00Z",
+    };
+
+    vi.mocked(productionService.createPrintingRun).mockResolvedValueOnce({} as never);
+    vi.mocked(productionService.completeIdCardProduction).mockResolvedValueOnce({} as never);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <OrderItemWorkflowTable
+          order={mockOrder}
+          expandedItemLines={{}}
+          onToggleItemExpansion={vi.fn()}
+          onOpenDispatchModal={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const printBtn = screen.getByRole("button", { name: /Print \(20\/100\)/i });
+    await user.click(printBtn);
+
+    await waitFor(() => {
+      expect(productionService.createPrintingRun).toHaveBeenCalledWith("job-1", {
+        planned_quantity: 80,
+        actual_printed_quantity: 80,
+        rejected_quantity: 0,
+        complete_immediately: true,
+      });
+      expect(productionService.completeIdCardProduction).toHaveBeenCalledWith("job-1", {
+        ready_for_packing_quantity: 100,
+      });
     });
   });
 });

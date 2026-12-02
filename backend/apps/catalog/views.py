@@ -83,10 +83,10 @@ class AccessoryCatalogListAPIView(generics.ListAPIView):
                 CatalogCategory.ACCESSORY,
             ]
         )
-        category = self.request.query_params.get("category")
-        applicable_to = self.request.query_params.get("applicable_to")
+        category = (self.request.query_params.get("category") or "").strip()
+        applicable_to = (self.request.query_params.get("applicable_to") or "").strip()
         if category:
             queryset = queryset.filter(category=category)
-        if applicable_to:
+        if applicable_to and applicable_to != "both":
             queryset = queryset.filter(applicable_to__in=[applicable_to, "both"])
         return queryset

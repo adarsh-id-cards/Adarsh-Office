@@ -5,7 +5,7 @@ import { TopHeader } from "@/app/layouts/TopHeader";
 
 export function AppShellLayout(): React.ReactElement {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900">
+    <div className="flex h-dvh w-full overflow-hidden bg-slate-50 text-slate-900">
       <SidebarNav />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopHeader />

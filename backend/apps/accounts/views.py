@@ -1,7 +1,6 @@
 """Authentication, session management, and user profile API views."""
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, permissions, status
@@ -13,7 +12,7 @@ from rest_framework.views import APIView
 from apps.audit_logs.services import get_client_ip, record_audit_log
 
 from .models import User
-from .permissions import IsOwnerAdmin
+from .permissions import HasModulePermission, IsActiveAuthenticated
 from .serializers import ChangePasswordSerializer, LoginSerializer, UserSerializer
 
 
@@ -45,9 +44,10 @@ class LoginAPIView(APIView):
     throttle_scope = "auth_login"
 
     def post(self, request: Request, *args, **kwargs) -> Response:
+        raw_data = request.data if isinstance(request.data, dict) else {}
         serializer = LoginSerializer(data=request.data, context={"request": request})
         if not serializer.is_valid():
-            attempted_username = str(request.data.get("username", ""))[:150]
+            attempted_username = str(raw_data.get("username", "")).replace("\x00", "")[:150]
             record_audit_log(
                 action="AUTH_LOGIN_FAILED",
                 module="accounts",
@@ -60,9 +60,8 @@ class LoginAPIView(APIView):
         user: User = serializer.validated_data["user"]
         login(request, user)
 
-        user.last_login = timezone.now()
         user.last_login_ip = get_client_ip(request)
-        user.save(update_fields=["last_login", "last_login_ip"])
+        user.save(update_fields=["last_login_ip"])
 
         record_audit_log(
             action="AUTH_LOGIN",
@@ -87,7 +86,7 @@ class LoginAPIView(APIView):
 class LogoutAPIView(APIView):
     """Terminate the active user session (`POST /api/v1/auth/logout/`)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsActiveAuthenticated]
 
     def post(self, request: Request, *args, **kwargs) -> Response:
         user = request.user
@@ -110,7 +109,7 @@ class LogoutAPIView(APIView):
 class CurrentUserAPIView(APIView):
     """Return the currently authenticated user's profile and capabilities (`GET /api/v1/auth/me/`)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsActiveAuthenticated]
 
     def get(self, request: Request, *args, **kwargs) -> Response:
         return Response(
@@ -122,7 +121,7 @@ class CurrentUserAPIView(APIView):
 class ChangePasswordAPIView(APIView):
     """Change the password for the authenticated user (`POST /api/v1/auth/password/change/`)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsActiveAuthenticated]
 
     def post(self, request: Request, *args, **kwargs) -> Response:
         serializer = ChangePasswordSerializer(
@@ -153,8 +152,9 @@ class ChangePasswordAPIView(APIView):
 
 
 class UserListAPIView(generics.ListAPIView):
-    """Read-only directory of internal user accounts for Owner / Admin (`GET /api/v1/auth/users/`)."""
+    """Read-only directory of internal user accounts (`GET /api/v1/auth/users/`)."""
 
     serializer_class = UserSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwnerAdmin]
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "users.view"
     queryset = User.objects.all().order_by("full_name", "username")

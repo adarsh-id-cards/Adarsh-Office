@@ -4,6 +4,16 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 
+class IsActiveAuthenticated(permissions.BasePermission):
+    """Allow access only to authenticated, currently active internal users."""
+
+    message = "Authentication credentials are invalid or your account is inactive."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active)
+
+
 class IsOwnerAdmin(permissions.BasePermission):
     """Allow access only to authenticated users with the Owner / Admin role."""
 

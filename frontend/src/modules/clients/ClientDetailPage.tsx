@@ -73,7 +73,11 @@ export function ClientDetailPage(): React.ReactElement {
     enabled: Boolean(clientId),
   });
 
-  const { data: ordersData, isLoading: isOrdersLoading } = useQuery({
+  const {
+    data: ordersData,
+    isLoading: isOrdersLoading,
+    isError: isOrdersError,
+  } = useQuery({
     queryKey: ["clients", "orders", clientId, activeTab, page, pageSize],
     queryFn: () =>
       clientService.listClientOrders(clientId!, {
@@ -83,6 +87,14 @@ export function ClientDetailPage(): React.ReactElement {
       }),
     enabled: Boolean(clientId),
   });
+
+  React.useEffect(() => {
+    if (!ordersData || ordersData.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(ordersData.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [ordersData, page, pageSize]);
 
   const updateMutation = useMutation({
     mutationFn: (payload: { name?: string; is_archived?: boolean; archive_reason?: string }) =>
@@ -98,10 +110,15 @@ export function ClientDetailPage(): React.ReactElement {
       setRenameError(null);
     },
     onError: (err) => {
-      if (err instanceof ApiClientError) {
-        setRenameError(err.message);
+      const msg = err instanceof ApiClientError ? err.message : "Unable to update client.";
+      if (isRenameOpen) {
+        setRenameError(msg);
       } else {
-        setRenameError("Unable to update client.");
+        addToast({
+          title: "Client Update Failed",
+          description: msg,
+          variant: "error",
+        });
       }
     },
   });
@@ -164,6 +181,7 @@ export function ClientDetailPage(): React.ReactElement {
 
             <Button
               variant="outline"
+              disabled={updateMutation.isPending}
               onClick={() =>
                 updateMutation.mutate({
                   is_archived: !client.is_archived,
@@ -291,29 +309,34 @@ export function ClientDetailPage(): React.ReactElement {
             <div className="py-8 text-center">
               <Spinner label="Loading client order history..." />
             </div>
-          ) : orders.length === 0 ? (
-            <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-8 text-center">
-              <p className="text-sm font-medium text-slate-700">
-                No {activeTab === "all" ? "" : activeTab} orders recorded for this client yet.
-              </p>
-            </div>
+          ) : isOrdersError || !ordersData ? (
+            <p className="py-6 text-center text-sm text-red-600">
+              Unable to load client order history. Please refresh.
+            </p>
           ) : (
             <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Order #</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Order Date</TableHead>
-                    <TableHead>Items Summary</TableHead>
-                    <TableHead>Ordered Qty</TableHead>
-                    <TableHead>Dispatched Qty</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {orders.map((order) => (
+              {orders.length === 0 ? (
+                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-8 text-center">
+                  <p className="text-sm font-medium text-slate-700">
+                    No {activeTab === "all" ? "" : activeTab} orders recorded for this client yet.
+                  </p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order #</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Order Date</TableHead>
+                      <TableHead>Items Summary</TableHead>
+                      <TableHead>Ordered Qty</TableHead>
+                      <TableHead>Dispatched Qty</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {orders.map((order) => (
                     <TableRow key={order.id}>
                       <TableCell>
                         <Link
@@ -366,21 +389,24 @@ export function ClientDetailPage(): React.ReactElement {
                           View Order
                         </Link>
                       </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
 
-              <Pagination
-                totalCount={ordersData?.count ?? orders.length}
-                page={page}
-                pageSize={pageSize}
-                onPageChange={setPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  setPage(1);
-                }}
-              />
+              {(ordersData.count ?? 0) > 0 ? (
+                <Pagination
+                  totalCount={ordersData.count}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
             </>
           )}
         </CardContent>
@@ -389,7 +415,12 @@ export function ClientDetailPage(): React.ReactElement {
       {/* Rename Client Dialog */}
       <Dialog
         open={isRenameOpen}
-        onOpenChange={setIsRenameOpen}
+        onOpenChange={(nextOpen) => {
+          setIsRenameOpen(nextOpen);
+          if (!nextOpen) {
+            setRenameError(null);
+          }
+        }}
         title="Rename Client"
         description="Update the display name for this client."
       >

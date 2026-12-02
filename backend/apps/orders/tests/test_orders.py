@@ -558,3 +558,145 @@ class TestOrdersAndReplacements:
             format="json",
         )
         assert forbidden_res.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_order_list_totals_no_cross_join_multiplication_and_dispatch_sync(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        create_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Cross Join Check School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Cards A",
+                        "category": "id_card",
+                        "ordered_quantity": 100,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    },
+                    {
+                        "item_name": "Cards B",
+                        "category": "id_card",
+                        "ordered_quantity": 50,
+                        "card_orientation": "horizontal",
+                        "card_printing": "single_sided",
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert create_res.status_code == status.HTTP_201_CREATED
+        orig = create_res.json()
+        orig_id = orig["id"]
+        item1_id = orig["items"][0]["id"]
+        item2_id = orig["items"][1]["id"]
+
+        # Create 2 replacement orders so join multiplication would distort sums if present
+        rep_url = reverse("v1:order-replacements", kwargs={"pk": orig_id})
+        for qty in (5, 7):
+            r = self.api.post(
+                rep_url,
+                {
+                    "status": "confirmed",
+                    "items": [
+                        {
+                            "original_item": item1_id,
+                            "ordered_quantity": qty,
+                            "replacement_reason": "lost",
+                        }
+                    ],
+                },
+                format="json",
+            )
+            assert r.status_code == status.HTTP_201_CREATED
+
+        # Dispatch partial quantity on item 1 -> status syncs to partially_completed
+        patch_res = self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item1_id}),
+            {"dispatched_quantity": 40},
+            format="json",
+        )
+        assert patch_res.status_code == status.HTTP_200_OK
+
+        list_res = self.api.get(order_url, {"search": orig["order_number"]})
+        assert list_res.status_code == status.HTTP_200_OK
+        row = list_res.json()["results"][0]
+        assert row["total_ordered_quantity"] == 150
+        assert row["total_dispatched_quantity"] == 40
+        assert row["replacement_orders_count"] == 2
+        assert row["status"] == OrderStatus.PARTIALLY_COMPLETED
+
+        # Complete production on both items so full dispatch transitions order to COMPLETED
+        for item in orig["items"]:
+            job_id = item["production_job"]["id"]
+            qty = item["ordered_quantity"]
+            self.api.post(reverse("v1:production-design-start", kwargs={"pk": job_id}), format="json")
+            self.api.post(reverse("v1:production-design-approve", kwargs={"pk": job_id}), format="json")
+            self.api.post(
+                reverse("v1:production-job-printing-runs", kwargs={"pk": job_id}),
+                {"planned_quantity": qty, "actual_printed_quantity": qty, "rejected_quantity": 0},
+                format="json",
+            )
+            self.api.post(
+                reverse("v1:production-job-complete", kwargs={"pk": job_id}),
+                {"ready_for_packing_quantity": qty},
+                format="json",
+            )
+
+        # Finish dispatching remaining items -> auto-completes order
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item1_id}),
+            {"dispatched_quantity": 100},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item2_id}),
+            {"dispatched_quantity": 50},
+            format="json",
+        )
+        detail = self.api.get(reverse("v1:order-detail", kwargs={"pk": orig_id})).json()
+        assert detail["status"] == OrderStatus.COMPLETED
+
+    def test_invalid_filters_draft_dispatch_block_and_client_bool_parsing(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        assert self.api.get(order_url, {"client": "not-a-uuid"}).status_code == status.HTTP_400_BAD_REQUEST
+        assert self.api.get(order_url, {"date_from": "2026-02-31"}).status_code == status.HTTP_400_BAD_REQUEST
+        assert self.api.get(order_url, {"date_to": "not-a-date"}).status_code == status.HTTP_400_BAD_REQUEST
+
+        # Draft order blocks item dispatch
+        draft_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Draft Guard Client",
+                "status": "draft",
+                "items": [
+                    {
+                        "item_name": "Draft Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 10,
+                        "card_orientation": "vertical",
+                        "card_printing": "single_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert draft_res.status_code == status.HTTP_201_CREATED
+        draft_data = draft_res.json()
+        draft_item_id = draft_data["items"][0]["id"]
+        blocked = self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": draft_item_id}),
+            {"dispatched_quantity": 5},
+            format="json",
+        )
+        assert blocked.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Client PATCH "is_archived": "false" does not archive client
+        client_id = draft_data["client"]
+        c_patch = self.api.patch(
+            reverse("v1:client-detail", kwargs={"pk": client_id}),
+            {"is_archived": "false"},
+            format="json",
+        )
+        assert c_patch.status_code == status.HTTP_200_OK
+        assert c_patch.json()["is_archived"] is False

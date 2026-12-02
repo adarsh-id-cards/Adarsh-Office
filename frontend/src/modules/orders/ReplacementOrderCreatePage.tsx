@@ -384,13 +384,14 @@ export function ReplacementOrderCreatePage(): React.ReactElement {
                               id={`rep-qty-${origItem.id}`}
                               type="number"
                               min={1}
-                              value={sel.ordered_quantity}
-                              onChange={(e) =>
+                              value={Number.isFinite(sel.ordered_quantity) ? sel.ordered_quantity : 0}
+                              onChange={(e) => {
+                                const parsed = parseInt(e.target.value, 10);
                                 updateSelection(origItem.id, (prev) => ({
                                   ...prev,
-                                  ordered_quantity: parseInt(e.target.value || "0", 10),
-                                }))
-                              }
+                                  ordered_quantity: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                                }));
+                              }}
                             />
                           </FormField>
 
@@ -482,16 +483,20 @@ export function ReplacementOrderCreatePage(): React.ReactElement {
                                       type="number"
                                       min={0}
                                       max={sel.ordered_quantity}
-                                      value={sel.allocate_from_surplus_quantity}
-                                      onChange={(e) =>
+                                      value={
+                                        Number.isFinite(sel.allocate_from_surplus_quantity)
+                                          ? sel.allocate_from_surplus_quantity
+                                          : 0
+                                      }
+                                      onChange={(e) => {
+                                        const parsed = parseInt(e.target.value, 10);
                                         updateSelection(origItem.id, (prev) => ({
                                           ...prev,
-                                          allocate_from_surplus_quantity: parseInt(
-                                            e.target.value || "0",
-                                            10,
-                                          ),
-                                        }))
-                                      }
+                                          allocate_from_surplus_quantity: Number.isNaN(parsed)
+                                            ? 0
+                                            : Math.max(0, parsed),
+                                        }));
+                                      }}
                                     />
                                   </FormField>
                                 ) : null}

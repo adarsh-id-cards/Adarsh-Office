@@ -114,11 +114,12 @@ DATABASES = {
         "NAME": os.getenv("POSTGRES_DB", "pro_office_db"),
         "USER": os.getenv("POSTGRES_USER", "pro_office_user"),
         "PASSWORD": os.getenv("POSTGRES_PASSWORD", "pro_office_dev_pass"),
-        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
+        "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1"),
         "PORT": os.getenv("POSTGRES_PORT", "5434"),
-        "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "60")),
+        "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0")),
+        "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
-            "connect_timeout": 5,
+            "connect_timeout": 10,
         },
     }
 }

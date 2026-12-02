@@ -85,7 +85,6 @@ export function OrderItemWorkflowTable({
       });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["production"] });
-      void queryClient.invalidateQueries({ queryKey: ["assembly"] });
     },
     onError: (err) => {
       addToast({
@@ -97,10 +96,20 @@ export function OrderItemWorkflowTable({
   });
 
   // Quick Action Mutation: Complete ID Card Production
+  // Records any remaining unprinted units automatically if not yet printed, then marks ready for packing/dispatch.
   const completeIdCardMutation = useMutation({
-    mutationFn: async ({ jobId, quantity }: { jobId: string; quantity: number }) => {
-      return productionService.completeIdCardProduction(jobId, {
-        ready_for_packing_quantity: quantity,
+    mutationFn: async ({ job }: { job: NonNullable<OrderItemRecord["production_job"]> }) => {
+      const remainingToPrint = Math.max(0, job.required_quantity - job.successful_printed_quantity);
+      if (remainingToPrint > 0) {
+        await productionService.createPrintingRun(job.id, {
+          planned_quantity: remainingToPrint,
+          actual_printed_quantity: remainingToPrint,
+          rejected_quantity: 0,
+          complete_immediately: true,
+        });
+      }
+      return productionService.completeIdCardProduction(job.id, {
+        ready_for_packing_quantity: job.required_quantity,
       });
     },
     onSuccess: () => {
@@ -122,7 +131,7 @@ export function OrderItemWorkflowTable({
   });
 
   return (
-    <Table className="w-full rounded-xl border border-slate-200/90 bg-white shadow-xs">
+    <Table className="w-full rounded-xl border border-slate-200/90 bg-white shadow-sm">
       <TableHeader>
         <TableRow className="bg-slate-50/70 border-b border-slate-200">
           <TableHead className="w-10 px-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -270,7 +279,7 @@ export function OrderItemWorkflowTable({
                     {/* 1. Design Column */}
                     <TableCell className="w-24 px-2 text-center">
                       {isDesignDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-2xs select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
@@ -281,7 +290,7 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => approveDesignMutation.mutate({ jobId: job.id })}
                           disabled={approveDesignMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
                           title="Click checkbox to mark Design as Approved"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
@@ -297,7 +306,7 @@ export function OrderItemWorkflowTable({
                     {/* 2. Printing Column */}
                     <TableCell className="w-24 px-2 text-center">
                       {isPrintingDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-2xs select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
@@ -306,7 +315,7 @@ export function OrderItemWorkflowTable({
                       ) : !isDesignDone ? (
                         <span className="text-xs text-slate-300 select-none">—</span>
                       ) : isCard && isReadyForDispatch ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-2xs select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
@@ -315,24 +324,32 @@ export function OrderItemWorkflowTable({
                       ) : isCard && job ? (
                         <button
                           type="button"
-                          onClick={() => completeIdCardMutation.mutate({ jobId: job.id, quantity: item.ordered_quantity })}
+                          onClick={() => completeIdCardMutation.mutate({ job })}
                           disabled={completeIdCardMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
-                          title="Click to mark printing complete and ready for dispatch"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-blue-600 hover:bg-blue-50/80 hover:text-blue-900 active:scale-95 disabled:opacity-50"
+                          title="Click to complete remaining printing and mark ready for dispatch"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-blue-600 group-hover:bg-blue-100">
                             <Check className="h-2 w-2 stroke-[2] opacity-0 group-hover:opacity-100 text-blue-700 transition-opacity" />
                           </span>
-                          <span>Mark Printed</span>
+                          <span>
+                            {job.successful_printed_quantity > 0
+                              ? `Print (${job.successful_printed_quantity}/${job.required_quantity})`
+                              : "Mark Printed"}
+                          </span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onToggleItemExpansion(item.line_number)}
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shadow-2xs"
+                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shadow-sm"
                         >
                           <Printer className="h-3 w-3" />
-                          <span>Print Runs</span>
+                          <span>
+                            {job && job.successful_printed_quantity > 0
+                              ? `Runs (${job.successful_printed_quantity}/${job.required_quantity})`
+                              : "Print Runs"}
+                          </span>
                         </button>
                       )}
                     </TableCell>
@@ -344,7 +361,7 @@ export function OrderItemWorkflowTable({
                           N/A (Cards)
                         </span>
                       ) : isAssemblyDone ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-2xs select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
@@ -362,7 +379,7 @@ export function OrderItemWorkflowTable({
                             })
                           }
                           disabled={completeAssemblyMutation.isPending || isCancelled}
-                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-emerald-600 hover:bg-emerald-50/80 hover:text-emerald-900 active:scale-95 disabled:opacity-50"
+                          className="group inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm transition-all hover:border-emerald-600 hover:bg-emerald-50/80 hover:text-emerald-900 active:scale-95 disabled:opacity-50"
                           title="Click checkbox to mark Assembly as Complete"
                         >
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-400 bg-white transition group-hover:border-emerald-600 group-hover:bg-emerald-100">
@@ -378,7 +395,7 @@ export function OrderItemWorkflowTable({
                     {/* 4. Dispatch Column */}
                     <TableCell className="w-24 px-2 text-center">
                       {isDispatched ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-2xs select-none">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 shadow-sm select-none">
                           <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
@@ -389,10 +406,21 @@ export function OrderItemWorkflowTable({
                           type="button"
                           onClick={() => onOpenDispatchModal(item)}
                           disabled={isCancelled}
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-400 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 shadow-2xs transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-full border border-blue-400 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
                         >
                           <Truck className="h-3 w-3 text-blue-600" />
                           <span>{item.dispatched_quantity > 0 ? `Ship (${item.dispatched_quantity})` : "Dispatch"}</span>
+                        </button>
+                      ) : isCard && isPrintingDone && job ? (
+                        <button
+                          type="button"
+                          onClick={() => completeIdCardMutation.mutate({ job })}
+                          disabled={completeIdCardMutation.isPending || isCancelled}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 shadow-sm transition hover:bg-amber-100 active:scale-95 disabled:opacity-50"
+                          title="Mark ID Card batch ready for packing and dispatch"
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>Mark Ready</span>
                         </button>
                       ) : (
                         <span className="text-xs text-slate-300 select-none">—</span>

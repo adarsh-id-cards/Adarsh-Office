@@ -24,7 +24,7 @@ export function ToastViewport(): React.ReactElement | null {
           <div
             key={toast.id}
             className={cn(
-              "pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border bg-white/95 p-3 shadow-lg backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200",
+              "pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border bg-white/95 p-3 shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-top-2 duration-200",
               isError && "border-red-300 bg-red-50/95 text-red-900",
               isSuccess && "border-emerald-300 bg-emerald-50/95 text-emerald-900",
               isWarning && "border-amber-300 bg-amber-50/95 text-amber-900",

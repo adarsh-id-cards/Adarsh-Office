@@ -5,7 +5,6 @@ import {
   Activity,
   CheckCircle2,
   Clock,
-  Cpu,
   Database,
   KeyRound,
   Server,
@@ -41,7 +40,7 @@ export function SettingsPage(): React.ReactElement {
     <div className="space-y-6">
       <PageHeader
         title="Administration & Settings"
-        description="Account preferences, staff access controls, machine configuration, and system health."
+        description="Account preferences, staff access controls, and system health."
         actions={
           <Button size="sm" onClick={() => setIsPasswordDialogOpen(true)}>
             <KeyRound className="h-3.5 w-3.5" />
@@ -51,7 +50,7 @@ export function SettingsPage(): React.ReactElement {
       />
 
       {/* Quick Administrative Tools Strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         {user?.is_owner_admin ? (
           <Link
             to="/system/users"
@@ -76,16 +75,6 @@ export function SettingsPage(): React.ReactElement {
             </div>
           </Link>
         ) : null}
-        <Link
-          to="/machines"
-          className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
-        >
-          <Cpu className="h-5 w-5 text-blue-700" />
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Machine Configuration</p>
-            <p className="text-xs text-slate-500">Register &amp; manage physical presses</p>
-          </div>
-        </Link>
       </div>
 
       {/* Live System & Database Health (Moved off Daily Operations Dashboard) */}

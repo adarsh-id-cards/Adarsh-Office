@@ -118,6 +118,8 @@ export function OrderDetailPage(): React.ReactElement {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
+  const handledDispatchItemRef = React.useRef<string | null>(null);
+
   // Handle URL sync
   React.useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -125,7 +127,7 @@ export function OrderDetailPage(): React.ReactElement {
       setActiveView("history");
     } else {
       setActiveView("workflow");
-      // If a specific item or production tab is requested, auto-expand that item
+      // If a specific item or production/dispatch tab is requested, auto-expand that item
       const itemParam = searchParams.get("item");
       if (order?.items?.length) {
         if (itemParam) {
@@ -134,6 +136,16 @@ export function OrderDetailPage(): React.ReactElement {
           );
           if (matching) {
             setExpandedItemLines((prev) => ({ ...prev, [matching.line_number]: true }));
+            if (
+              tabParam === "dispatch" &&
+              handledDispatchItemRef.current !== itemParam &&
+              order.status !== "cancelled" &&
+              order.status !== "draft"
+            ) {
+              handledDispatchItemRef.current = itemParam;
+              setEditingItem(matching);
+              setEditDispatchedQty(matching.dispatched_quantity);
+            }
           }
         } else if (tabParam === "production") {
           const firstLine = order.items[0]?.line_number;
@@ -145,7 +157,7 @@ export function OrderDetailPage(): React.ReactElement {
         }
       }
     }
-  }, [searchParams, order?.items]);
+  }, [searchParams, order?.items, order?.status]);
 
   const toggleItemExpansion = (lineNumber: number) => {
     const isCurrentlyExpanded = Boolean(expandedItemLines[lineNumber]);
@@ -458,7 +470,7 @@ export function OrderDetailPage(): React.ReactElement {
       ) : null}
 
       {/* 2. UNIFIED METRICS STRIP */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-sm">
         <div className="grid grid-cols-2 divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-2 sm:px-4 sm:first:pl-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -560,9 +572,9 @@ export function OrderDetailPage(): React.ReactElement {
                 onClick={() => setWorkflowLayout("table")}
                 className={cn(
                   "flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[6px] transition-colors",
-                  workflowLayout === "table"
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900",
+                    workflowLayout === "table"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900",
                 )}
                 title="Switch to Table Checklist view"
               >
@@ -574,9 +586,9 @@ export function OrderDetailPage(): React.ReactElement {
                 onClick={() => setWorkflowLayout("cards")}
                 className={cn(
                   "flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[6px] transition-colors",
-                  workflowLayout === "cards"
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900",
+                    workflowLayout === "cards"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900",
                 )}
                 title="Switch to Cards view"
               >
@@ -951,8 +963,11 @@ export function OrderDetailPage(): React.ReactElement {
               type="number"
               min={0}
               max={editingItem?.ordered_quantity || 100000}
-              value={editDispatchedQty}
-              onChange={(e) => setEditDispatchedQty(parseInt(e.target.value || "0", 10))}
+              value={Number.isFinite(editDispatchedQty) ? editDispatchedQty : 0}
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                setEditDispatchedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+              }}
             />
           </FormField>
 

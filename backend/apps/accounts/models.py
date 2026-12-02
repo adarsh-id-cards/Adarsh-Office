@@ -47,6 +47,8 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
     ],
 }
 
+MODULE_PERMISSION_CODES: tuple[str, ...] = tuple(ROLE_DEFAULT_PERMISSIONS[UserRole.OWNER_ADMIN])
+
 
 class RolePermission(TimeStampedUUIDModel):
     """Extensible database-backed permission overrides per role.
@@ -174,10 +176,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
         if not self.is_active:
             return []
 
-        effective = set(ROLE_DEFAULT_PERMISSIONS.get(self.role, []))
         if self.is_superuser:
-            effective.update(ROLE_DEFAULT_PERMISSIONS[UserRole.OWNER_ADMIN])
+            return sorted(set(MODULE_PERMISSION_CODES) | set(ROLE_DEFAULT_PERMISSIONS.get(self.role, [])))
 
+        effective = set(ROLE_DEFAULT_PERMISSIONS.get(self.role, []))
         overrides = RolePermission.objects.filter(role=self.role).values_list(
             "permission_code", "is_granted"
         )

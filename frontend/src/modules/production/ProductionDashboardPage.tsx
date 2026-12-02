@@ -148,7 +148,7 @@ export function ProductionDashboardPage(): React.ReactElement {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
 
-  const { data: overview } = useQuery({
+  const { data: overview, isError: isOverviewError } = useQuery({
     queryKey: ["production", "overview"],
     queryFn: () => productionService.getOverview(),
   });
@@ -188,6 +188,14 @@ export function ProductionDashboardPage(): React.ReactElement {
       }),
   });
 
+  React.useEffect(() => {
+    if (!queueData || queueData.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(queueData.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [queueData, page, pageSize]);
+
   const handleBucketToggle = (bucketKey: string) => {
     setActiveBucket((prev) => (prev === bucketKey ? "" : bucketKey));
     setPage(1);
@@ -215,6 +223,11 @@ export function ProductionDashboardPage(): React.ReactElement {
       />
 
       {/* Production Overview Buckets */}
+      {isOverviewError ? (
+        <div className="rounded-[10px] border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">
+          Unable to load live production summary counters.
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {OVERVIEW_BUCKETS.map((b) => {
           const Icon = b.icon;
@@ -247,8 +260,8 @@ export function ProductionDashboardPage(): React.ReactElement {
       {/* Production Queue Filters & Table */}
       <Card>
         <CardHeader className="pb-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            <div className="lg:col-span-2">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+            <div className="sm:col-span-2 lg:col-span-2">
               <SearchInput
                 placeholder="Search by order #, client, or item..."
                 value={search}
@@ -268,7 +281,11 @@ export function ProductionDashboardPage(): React.ReactElement {
               <Select
                 value={categoryFilter}
                 onChange={(e) => {
-                  setCategoryFilter(e.target.value as ItemCategory | "");
+                  const nextCat = e.target.value as ItemCategory | "";
+                  setCategoryFilter(nextCat);
+                  if (nextCat === "id_card") {
+                    setLanyardSizeFilter("");
+                  }
                   setPage(1);
                 }}
                 aria-label="Filter by item category"
@@ -282,13 +299,16 @@ export function ProductionDashboardPage(): React.ReactElement {
             <div>
               <Select
                 value={lanyardSizeFilter}
+                disabled={categoryFilter === "id_card"}
                 onChange={(e) => {
                   setLanyardSizeFilter(e.target.value);
                   setPage(1);
                 }}
                 aria-label="Filter by lanyard size"
               >
-                <option value="">All Lanyard Sizes</option>
+                <option value="">
+                  {categoryFilter === "id_card" ? "Lanyard Size (N/A)" : "All Lanyard Sizes"}
+                </option>
                 {(catalog?.lanyard_sizes || []).map((sz) => (
                   <option key={sz.id} value={sz.id}>
                     {sz.name} ({sz.batch_capacity || 30}/batch)
@@ -316,7 +336,7 @@ export function ProductionDashboardPage(): React.ReactElement {
               </Select>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 sm:col-span-2 lg:col-span-2">
               <div className="min-w-0 flex-1">
                 <DatePicker
                   value={dateFrom}
@@ -353,19 +373,20 @@ export function ProductionDashboardPage(): React.ReactElement {
             <p className="py-6 text-center text-sm text-red-600">
               Unable to load production queue. Please refresh.
             </p>
-          ) : queueData.results.length === 0 ? (
-            <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-              <Printer className="mx-auto h-7 w-7 text-slate-400" />
-              <p className="mt-2 text-sm font-medium text-slate-800">
-                No production items match the current filters
-              </p>
-              <p className="mt-1 text-[13px] text-slate-500">
-                Order items enter the production queue upon order creation.
-              </p>
-            </div>
           ) : (
             <>
-              <Table>
+              {queueData.results.length === 0 ? (
+                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
+                  <Printer className="mx-auto h-7 w-7 text-slate-400" />
+                  <p className="mt-2 text-sm font-medium text-slate-800">
+                    No production items match the current filters
+                  </p>
+                  <p className="mt-1 text-[13px] text-slate-500">
+                    Order items enter the production queue upon order creation.
+                  </p>
+                </div>
+              ) : (
+                <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Order &amp; Client</TableHead>
@@ -508,17 +529,20 @@ export function ProductionDashboardPage(): React.ReactElement {
                   })}
                 </TableBody>
               </Table>
+              )}
 
-              <Pagination
-                totalCount={queueData.count}
-                page={page}
-                pageSize={pageSize}
-                onPageChange={setPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  setPage(1);
-                }}
-              />
+              {queueData.count > 0 ? (
+                <Pagination
+                  totalCount={queueData.count}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
             </>
           )}
         </CardContent>

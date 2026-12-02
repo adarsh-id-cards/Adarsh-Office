@@ -89,18 +89,21 @@ class ArchivableModel(models.Model):
 
     def archive(self, user: Any = None, reason: str = "") -> None:
         """Mark the record as archived with timestamp and actor."""
+        now = timezone.now()
         self.is_archived = True
-        self.archived_at = timezone.now()
+        self.archived_at = now
         self.archived_by = user
-        self.archive_reason = reason
-        self.save(
-            update_fields=[
-                "is_archived",
-                "archived_at",
-                "archived_by",
-                "archive_reason",
-            ]
-        )
+        self.archive_reason = (reason or "")[:255]
+        update_fields = [
+            "is_archived",
+            "archived_at",
+            "archived_by",
+            "archive_reason",
+        ]
+        if hasattr(self, "updated_at"):
+            self.updated_at = now
+            update_fields.append("updated_at")
+        self.save(update_fields=update_fields)
 
     def unarchive(self) -> None:
         """Restore an archived record to active status."""
@@ -108,11 +111,13 @@ class ArchivableModel(models.Model):
         self.archived_at = None
         self.archived_by = None
         self.archive_reason = ""
-        self.save(
-            update_fields=[
-                "is_archived",
-                "archived_at",
-                "archived_by",
-                "archive_reason",
-            ]
-        )
+        update_fields = [
+            "is_archived",
+            "archived_at",
+            "archived_by",
+            "archive_reason",
+        ]
+        if hasattr(self, "updated_at"):
+            self.updated_at = timezone.now()
+            update_fields.append("updated_at")
+        self.save(update_fields=update_fields)

@@ -392,3 +392,41 @@ class TestProductionManagement:
             format="json",
         )
         assert forbidden_res.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_production_filters_invalid_inputs_and_approved_design_stage(self) -> None:
+        order = self._create_multi_item_order()
+        card_job_id = order["items"][0]["production_job"]["id"]
+        lanyard_job_id = order["items"][2]["production_job"]["id"]
+
+        queue_url = reverse("v1:production-queue")
+        assert self.api.get(queue_url, {"client": "not-a-uuid"}).status_code == status.HTTP_400_BAD_REQUEST
+        assert self.api.get(queue_url, {"date_from": "2026-02-31"}).status_code == status.HTTP_400_BAD_REQUEST
+
+        # Code-based lanyard_size filter resolves cleanly instead of raising ValidationError 500
+        code_res = self.api.get(queue_url, {"lanyard_size": "lanyard_16mm"})
+        assert code_res.status_code == status.HTTP_200_OK
+        assert code_res.json()["count"] == 1
+
+        # Approving design marks design workflow stage completed
+        approve_res = self.api.post(
+            reverse("v1:production-design-approve", kwargs={"pk": card_job_id}),
+            format="json",
+        )
+        assert approve_res.status_code == status.HTTP_200_OK
+        design_stage = next(s for s in approve_res.json()["workflow_stages"] if s["key"] == "design")
+        assert design_stage["is_completed"] is True
+
+        # Non-integer numeric inputs return 400 Validation Error instead of ValueError 500
+        bad_run = self.api.post(
+            reverse("v1:production-job-printing-runs", kwargs={"pk": card_job_id}),
+            {"actual_printed_quantity": "abc"},
+            format="json",
+        )
+        assert bad_run.status_code == status.HTTP_400_BAD_REQUEST
+
+        bad_override = self.api.post(
+            reverse("v1:production-printing-plan-override", kwargs={"pk": lanyard_job_id}),
+            {"planned_batches": "abc", "override_reason": "test"},
+            format="json",
+        )
+        assert bad_override.status_code == status.HTTP_400_BAD_REQUEST

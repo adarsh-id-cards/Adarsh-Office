@@ -21,8 +21,8 @@ class AuditLogListAPIView(generics.ListAPIView):
 
     def get_queryset(self) -> QuerySet[AuditLog]:
         queryset = AuditLog.objects.select_related("actor").all()
-        module = self.request.query_params.get("module")
-        action = self.request.query_params.get("action")
+        module = (self.request.query_params.get("module") or "").strip()
+        action = (self.request.query_params.get("action") or "").strip()
         if module:
             queryset = queryset.filter(module=module)
         if action:

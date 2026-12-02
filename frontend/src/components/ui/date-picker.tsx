@@ -27,7 +27,15 @@ function parseIsoDate(iso: string): Date | null {
   const [y, m, d] = iso.split("-").map((n) => parseInt(n, 10));
   if (!y || !m || !d) return null;
   const dt = new Date(y, m - 1, d);
-  return Number.isNaN(dt.getTime()) ? null : dt;
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getFullYear() !== y ||
+    dt.getMonth() !== m - 1 ||
+    dt.getDate() !== d
+  ) {
+    return null;
+  }
+  return dt;
 }
 
 function formatDisplayDate(iso: string): string {
@@ -48,6 +56,7 @@ export interface DatePickerProps {
   ariaLabel?: string;
   clearable?: boolean;
   disabled?: boolean;
+  hasError?: boolean;
   className?: string;
   align?: "left" | "right";
 }
@@ -60,16 +69,15 @@ export function DatePicker({
   ariaLabel,
   clearable = true,
   disabled = false,
+  hasError = false,
   className,
   align = "left",
 }: DatePickerProps): React.ReactElement {
   const [isOpen, setIsOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const today = React.useMemo(() => {
-    const now = new Date();
-    return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
-  }, []);
+  const nowDate = new Date();
+  const today = toIsoDate(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
 
   const initialParsed = parseIsoDate(value) || new Date();
   const [viewYear, setViewYear] = React.useState(initialParsed.getFullYear());
@@ -92,14 +100,16 @@ export function DatePicker({
     };
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
         setIsOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleKey);
+    window.addEventListener("keydown", handleKey, true);
     return () => {
       document.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleKey);
+      window.removeEventListener("keydown", handleKey, true);
     };
   }, [isOpen]);
 
@@ -167,7 +177,10 @@ export function DatePicker({
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           className={cn(
-            "flex h-9 w-full items-center justify-between gap-2 rounded-[8px] border border-slate-300 bg-white px-3 text-left text-sm transition-colors hover:border-slate-400 focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-75",
+            "flex h-9 w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-75",
+            hasError
+              ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/20"
+              : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600 focus-visible:ring-blue-600",
             clearable && value ? "pr-14" : "pr-9",
           )}
         >

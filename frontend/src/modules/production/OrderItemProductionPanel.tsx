@@ -17,6 +17,7 @@ import {
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
+import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,6 +55,9 @@ export function OrderItemProductionPanel({
 }: OrderItemProductionPanelProps): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
+  const { hasPermission } = useAuth();
+  const canManageProduction = hasPermission("production.manage");
+  const prevJobIdRef = React.useRef<string | null>(null);
 
   const [actionError, setActionError] = React.useState<string | null>(null);
 
@@ -94,8 +98,17 @@ export function OrderItemProductionPanel({
   React.useEffect(() => {
     if (!job) return;
     onJobLoaded?.(job.item.item_name);
-    setDesignReference(job.design_reference || "");
-    setDesignNotes(job.design_notes || "");
+
+    if (prevJobIdRef.current !== job.id) {
+      prevJobIdRef.current = job.id;
+      setDesignReference(job.design_reference || "");
+      setDesignNotes(job.design_notes || "");
+      setAssemblyNotes(job.assembly_notes || "");
+      setCardCompletionNotes("");
+      setRunNotes("");
+      setActionError(null);
+      setOverrideError(null);
+    }
 
     const remainingToPrint = Math.max(
       1,
@@ -121,15 +134,12 @@ export function OrderItemProductionPanel({
         ? job.completed_assembly_quantity
         : job.required_quantity,
     );
-    setAssemblyNotes(job.assembly_notes || "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.id, job?.printing_runs.length, job?.planned_batches]);
+  }, [job?.id, job?.printing_runs.length, job?.planned_batches, job?.successful_printed_quantity]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["production"] });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
-    void queryClient.invalidateQueries({ queryKey: ["assembly"] });
-    void queryClient.invalidateQueries({ queryKey: ["dispatch"] });
   };
 
   const handleMutationError = (err: unknown) => {
@@ -349,7 +359,11 @@ export function OrderItemProductionPanel({
 
   const isLanyard = job.item.category === "lanyard";
   const canPrint = job.design_status === "approved" || job.design_status === "completed";
-  const previewSuccessfulRunQty = Math.max(0, runActualPrintedQty - runRejectedQty);
+  const previewSuccessfulRunQty = Math.max(
+    0,
+    (Number.isFinite(runActualPrintedQty) ? runActualPrintedQty : 0) -
+      (Number.isFinite(runRejectedQty) ? runRejectedQty : 0),
+  );
 
   return (
     <div className="space-y-5">
@@ -486,7 +500,11 @@ export function OrderItemProductionPanel({
                   size="sm"
                   variant="outline"
                   onClick={() => designStartMutation.mutate()}
-                  disabled={designStartMutation.isPending || job.design_status === "completed"}
+                  disabled={
+                    !canManageProduction ||
+                    designStartMutation.isPending ||
+                    job.design_status === "completed"
+                  }
                   data-testid="design-start-btn"
                 >
                   Start Design
@@ -495,7 +513,11 @@ export function OrderItemProductionPanel({
                   size="sm"
                   variant="outline"
                   onClick={() => designReviewMutation.mutate()}
-                  disabled={designReviewMutation.isPending || job.design_status === "completed"}
+                  disabled={
+                    !canManageProduction ||
+                    designReviewMutation.isPending ||
+                    job.design_status === "completed"
+                  }
                 >
                   Mark Review Required
                 </Button>
@@ -503,7 +525,11 @@ export function OrderItemProductionPanel({
                   size="sm"
                   variant="secondary"
                   onClick={() => designApproveMutation.mutate()}
-                  disabled={designApproveMutation.isPending || job.design_status === "completed"}
+                  disabled={
+                    !canManageProduction ||
+                    designApproveMutation.isPending ||
+                    job.design_status === "completed"
+                  }
                   data-testid="design-approve-btn"
                 >
                   Approve Design
@@ -511,7 +537,12 @@ export function OrderItemProductionPanel({
                 <Button
                   size="sm"
                   onClick={() => designCompleteMutation.mutate()}
-                  disabled={designCompleteMutation.isPending || job.design_status === "completed"}
+                  disabled={
+                    !canManageProduction ||
+                    designCompleteMutation.isPending ||
+                    job.design_status === "not_started" ||
+                    job.design_status === "completed"
+                  }
                   data-testid="design-complete-btn"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -556,7 +587,7 @@ export function OrderItemProductionPanel({
                   )}
                 </div>
 
-                {!job.is_production_completed ? (
+                {!job.is_production_completed && canManageProduction ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -626,16 +657,19 @@ export function OrderItemProductionPanel({
                 </p>
               ) : null}
 
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+              <div
+                className={`mt-3 grid gap-3 sm:grid-cols-2 ${isLanyard ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}
+              >
                 {isLanyard ? (
                   <FormField id="run-planned-batches" label="Planned Batches">
                     <Input
                       id="run-planned-batches"
                       type="number"
                       min={1}
-                      value={runPlannedBatches}
+                      value={Number.isFinite(runPlannedBatches) ? runPlannedBatches : 1}
                       onChange={(e) => {
-                        const b = Math.max(1, parseInt(e.target.value || "1", 10));
+                        const parsed = parseInt(e.target.value, 10);
+                        const b = Number.isNaN(parsed) ? 1 : Math.max(1, parsed);
                         setRunPlannedBatches(b);
                         const calcQty = b * job.batch_capacity;
                         setRunPlannedQty(calcQty);
@@ -650,8 +684,11 @@ export function OrderItemProductionPanel({
                     id="run-planned-qty"
                     type="number"
                     min={1}
-                    value={runPlannedQty}
-                    onChange={(e) => setRunPlannedQty(parseInt(e.target.value || "0", 10))}
+                    value={Number.isFinite(runPlannedQty) ? runPlannedQty : 0}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      setRunPlannedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                    }}
                   />
                 </FormField>
 
@@ -660,8 +697,11 @@ export function OrderItemProductionPanel({
                     id="run-actual-qty"
                     type="number"
                     min={1}
-                    value={runActualPrintedQty}
-                    onChange={(e) => setRunActualPrintedQty(parseInt(e.target.value || "0", 10))}
+                    value={Number.isFinite(runActualPrintedQty) ? runActualPrintedQty : 0}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      setRunActualPrintedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                    }}
                   />
                 </FormField>
 
@@ -670,8 +710,11 @@ export function OrderItemProductionPanel({
                     id="run-rejected-qty"
                     type="number"
                     min={0}
-                    value={runRejectedQty}
-                    onChange={(e) => setRunRejectedQty(parseInt(e.target.value || "0", 10))}
+                    value={Number.isFinite(runRejectedQty) ? runRejectedQty : 0}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      setRunRejectedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                    }}
                   />
                 </FormField>
 
@@ -698,7 +741,7 @@ export function OrderItemProductionPanel({
                 <Button
                   size="sm"
                   onClick={() => recordPrintingRunMutation.mutate()}
-                  disabled={!canPrint || recordPrintingRunMutation.isPending}
+                  disabled={!canManageProduction || !canPrint || recordPrintingRunMutation.isPending}
                   data-testid="record-printing-run-btn"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -758,6 +801,7 @@ export function OrderItemProductionPanel({
                           size="sm"
                           variant="outline"
                           onClick={() => completeInProgressRunMutation.mutate(run.id)}
+                          disabled={!canManageProduction || completeInProgressRunMutation.isPending}
                         >
                           Complete Run
                         </Button>
@@ -823,10 +867,11 @@ export function OrderItemProductionPanel({
                       type="number"
                       min={0}
                       max={job.successful_printed_quantity}
-                      value={assemblyCompletedQty}
-                      onChange={(e) =>
-                        setAssemblyCompletedQty(parseInt(e.target.value || "0", 10))
-                      }
+                      value={Number.isFinite(assemblyCompletedQty) ? assemblyCompletedQty : 0}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setAssemblyCompletedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                      }}
                     />
                   </FormField>
 
@@ -846,6 +891,7 @@ export function OrderItemProductionPanel({
                     variant="outline"
                     onClick={() => markAssemblyReadyMutation.mutate()}
                     disabled={
+                      !canManageProduction ||
                       markAssemblyReadyMutation.isPending ||
                       job.successful_printed_quantity < job.required_quantity
                     }
@@ -857,7 +903,9 @@ export function OrderItemProductionPanel({
                     variant="secondary"
                     onClick={() => startAssemblyMutation.mutate()}
                     disabled={
-                      startAssemblyMutation.isPending || job.successful_printed_quantity < 1
+                      !canManageProduction ||
+                      startAssemblyMutation.isPending ||
+                      job.successful_printed_quantity < 1
                     }
                     data-testid="assembly-start-btn"
                   >
@@ -867,6 +915,7 @@ export function OrderItemProductionPanel({
                     size="sm"
                     onClick={() => completeAssemblyMutation.mutate()}
                     disabled={
+                      !canManageProduction ||
                       completeAssemblyMutation.isPending ||
                       job.successful_printed_quantity < job.required_quantity
                     }
@@ -914,6 +963,7 @@ export function OrderItemProductionPanel({
                   size="sm"
                   onClick={() => completeIdCardMutation.mutate()}
                   disabled={
+                    !canManageProduction ||
                     completeIdCardMutation.isPending ||
                     job.successful_printed_quantity < job.required_quantity
                   }
@@ -1006,8 +1056,11 @@ export function OrderItemProductionPanel({
               id="override-batches-input"
               type="number"
               min={1}
-              value={overrideBatches}
-              onChange={(e) => setOverrideBatches(parseInt(e.target.value || "1", 10))}
+              value={Number.isFinite(overrideBatches) ? overrideBatches : 1}
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                setOverrideBatches(Number.isNaN(parsed) ? 1 : Math.max(1, parsed));
+              }}
             />
           </FormField>
 

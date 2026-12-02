@@ -29,11 +29,7 @@ function resolveBreadcrumbTitle(pathname: string, fallback: string): string {
   if (pathname === "/orders/replacements/new") return "Replacement Order";
   if (pathname.startsWith("/orders/")) return "Order Workspace";
   if (pathname.startsWith("/production")) return "Production";
-  if (pathname === "/dispatch") return "Packing & Dispatch";
   if (pathname.startsWith("/clients/")) return "Client Profile";
-  if (pathname.startsWith("/labour/")) return "Labourer Profile";
-  if (pathname === "/machines") return "Machines";
-  if (pathname === "/stock-audit") return "Stock Audits";
   return fallback;
 }
 
@@ -80,16 +76,28 @@ export function TopHeader(): React.ReactElement {
   }, []);
 
   const searchEnabled = Boolean(user && debouncedSearch.length >= 2);
-  const { data: searchOrders } = useQuery({
+  const canViewOrders = Boolean(user?.permissions.includes("orders.view"));
+  const canViewClients = Boolean(user?.permissions.includes("clients.view"));
+  const {
+    data: searchOrders,
+    isFetching: isOrdersSearching,
+    isError: isOrdersSearchError,
+  } = useQuery({
     queryKey: ["global-search", "orders", debouncedSearch],
     queryFn: () => orderService.listOrders({ search: debouncedSearch, page_size: 4 }),
-    enabled: searchEnabled,
+    enabled: searchEnabled && canViewOrders,
   });
-  const { data: searchClients } = useQuery({
+  const {
+    data: searchClients,
+    isFetching: isClientsSearching,
+    isError: isClientsSearchError,
+  } = useQuery({
     queryKey: ["global-search", "clients", debouncedSearch],
     queryFn: () => clientService.listClients({ search: debouncedSearch, page_size: 4 }),
-    enabled: searchEnabled,
+    enabled: searchEnabled && canViewClients,
   });
+  const isSearchFetching = isOrdersSearching || isClientsSearching;
+  const isSearchError = isOrdersSearchError || isClientsSearchError;
 
   const alerts = React.useMemo(() => {
     return [] as Array<{ id: string; title: string; detail: string; to: string }>;
@@ -171,10 +179,18 @@ export function TopHeader(): React.ReactElement {
               data-testid="global-search-input"
             />
             {isSearchOpen && debouncedSearch.length >= 2 ? (
-              <div className="absolute right-0 mt-1.5 w-80 rounded-[12px] border border-slate-200 bg-white p-2 shadow-lg">
-                {totalSearchHits === 0 ? (
+              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-2 shadow-lg">
+                {isSearchFetching && totalSearchHits === 0 ? (
                   <p className="px-3 py-4 text-center text-[13px] text-slate-500">
-                    No matching orders, clients, or labourers.
+                    Searching orders &amp; clients...
+                  </p>
+                ) : isSearchError && totalSearchHits === 0 ? (
+                  <p className="px-3 py-4 text-center text-[13px] text-red-600">
+                    Search temporarily unavailable.
+                  </p>
+                ) : totalSearchHits === 0 ? (
+                  <p className="px-3 py-4 text-center text-[13px] text-slate-500">
+                    No matching orders or clients.
                   </p>
                 ) : (
                   <div className="space-y-2 text-[13.5px]">
@@ -244,7 +260,7 @@ export function TopHeader(): React.ReactElement {
             </button>
 
             {isNotifOpen ? (
-              <div className="absolute right-0 mt-1.5 w-80 rounded-[12px] border border-slate-200 bg-white p-2.5 shadow-lg">
+              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-2.5 shadow-lg">
                 <p className="border-b border-slate-100 px-2 pb-2 text-[13px] font-semibold text-slate-900">
                   Attention Items ({alerts.length})
                 </p>

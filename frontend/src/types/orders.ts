@@ -42,6 +42,14 @@ export type OrderStatus =
   | "completed"
   | "cancelled";
 
+export type OrderItemStatus =
+  | "pending"
+  | "confirmed"
+  | "in_progress"
+  | "partially_completed"
+  | "completed"
+  | "cancelled";
+
 export type ItemCategory = "id_card" | "lanyard";
 
 export type CardOrientation = "vertical" | "horizontal" | "";
@@ -91,7 +99,7 @@ export interface OrderItemRecord {
   item_name: string;
   category: ItemCategory;
   category_label: string;
-  status: string;
+  status: OrderItemStatus;
   status_label: string;
   original_item: string | null;
   original_item_name: string;
@@ -102,6 +110,7 @@ export interface OrderItemRecord {
   ordered_quantity: number;
   original_ordered_quantity: number;
   replacement_quantity: number;
+  allocated_from_surplus_quantity?: number;
   prepared_quantity: number;
   dispatched_quantity: number;
   replacement_dispatched_quantity: number;
@@ -257,6 +266,7 @@ export interface CreateOrderItemInput {
   hook_option?: string | null;
   attachment_party?: AttachmentParty;
   accessory_ids?: string[];
+  extra_specifications?: Record<string, unknown>;
   notes?: string;
 }
 
@@ -277,6 +287,8 @@ export interface CreateReplacementItemInput {
   ordered_quantity: number;
   replacement_reason: ReplacementReason;
   replacement_reason_notes?: string;
+  surplus_pool_id?: string | null;
+  allocate_from_surplus_quantity?: number;
   notes?: string;
 }
 

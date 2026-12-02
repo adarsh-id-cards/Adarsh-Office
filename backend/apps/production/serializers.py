@@ -350,8 +350,8 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
                     "label": "1. Design",
                     "status": obj.design_status,
                     "status_label": obj.get_design_status_display(),
-                    "is_completed": obj.design_status == "completed",
-                    "is_active": obj.current_stage == "design",
+                    "is_completed": obj.design_status in {"approved", "completed"},
+                    "is_active": obj.current_stage == "design" and obj.design_status not in {"approved", "completed"},
                 },
                 {
                     "key": "printing",
@@ -359,7 +359,7 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
                     "status": obj.printing_status,
                     "status_label": obj.get_printing_status_display(),
                     "is_completed": obj.printing_status == "completed",
-                    "is_active": obj.current_stage == "printing",
+                    "is_active": obj.current_stage == "printing" or (obj.design_status == "approved" and obj.printing_status != "completed"),
                 },
                 {
                     "key": "production_completed",
@@ -390,8 +390,8 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
                 "label": "1. Design",
                 "status": obj.design_status,
                 "status_label": obj.get_design_status_display(),
-                "is_completed": obj.design_status == "completed",
-                "is_active": obj.current_stage == "design",
+                "is_completed": obj.design_status in {"approved", "completed"},
+                "is_active": obj.current_stage == "design" and obj.design_status not in {"approved", "completed"},
             },
             {
                 "key": "printing",
@@ -399,7 +399,7 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
                 "status": obj.printing_status,
                 "status_label": obj.get_printing_status_display(),
                 "is_completed": obj.printing_status == "completed",
-                "is_active": obj.current_stage == "printing",
+                "is_active": obj.current_stage == "printing" or (obj.design_status == "approved" and obj.printing_status != "completed"),
             },
             {
                 "key": "assembly",

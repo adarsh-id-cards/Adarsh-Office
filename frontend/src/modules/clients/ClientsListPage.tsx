@@ -104,7 +104,23 @@ export function ClientsListPage(): React.ReactElement {
         variant: "default",
       });
     },
+    onError: (err) => {
+      addToast({
+        title: "Client Update Failed",
+        description:
+          err instanceof Error ? err.message : "Could not update client archive status.",
+        variant: "error",
+      });
+    },
   });
+
+  React.useEffect(() => {
+    if (!data || data.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [data, page, pageSize]);
 
   const handleCreateSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -198,46 +214,47 @@ export function ClientsListPage(): React.ReactElement {
             <p className="py-6 text-center text-sm text-red-600">
               Unable to load clients directory. Please refresh.
             </p>
-          ) : data.results.length === 0 ? (
-            <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-              <Building2 className="mx-auto h-7 w-7 text-slate-400" />
-              <p className="mt-2 text-sm font-medium text-slate-800">No matching clients found</p>
-              <p className="mt-1 text-[13px] text-slate-500">
-                {searchQuery
-                  ? `No client matched "${searchQuery}". Add it now or create inline during order entry.`
-                  : "Add a client or create one during order entry."}
-              </p>
-              <div className="mt-4 flex justify-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setNewClientName(searchQuery.trim());
-                    setCreateError(null);
-                    setIsCreateOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Create Client{searchQuery.trim() ? ` "${searchQuery.trim()}"` : ""}
-                </Button>
-              </div>
-            </div>
           ) : (
             <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Client Name</TableHead>
-                    <TableHead>Orders</TableHead>
-                    <TableHead>Ordered Qty</TableHead>
-                    <TableHead>Dispatched Qty</TableHead>
-                    <TableHead>Last Order Date</TableHead>
-                    <TableHead>Created Date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.results.map((client) => (
+              {data.results.length === 0 ? (
+                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
+                  <Building2 className="mx-auto h-7 w-7 text-slate-400" />
+                  <p className="mt-2 text-sm font-medium text-slate-800">No matching clients found</p>
+                  <p className="mt-1 text-[13px] text-slate-500">
+                    {searchQuery
+                      ? `No client matched "${searchQuery}". Add it now or create inline during order entry.`
+                      : "Add a client or create one during order entry."}
+                  </p>
+                  <div className="mt-4 flex justify-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setNewClientName(searchQuery.trim());
+                        setCreateError(null);
+                        setIsCreateOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Create Client{searchQuery.trim() ? ` "${searchQuery.trim()}"` : ""}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Client Name</TableHead>
+                      <TableHead>Orders</TableHead>
+                      <TableHead>Ordered Qty</TableHead>
+                      <TableHead>Dispatched Qty</TableHead>
+                      <TableHead>Last Order Date</TableHead>
+                      <TableHead>Created Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.results.map((client) => (
                     <TableRow key={client.id}>
                       <TableCell>
                         <Link
@@ -290,13 +307,14 @@ export function ClientsListPage(): React.ReactElement {
                           ) : null}
                           <button
                             type="button"
+                            disabled={archiveMutation.isPending}
                             onClick={() =>
                               archiveMutation.mutate({
                                 client,
                                 archive: !client.is_archived,
                               })
                             }
-                            className="rounded-[6px] border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            className="rounded-[6px] border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
                             title={client.is_archived ? "Restore Client" : "Archive Client"}
                             aria-label={client.is_archived ? `Restore ${client.name}` : `Archive ${client.name}`}
                           >
@@ -308,21 +326,24 @@ export function ClientsListPage(): React.ReactElement {
                           </button>
                         </div>
                       </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
 
-              <Pagination
-                totalCount={data.count}
-                page={page}
-                pageSize={pageSize}
-                onPageChange={setPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  setPage(1);
-                }}
-              />
+              {data.count > 0 ? (
+                <Pagination
+                  totalCount={data.count}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
             </>
           )}
         </CardContent>
@@ -331,7 +352,12 @@ export function ClientsListPage(): React.ReactElement {
       {/* Add Client Dialog */}
       <Dialog
         open={isCreateOpen}
-        onOpenChange={setIsCreateOpen}
+        onOpenChange={(nextOpen) => {
+          setIsCreateOpen(nextOpen);
+          if (!nextOpen) {
+            setCreateError(null);
+          }
+        }}
         title="Add New Client"
         description="Duplicate names are detected automatically across case and spacing."
       >

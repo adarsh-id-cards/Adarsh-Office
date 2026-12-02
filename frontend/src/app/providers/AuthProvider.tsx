@@ -10,6 +10,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  hasPermission: (permissionCode: string) => boolean;
   login: (credentials: LoginCredentials) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -45,9 +46,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      // Unmount authenticated shell & cancel active background queries before destroying server session
-      queryClient.setQueryData(AUTH_QUERY_KEY, null);
-      await queryClient.cancelQueries();
+      await queryClient.cancelQueries({
+        predicate: (q) => q.queryKey[0] !== "auth",
+      });
       return authService.logout();
     },
     onSettled: () => {
@@ -62,16 +63,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     await queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
   }, [queryClient]);
 
+  const hasPermission = React.useCallback(
+    (permissionCode: string): boolean => {
+      if (!user) return false;
+      if (user.is_owner_admin) return true;
+      return user.permissions.includes(permissionCode);
+    },
+    [user],
+  );
+
   const value = React.useMemo<AuthContextValue>(
     () => ({
       user: user ?? null,
       isLoading,
       isAuthenticated: Boolean(user),
+      hasPermission,
       login: (credentials: LoginCredentials) => loginMutation.mutateAsync(credentials),
       logout: () => logoutMutation.mutateAsync(),
       refreshUser,
     }),
-    [user, isLoading, loginMutation, logoutMutation, refreshUser],
+    [user, isLoading, hasPermission, loginMutation, logoutMutation, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

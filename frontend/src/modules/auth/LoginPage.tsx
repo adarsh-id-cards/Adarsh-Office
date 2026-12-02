@@ -27,10 +27,10 @@ export function LoginPage(): React.ReactElement {
   const addToast = useUiShellStore((state) => state.addToast);
   const [authError, setAuthError] = React.useState<string | null>(null);
 
+  const rawFrom = (location.state as { from?: string } | null)?.from;
   const fromPath =
-    (location.state as { from?: string } | null)?.from &&
-    (location.state as { from?: string }).from !== "/login"
-      ? (location.state as { from: string }).from
+    rawFrom && rawFrom.startsWith("/") && !rawFrom.startsWith("//") && !rawFrom.startsWith("/login")
+      ? rawFrom
       : "/dashboard";
 
   const {

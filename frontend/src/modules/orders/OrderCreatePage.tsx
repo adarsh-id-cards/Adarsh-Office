@@ -98,6 +98,31 @@ export function OrderCreatePage(): React.ReactElement {
   const [clientSearchText, setClientSearchText] = React.useState("");
   const [selectedClient, setSelectedClient] = React.useState<ClientRecord | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
+  const clientDropdownRef = React.useRef<HTMLDivElement>(null);
+  const hasAppliedPreloadRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isDropdownOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        clientDropdownRef.current &&
+        !clientDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isDropdownOpen]);
 
   const [items, setItems] = React.useState<DraftOrderItem[]>(() => [createDefaultCardItem()]);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -130,11 +155,12 @@ export function OrderCreatePage(): React.ReactElement {
   });
 
   React.useEffect(() => {
-    if (preloadedClient && !selectedClient) {
+    if (preloadedClient && !hasAppliedPreloadRef.current) {
+      hasAppliedPreloadRef.current = true;
       setSelectedClient(preloadedClient);
       setClientSearchText(preloadedClient.name);
     }
-  }, [preloadedClient, selectedClient]);
+  }, [preloadedClient]);
 
   const { data: clientSuggestionsData } = useQuery({
     queryKey: ["clients", "autocomplete", clientSearchText],
@@ -153,7 +179,10 @@ export function OrderCreatePage(): React.ReactElement {
   const handleClientInputChange = (value: string) => {
     setClientSearchText(value);
     setIsDropdownOpen(true);
-    if (selectedClient && value.trim().toLowerCase() !== selectedClient.normalized_name) {
+    if (
+      selectedClient &&
+      value.trim().replace(/\s+/g, " ").toLowerCase() !== selectedClient.normalized_name
+    ) {
       setSelectedClient(null);
     }
   };
@@ -326,7 +355,7 @@ export function OrderCreatePage(): React.ReactElement {
             </div>
           </CardHeader>
           <CardContent className="pt-2">
-            <div className="relative max-w-xl">
+            <div ref={clientDropdownRef} className="relative max-w-xl">
               <FormField
                 id="order-client-input"
                 label="Client Name"
@@ -529,13 +558,14 @@ export function OrderCreatePage(): React.ReactElement {
                         id={`item-qty-${index}`}
                         type="number"
                         min={1}
-                        value={item.ordered_quantity}
-                        onChange={(e) =>
+                        value={Number.isFinite(item.ordered_quantity) ? item.ordered_quantity : 0}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
                           updateItem(item.localId, (prev) => ({
                             ...prev,
-                            ordered_quantity: parseInt(e.target.value || "0", 10),
-                          }))
-                        }
+                            ordered_quantity: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                          }));
+                        }}
                       />
                     </FormField>
                   </div>

@@ -22,6 +22,8 @@ interface UiShellState {
   dismissToast: (id: string) => void;
 }
 
+const toastTimers = new Map<string, number>();
+
 export const useUiShellStore = create<UiShellState>((set) => ({
   isMobileSidebarOpen: false,
   setMobileSidebarOpen: (open: boolean) => set({ isMobileSidebarOpen: open }),
@@ -33,14 +35,23 @@ export const useUiShellStore = create<UiShellState>((set) => ({
     set((state) => ({
       toasts: [...state.toasts.slice(-2), { ...toast, id }],
     }));
-    setTimeout(() => {
+    const duration = toast.variant === "error" ? 6000 : 3500;
+    const timerId = window.setTimeout(() => {
+      toastTimers.delete(id);
       set((state) => ({
         toasts: state.toasts.filter((item) => item.id !== id),
       }));
-    }, 3200);
+    }, duration);
+    toastTimers.set(id, timerId);
   },
-  dismissToast: (id: string) =>
+  dismissToast: (id: string) => {
+    const existingTimer = toastTimers.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      toastTimers.delete(id);
+    }
     set((state) => ({
       toasts: state.toasts.filter((item) => item.id !== id),
-    })),
+    }));
+  },
 }));

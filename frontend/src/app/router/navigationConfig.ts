@@ -3,7 +3,7 @@
  *
  * Primary Navigation:
  * - Dashboard (/dashboard)
- * - OPERATIONS (4 Core Working Modules): Clients, Orders, Labour, Stock
+ * - OPERATIONS (Core Working Modules): Clients, Orders
  *
  * Secondary Navigation:
  * - ADMINISTRATION: Settings & Health, Users & Roles, Activity Logs
@@ -76,7 +76,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     matchPaths: ["/system/settings"],
     icon: Settings,
     section: "ADMINISTRATION",
-    description: "Account settings, machine setup, and system health.",
+    description: "Account settings and system health.",
   },
 ];
 

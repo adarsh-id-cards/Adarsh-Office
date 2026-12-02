@@ -321,6 +321,11 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
         dispatched = attrs.get("dispatched_quantity", instance.dispatched_quantity)
         prepared = attrs.get("prepared_quantity", instance.prepared_quantity)
 
+        if instance.order.status == OrderStatus.DRAFT and dispatched > 0:
+            raise serializers.ValidationError(
+                {"dispatched_quantity": "Cannot dispatch items on a draft order. Confirm the order first."}
+            )
+
         if prepared < 0:
             raise serializers.ValidationError(
                 {"prepared_quantity": "Prepared quantity cannot be negative."}
@@ -724,3 +729,16 @@ class ReplacementOrderCreateSerializer(serializers.Serializer):
         default="",
     )
     items = ReplacementItemCreateInputSerializer(many=True, allow_empty=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        order_date = attrs.get("order_date")
+        expected = attrs.get("expected_completion_date")
+        if order_date and expected and expected < order_date:
+            raise serializers.ValidationError(
+                {
+                    "expected_completion_date": (
+                        "Expected completion date cannot be earlier than the order date."
+                    )
+                }
+            )
+        return attrs

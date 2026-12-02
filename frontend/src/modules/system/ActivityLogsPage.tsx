@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, RefreshCw } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,13 +20,40 @@ import {
 import { formatDateTimeIST } from "@/lib/utils";
 
 export function ActivityLogsPage(): React.ReactElement {
+  const { hasPermission } = useAuth();
+  const canViewAuditLogs = hasPermission("audit_logs.view");
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["system", "audit-logs", page, pageSize],
     queryFn: () => systemService.getAuditLogs({ page, page_size: pageSize }),
+    enabled: canViewAuditLogs,
   });
+
+  React.useEffect(() => {
+    if (!data || data.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [data, page, pageSize]);
+
+  if (!canViewAuditLogs) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="System Activity & Audit Logs"
+          description="Immutable audit trail of authentication, session, and administrative operations."
+        />
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-slate-600">
+            You do not have permission to view system audit logs.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -67,56 +95,58 @@ export function ActivityLogsPage(): React.ReactElement {
             </div>
           ) : isError || !data ? (
             <p className="text-xs text-red-600">Unable to load audit logs.</p>
-          ) : data.results.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">
-              No audit events have been recorded yet.
-            </p>
           ) : (
             <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Timestamp (IST)</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Module</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead>Summary</TableHead>
-                    <TableHead>IP Address</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.results.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="whitespace-nowrap text-[12.5px] text-slate-600">
-                        {formatDateTimeIST(item.created_at)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.action.includes("FAILED")
-                              ? "destructive"
-                              : item.action.includes("LOGIN")
-                                ? "success"
-                                : "default"
-                          }
-                        >
-                          {item.action}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-slate-600">
-                        {item.module}
-                      </TableCell>
-                      <TableCell className="text-[13px] font-medium text-slate-800">
-                        {item.actor_username || "system"}
-                      </TableCell>
-                      <TableCell className="text-[13px] text-slate-700">{item.summary}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-500">
-                        {item.ip_address || "—"}
-                      </TableCell>
+              {data.results.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  No audit events found on this page.
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Timestamp (IST)</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead>Module</TableHead>
+                      <TableHead>Actor</TableHead>
+                      <TableHead>Summary</TableHead>
+                      <TableHead>IP Address</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {data.results.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="whitespace-nowrap text-[12.5px] text-slate-600">
+                          {formatDateTimeIST(item.created_at)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              item.action.includes("FAILED")
+                                ? "destructive"
+                                : item.action.includes("LOGIN")
+                                  ? "success"
+                                  : "default"
+                            }
+                          >
+                            {item.action}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-slate-600">
+                          {item.module}
+                        </TableCell>
+                        <TableCell className="text-[13px] font-medium text-slate-800">
+                          {item.actor_username || "system"}
+                        </TableCell>
+                        <TableCell className="text-[13px] text-slate-700">{item.summary}</TableCell>
+                        <TableCell className="font-mono text-xs text-slate-500">
+                          {item.ip_address || "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
               {data.count > 0 ? (
                 <Pagination
                   page={page}

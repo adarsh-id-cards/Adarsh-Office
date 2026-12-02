@@ -73,6 +73,14 @@ export function OrdersListPage(): React.ReactElement {
       }),
   });
 
+  React.useEffect(() => {
+    if (!data || data.count === 0) return;
+    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [data, page, pageSize]);
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -187,23 +195,24 @@ export function OrdersListPage(): React.ReactElement {
             <p className="py-6 text-center text-sm text-red-600">
               Unable to load orders. Please refresh the page.
             </p>
-          ) : data.results.length === 0 ? (
-            <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
-              <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-400" />
-              <p className="mt-2 text-sm font-medium text-slate-800">No orders found</p>
-              <p className="mt-1 text-[13px] text-slate-500">
-                Create a new original order or adjust your search filters.
-              </p>
-              <div className="mt-4 flex justify-center gap-2">
-                <Button size="sm" onClick={() => navigate("/orders/new")}>
-                  <FilePlus2 className="h-3.5 w-3.5" />
-                  Create First Order
-                </Button>
-              </div>
-            </div>
           ) : (
             <>
-              <Table>
+              {data.results.length === 0 ? (
+                <div className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50/50 py-10 text-center">
+                  <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-400" />
+                  <p className="mt-2 text-sm font-medium text-slate-800">No orders found</p>
+                  <p className="mt-1 text-[13px] text-slate-500">
+                    Create a new original order or adjust your search filters.
+                  </p>
+                  <div className="mt-4 flex justify-center gap-2">
+                    <Button size="sm" onClick={() => navigate("/orders/new")}>
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      Create First Order
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Order #</TableHead>
@@ -296,17 +305,20 @@ export function OrdersListPage(): React.ReactElement {
                   ))}
                 </TableBody>
               </Table>
+              )}
 
-              <Pagination
-                totalCount={data.count}
-                page={page}
-                pageSize={pageSize}
-                onPageChange={setPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  setPage(1);
-                }}
-              />
+              {data.count > 0 ? (
+                <Pagination
+                  totalCount={data.count}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
             </>
           )}
         </CardContent>

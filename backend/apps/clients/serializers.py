@@ -39,7 +39,9 @@ class ClientSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "normalized_name",
+            "is_archived",
             "archived_at",
+            "archive_reason",
             "order_count",
             "original_order_count",
             "replacement_order_count",

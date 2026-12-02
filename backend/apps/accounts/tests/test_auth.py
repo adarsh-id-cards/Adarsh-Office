@@ -193,3 +193,57 @@ class TestAccountsAndAuthentication:
         assert created.role == UserRole.OWNER_ADMIN
         assert created.is_superuser
         assert AuditLog.objects.filter(action="ADMIN_BOOTSTRAPPED", actor=created).exists()
+
+    def test_inactive_user_blocked_and_malformed_login_and_audit_sanitization(self) -> None:
+        from django.test import RequestFactory
+        from apps.audit_logs.services import record_audit_log
+
+        worker = User.objects.create_user(
+            username="deactivated.staff",
+            email="deact@adarshidcards.local",
+            full_name="Deactivated Staff",
+            password="OfficePassword123!",
+            role=UserRole.OFFICE_WORKER,
+        )
+        client = APIClient()
+        client.force_authenticate(user=worker)
+
+        worker.is_active = False
+        worker.save(update_fields=["is_active"])
+
+        assert client.get(reverse("v1:auth-me")).status_code == status.HTTP_403_FORBIDDEN
+        assert client.post(reverse("v1:auth-logout"), format="json").status_code == status.HTTP_403_FORBIDDEN
+
+        # Non-dict JSON body on login returns 400 instead of AttributeError 500
+        anon = APIClient()
+        bad_login = anon.post(reverse("v1:auth-login"), ["not", "a", "dict"], format="json")
+        assert bad_login.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Invalid IP and extra-long module/summary values are sanitized safely
+        req = RequestFactory().get("/", REMOTE_ADDR="999.999.999.999")
+        log = record_audit_log(
+            action="TEST\x00_ACTION",
+            module="m" * 100,
+            summary="x" * 1000,
+            request=req,
+        )
+        assert log.ip_address is None
+        assert "\x00" not in log.action
+        assert len(log.module) <= 60
+        assert len(log.summary) <= 255
+
+        # Superuser login & UserSerializer permission resolution works cleanly
+        admin_user = User.objects.create_superuser(
+            username="super.check",
+            email="super@adarshidcards.local",
+            full_name="Super Check",
+            password="SuperPassword123!",
+        )
+        assert "audit_logs.view" in admin_user.get_effective_permissions()
+        res = anon.post(
+            reverse("v1:auth-login"),
+            {"username": "super.check", "password": "SuperPassword123!"},
+            format="json",
+        )
+        assert res.status_code == status.HTTP_200_OK
+        assert "audit_logs.view" in res.json()["user"]["permissions"]

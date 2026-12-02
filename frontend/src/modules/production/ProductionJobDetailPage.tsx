@@ -78,7 +78,7 @@ export function ProductionJobDetailPage(): React.ReactElement {
         actions={
           <Button
             variant="outline"
-            onClick={() => navigate(`/orders/${job.item.order_id}?tab=dispatch`)}
+            onClick={() => navigate(`/orders/${job.item.order_id}?tab=dispatch&item=${job.item.id}`)}
           >
             Go to Packing &amp; Dispatch
           </Button>

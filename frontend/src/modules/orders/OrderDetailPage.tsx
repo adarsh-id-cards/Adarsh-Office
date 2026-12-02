@@ -7,9 +7,7 @@ import {
   ChevronDown,
   CreditCard,
   ExternalLink,
-  History,
   LayoutList,
-  Plus,
   Printer,
   RefreshCw,
   Ribbon,
@@ -26,16 +24,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import { cn, formatDateTimeIST, formatShortDate } from "@/lib/utils";
+import { cn, formatShortDate } from "@/lib/utils";
 import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
 import { OrderItemProductionPanel } from "@/modules/production/OrderItemProductionPanel";
 import {
@@ -45,8 +35,6 @@ import {
 import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
 import type { OrderItemRecord } from "@/types/orders";
 
-type OrderDetailView = "workflow" | "history";
-
 export function OrderDetailPage(): React.ReactElement {
   const { orderId } = useParams<{ orderId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -55,13 +43,7 @@ export function OrderDetailPage(): React.ReactElement {
   const { user } = useAuth();
   const addToast = useUiShellStore((state) => state.addToast);
 
-  const initialTab = searchParams.get("tab");
   const initialItem = searchParams.get("item") || "";
-
-  // Active view: workflow (default) or history
-  const [activeView, setActiveView] = React.useState<OrderDetailView>(
-    initialTab === "history" ? "history" : "workflow",
-  );
 
   // Workflow display layout: "table" (checklist table default) or "cards"
   const [workflowLayout, setWorkflowLayout] = React.useState<"table" | "cards">("table");
@@ -95,37 +77,31 @@ export function OrderDetailPage(): React.ReactElement {
   // Handle URL sync
   React.useEffect(() => {
     const tabParam = searchParams.get("tab");
-    if (tabParam === "history") {
-      setActiveView("history");
-    } else {
-      setActiveView("workflow");
-      // If a specific item or production/dispatch tab is requested, auto-expand that item
-      const itemParam = searchParams.get("item");
-      if (order?.items?.length) {
-        if (itemParam) {
-          const matching = order.items.find(
-            (i) => i.id === itemParam || String(i.line_number) === itemParam,
+    const itemParam = searchParams.get("item");
+    if (order?.items?.length) {
+      if (itemParam) {
+        const matching = order.items.find(
+          (i) => i.id === itemParam || String(i.line_number) === itemParam,
+        );
+        if (matching) {
+          setExpandedItemLines((prev) => ({ ...prev, [matching.line_number]: true }));
+          if (
+            tabParam === "dispatch" &&
+            handledDispatchItemRef.current !== itemParam &&
+            order.status !== "cancelled" &&
+            order.status !== "draft"
+          ) {
+            handledDispatchItemRef.current = itemParam;
+            setEditingItem(matching);
+            setEditDispatchedQty(matching.dispatched_quantity);
+          }
+        }
+      } else if (tabParam === "production") {
+        const firstLine = order.items[0]?.line_number;
+        if (firstLine !== undefined) {
+          setExpandedItemLines((prev) =>
+            Object.keys(prev).length === 0 ? { [firstLine]: true } : prev,
           );
-          if (matching) {
-            setExpandedItemLines((prev) => ({ ...prev, [matching.line_number]: true }));
-            if (
-              tabParam === "dispatch" &&
-              handledDispatchItemRef.current !== itemParam &&
-              order.status !== "cancelled" &&
-              order.status !== "draft"
-            ) {
-              handledDispatchItemRef.current = itemParam;
-              setEditingItem(matching);
-              setEditDispatchedQty(matching.dispatched_quantity);
-            }
-          }
-        } else if (tabParam === "production") {
-          const firstLine = order.items[0]?.line_number;
-          if (firstLine !== undefined) {
-            setExpandedItemLines((prev) =>
-              Object.keys(prev).length === 0 ? { [firstLine]: true } : prev,
-            );
-          }
         }
       }
     }
@@ -155,20 +131,6 @@ export function OrderDetailPage(): React.ReactElement {
       ...prev,
       [lineNumber]: willBeOpen,
     }));
-  };
-
-  const switchView = (view: OrderDetailView) => {
-    setActiveView(view);
-    const next = new URLSearchParams(searchParams);
-    if (view === "history") {
-      next.set("tab", "history");
-      next.delete("item");
-    } else {
-      next.delete("tab");
-      next.delete("item");
-    }
-    setSearchParams(next, { replace: true });
-    void queryClient.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
   };
 
   const refreshOrderQueries = () => {
@@ -327,85 +289,47 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* 2. WORKSPACE VIEW SWITCHER */}
+      {/* 2. ORDER ITEMS HEADER & LAYOUT SWITCHER */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center rounded-lg bg-slate-200/60 p-1">
-          <button
-            type="button"
-            onClick={() => switchView("workflow")}
-            data-testid="order-tab-overview"
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
-              activeView === "workflow"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <LayoutList className="h-3.5 w-3.5" />
-            Order Items &amp; Workflows ({order.items.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchView("history")}
-            data-testid="order-tab-history"
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
-              activeView === "history"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <History className="h-3.5 w-3.5" />
-            History &amp; Extensions
-            {order.replacement_orders.length > 0 && (
-              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.2 text-[10.5px] font-semibold text-blue-800">
-                {order.replacement_orders.length}
-              </span>
-            )}
-          </button>
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <LayoutList className="h-4 w-4 text-slate-500" />
+          <span>Order Items ({order.items.length})</span>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Toggle between Table Checklist (default) and Cards */}
-          {activeView === "workflow" ? (
-            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 select-none">
-              <button
-                type="button"
-                onClick={() => setWorkflowLayout("table")}
-                className={cn(
-                  "flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[6px] transition-colors",
-                    workflowLayout === "table"
-                      ? "bg-white text-blue-700 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900",
-                )}
-                title="Switch to Table Checklist view"
-              >
-                <TableIcon className="h-3.5 w-3.5" />
-                <span>Table Checklist</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setWorkflowLayout("cards")}
-                className={cn(
-                  "flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[6px] transition-colors",
-                    workflowLayout === "cards"
-                      ? "bg-white text-blue-700 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900",
-                )}
-                title="Switch to Cards view"
-              >
-                <LayoutList className="h-3.5 w-3.5" />
-                <span>Cards</span>
-              </button>
-            </div>
-          ) : null}
+        <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 select-none">
+          <button
+            type="button"
+            onClick={() => setWorkflowLayout("table")}
+            className={cn(
+              "flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors",
+              workflowLayout === "table"
+                ? "bg-white text-blue-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
+            )}
+            title="Switch to Table Checklist view"
+          >
+            <TableIcon className="h-3.5 w-3.5" />
+            <span>Table Checklist</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkflowLayout("cards")}
+            className={cn(
+              "flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors",
+              workflowLayout === "cards"
+                ? "bg-white text-blue-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
+            )}
+            title="Switch to Cards view"
+          >
+            <LayoutList className="h-3.5 w-3.5" />
+            <span>Cards</span>
+          </button>
         </div>
       </div>
 
-      {/* 4. PRIMARY WORKFLOW WORKSPACE: TABLE CHECKLIST (DEFAULT) OR CARDS */}
-      {activeView === "workflow" ? (
-        workflowLayout === "table" ? (
+      {/* 3. PRIMARY WORKFLOW WORKSPACE: TABLE CHECKLIST (DEFAULT) OR CARDS */}
+      {workflowLayout === "table" ? (
           <OrderItemWorkflowTable
             order={order}
             expandedItemLines={expandedItemLines}
@@ -604,136 +528,9 @@ export function OrderDetailPage(): React.ReactElement {
             );
           })}
         </div>
-      )
-    ) : null}
+      )}
 
-      {/* 5. SECONDARY WORKSPACE: ORDER HISTORY & EXTENSIONS */}
-      {activeView === "history" ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Linked Continuation Orders */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-sm">
-                    <RefreshCw className="h-4 w-4 text-blue-600" />
-                    Continuation Orders ({order.replacement_orders.length})
-                  </CardTitle>
-                  <CardDescription>
-                    Follow-up orders continuing from {order.order_number}
-                  </CardDescription>
-                </div>
-                {!isCancelled ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      navigate(
-                        `/orders/new?clientId=${order.client}&continueOrderId=${order.id}`,
-                      )
-                    }
-                    className="text-xs"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Continue Order
-                  </Button>
-                ) : null}
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {order.replacement_orders.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500">
-                  No follow-up orders linked to this order.
-                </p>
-              ) : (
-                <Table embedded>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead className="text-right">Qty</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {order.replacement_orders.map((rep) => (
-                      <TableRow key={rep.id}>
-                        <TableCell className="text-xs font-semibold text-blue-600 tabular-nums">
-                          <Link to={`/orders/${rep.id}`} className="hover:underline">
-                            {rep.order_number}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-xs">{formatShortDate(rep.order_date)}</TableCell>
-                        <TableCell className="text-right text-xs tabular-nums">
-                          {rep.total_ordered_quantity.toLocaleString("en-IN")}
-                        </TableCell>
-                        <TableCell>
-                          <Badge dot variant={getOrderStatusBadgeVariant(rep.status)}>
-                            {rep.status_label}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Status Audit Trail */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <History className="h-4 w-4 text-slate-600" />
-                Status Audit Trail ({order.status_history.length})
-              </CardTitle>
-              <CardDescription>Immutable record of order state transitions</CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              {order.status_history.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500">
-                  No status transition history recorded yet.
-                </p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Transition</TableHead>
-                      <TableHead>Reason / Notes</TableHead>
-                      <TableHead>User</TableHead>
-                      <TableHead className="text-right">Timestamp</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {order.status_history.map((h) => (
-                      <TableRow key={h.id}>
-                        <TableCell className="text-xs">
-                          {h.previous_status_label ? (
-                            <>
-                              <span className="text-slate-500">{h.previous_status_label}</span>
-                              <span className="mx-1.5 text-slate-400">&rarr;</span>
-                            </>
-                          ) : null}
-                          <strong className="text-slate-800">{h.new_status_label}</strong>
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-600">{h.reason || "—"}</TableCell>
-                        <TableCell className="text-xs font-medium text-slate-700">
-                          {h.changed_by_username || "System"}
-                        </TableCell>
-                        <TableCell className="text-right text-[11px] text-slate-500">
-                          {formatDateTimeIST(h.created_at)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-
-      {/* 6. MODALS & DIALOGS */}
+      {/* 4. DISPATCH MODAL */}
       {/* Update Dispatched Quantity Dialog */}
       <Dialog
         open={Boolean(editingItem)}

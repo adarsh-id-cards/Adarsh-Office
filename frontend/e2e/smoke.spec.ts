@@ -83,9 +83,9 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await page.getByRole("button", { name: "By Labour" }).click();
     await page.getByTestId("making-complete-panel-btn").click();
 
-    // 5. Switch to Order Overview tab and open Student ID Card Production (Line 1)
-    await page.getByTestId("order-tab-overview").click();
+    // 5. Verify Order Status & collapse Line 3 before opening Line 1
     await expect(page.getByText("Partially Completed").first()).toBeVisible();
+    await page.getByTestId("open-production-job-3").click();
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);

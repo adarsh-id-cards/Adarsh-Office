@@ -8,6 +8,8 @@ class ClientSerializer(serializers.ModelSerializer):
     """Standard serializer for Client list and inline selection."""
 
     order_count = serializers.IntegerField(read_only=True, default=0)
+    active_order_count = serializers.IntegerField(read_only=True, default=0)
+    completed_order_count = serializers.IntegerField(read_only=True, default=0)
     original_order_count = serializers.IntegerField(read_only=True, default=0)
     replacement_order_count = serializers.IntegerField(read_only=True, default=0)
     last_order_date = serializers.DateField(read_only=True, default=None)
@@ -26,6 +28,8 @@ class ClientSerializer(serializers.ModelSerializer):
             "archived_at",
             "archive_reason",
             "order_count",
+            "active_order_count",
+            "completed_order_count",
             "original_order_count",
             "replacement_order_count",
             "last_order_date",
@@ -43,6 +47,8 @@ class ClientSerializer(serializers.ModelSerializer):
             "archived_at",
             "archive_reason",
             "order_count",
+            "active_order_count",
+            "completed_order_count",
             "original_order_count",
             "replacement_order_count",
             "last_order_date",

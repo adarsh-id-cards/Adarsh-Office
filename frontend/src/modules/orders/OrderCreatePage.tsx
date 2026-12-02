@@ -88,6 +88,7 @@ export function OrderCreatePage(): React.ReactElement {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselectedClientId = searchParams.get("clientId");
+  const preselectedContinueOrderId = searchParams.get("continueOrderId");
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
@@ -98,6 +99,12 @@ export function OrderCreatePage(): React.ReactElement {
   const [clientSearchText, setClientSearchText] = React.useState("");
   const [selectedClient, setSelectedClient] = React.useState<ClientRecord | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
+  const [isContinuation, setIsContinuation] = React.useState<boolean>(
+    Boolean(preselectedContinueOrderId),
+  );
+  const [selectedParentOrderId, setSelectedParentOrderId] = React.useState<string>(
+    preselectedContinueOrderId || "",
+  );
   const clientDropdownRef = React.useRef<HTMLDivElement>(null);
   const hasAppliedPreloadRef = React.useRef(false);
 
@@ -175,6 +182,37 @@ export function OrderCreatePage(): React.ReactElement {
   const suggestions = clientSuggestionsData?.results || [];
   const normalizedTyped = clientSearchText.trim().replace(/\s+/g, " ").toLowerCase();
   const exactMatchClient = suggestions.find((c) => c.normalized_name === normalizedTyped);
+  const effectiveExistingClient = selectedClient || exactMatchClient || null;
+
+  const { data: clientOrdersData } = useQuery({
+    queryKey: ["orders", "client-history-for-create", effectiveExistingClient?.id],
+    queryFn: () =>
+      orderService.listOrders({
+        client: effectiveExistingClient!.id,
+        page_size: 25,
+      }),
+    enabled: Boolean(effectiveExistingClient?.id),
+  });
+
+  const eligiblePreviousOrders = React.useMemo(
+    () => (clientOrdersData?.results || []).filter((o) => o.status !== "cancelled"),
+    [clientOrdersData?.results],
+  );
+
+  React.useEffect(() => {
+    if (effectiveExistingClient && isContinuation && eligiblePreviousOrders.length > 0) {
+      const stillValid = eligiblePreviousOrders.some((o) => o.id === selectedParentOrderId);
+      if (!stillValid) {
+        setSelectedParentOrderId(eligiblePreviousOrders[0]!.id);
+      }
+    }
+  }, [effectiveExistingClient, isContinuation, eligiblePreviousOrders, selectedParentOrderId]);
+
+  const { data: parentOrderDetail } = useQuery({
+    queryKey: ["orders", "detail", selectedParentOrderId],
+    queryFn: () => orderService.getOrder(selectedParentOrderId),
+    enabled: Boolean(isContinuation && selectedParentOrderId),
+  });
 
   const handleClientInputChange = (value: string) => {
     setClientSearchText(value);
@@ -184,6 +222,8 @@ export function OrderCreatePage(): React.ReactElement {
       value.trim().replace(/\s+/g, " ").toLowerCase() !== selectedClient.normalized_name
     ) {
       setSelectedClient(null);
+      setIsContinuation(false);
+      setSelectedParentOrderId("");
     }
   };
 
@@ -191,6 +231,7 @@ export function OrderCreatePage(): React.ReactElement {
     setSelectedClient(client);
     setClientSearchText(client.name);
     setIsDropdownOpen(false);
+    setSelectedParentOrderId("");
   };
 
   const updateItem = (localId: string, updater: (prev: DraftOrderItem) => DraftOrderItem) => {
@@ -228,12 +269,22 @@ export function OrderCreatePage(): React.ReactElement {
       return orderService.createOrder({
         client_id: effectiveClient ? effectiveClient.id : null,
         client_name: effectiveClient ? undefined : clientSearchText.trim(),
+        original_order:
+          isContinuation && selectedParentOrderId ? selectedParentOrderId : null,
         order_date: getTodayIso(),
         expected_completion_date: null,
         status: "confirmed",
         notes: "",
         idempotency_key: idempotencyKey,
-        items: items.map(({ localId: _localId, ...rest }) => rest),
+        items: items.map(({ localId: _localId, ...rest }) => {
+          const clean = { ...rest };
+          if (!isContinuation || !selectedParentOrderId) {
+            delete clean.original_item;
+            delete clean.allocate_from_surplus_quantity;
+            delete clean.use_remaining_surplus;
+          }
+          return clean;
+        }),
       });
     },
     onSuccess: (createdOrder) => {
@@ -414,14 +465,125 @@ export function OrderCreatePage(): React.ReactElement {
                         <UserPlus className="h-3.5 w-3.5 text-blue-700" />
                         New Client Will Be Created &ldquo;{clientSearchText.trim()}&rdquo; (Auto-Create)
                       </span>
-                      <span className="text-[11px] font-semibold uppercase">Auto-Save</span>
-                    </button>
-                  ) : null}
-                </div>
+                  <span className="text-[11px] font-semibold uppercase">Auto-Save</span>
+                </button>
               ) : null}
             </div>
-          </CardContent>
-        </Card>
+          ) : null}
+        </div>
+
+        {/* Optional Continuation / Extension Prompt */}
+        {resolvedExistingClient && eligiblePreviousOrders.length > 0 ? (
+          <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-[13.5px] font-semibold text-slate-900">
+                  Is this part of {resolvedExistingClient.name}&rsquo;s previous order?
+                </p>
+                <p className="text-xs text-slate-500">
+                  Creates a separate new order linked to the previous one so leftover stock carries over cleanly.
+                </p>
+              </div>
+              <div className="inline-flex shrink-0 items-center rounded-lg bg-slate-200/70 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsContinuation(false);
+                    setSelectedParentOrderId("");
+                  }}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
+                    !isContinuation
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  No (New Order)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsContinuation(true);
+                    if (!selectedParentOrderId && eligiblePreviousOrders[0]) {
+                      setSelectedParentOrderId(eligiblePreviousOrders[0].id);
+                    }
+                  }}
+                  data-testid="continuation-yes-btn"
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
+                    isContinuation
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Yes (Extension)
+                </button>
+              </div>
+            </div>
+
+            {isContinuation ? (
+              <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                <FormField id="parent-order-select" label="Previous Order to Continue">
+                  <Select
+                    id="parent-order-select"
+                    value={selectedParentOrderId}
+                    onChange={(e) => {
+                      setSelectedParentOrderId(e.target.value);
+                      setItems((prev) =>
+                        prev.map((it) => ({
+                          ...it,
+                          original_item: null,
+                          allocate_from_surplus_quantity: 0,
+                          use_remaining_surplus: false,
+                        })),
+                      );
+                    }}
+                  >
+                    {eligiblePreviousOrders.map((ord) => {
+                      const leftoverSum = ord.items_summary.reduce(
+                        (sum, it) => sum + (it.available_surplus_quantity ?? 0),
+                        0,
+                      );
+                      return (
+                        <option key={ord.id} value={ord.id}>
+                          {ord.order_number} &middot; {ord.order_date}
+                          {leftoverSum > 0 ? ` (${leftoverSum} leftover in office)` : ""}
+                        </option>
+                      );
+                    })}
+                  </Select>
+                </FormField>
+
+                {parentOrderDetail ? (
+                  <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
+                    <p className="font-medium text-slate-700">
+                      Available office leftover from {parentOrderDetail.order_number}:
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {parentOrderDetail.items.map((pItem) => (
+                        <span
+                          key={pItem.id}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11.5px] text-slate-700 tabular-nums"
+                        >
+                          <span>{pItem.item_name}:</span>
+                          <strong
+                            className={
+                              (pItem.available_surplus_quantity ?? 0) > 0
+                                ? "text-amber-700"
+                                : "text-slate-500"
+                            }
+                          >
+                            {(pItem.available_surplus_quantity ?? 0).toLocaleString("en-IN")} left
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
 
         {/* ORDER ITEMS */}
         <div className="space-y-4">
@@ -526,6 +688,170 @@ export function OrderCreatePage(): React.ReactElement {
                 </CardHeader>
 
                 <CardContent className="space-y-4 pt-4">
+                  {/* Optional Continuation Item Link & Carryover Calculation */}
+                  {isContinuation && parentOrderDetail ? (() => {
+                    const linkedParentItem = parentOrderDetail.items.find(
+                      (p) => p.id === item.original_item,
+                    );
+                    const otherAllocatedForSameParent = items.reduce(
+                      (sum, other) =>
+                        other.localId !== item.localId &&
+                        other.original_item === item.original_item
+                          ? sum + (other.allocate_from_surplus_quantity || 0)
+                          : sum,
+                      0,
+                    );
+                    const availLeftover = linkedParentItem
+                      ? Math.max(
+                          0,
+                          (linkedParentItem.available_surplus_quantity ?? 0) -
+                            otherAllocatedForSameParent,
+                        )
+                      : 0;
+                    const maxUsable = Math.min(availLeftover, Math.max(0, item.ordered_quantity));
+                    const carriedQty = Math.min(
+                      item.allocate_from_surplus_quantity || 0,
+                      maxUsable,
+                    );
+                    const netToProduce = Math.max(0, item.ordered_quantity - carriedQty);
+                    const selectedSizeObj = (catalog?.lanyard_sizes || []).find(
+                      (s) => s.id === item.lanyard_size_option,
+                    );
+                    const batchCap = isCard ? 1 : selectedSizeObj?.batch_capacity || 30;
+                    const minBatches =
+                      !isCard && netToProduce > 0 ? Math.ceil(netToProduce / batchCap) : 0;
+                    const minPrintQty = !isCard ? minBatches * batchCap : netToProduce;
+                    const totalAfterPrint = carriedQty + minPrintQty;
+                    const estRemainingAfterOrder = Math.max(
+                      0,
+                      totalAfterPrint - item.ordered_quantity,
+                    );
+
+                    return (
+                      <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-3.5 space-y-2.5 text-xs">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <FormField
+                            id={`continue-item-${index}`}
+                            label={`Link to ${parentOrderDetail.order_number} Item (Optional)`}
+                          >
+                            <Select
+                              id={`continue-item-${index}`}
+                              value={item.original_item || ""}
+                              onChange={(e) => {
+                                const pid = e.target.value || null;
+                                const pObj = parentOrderDetail.items.find((p) => p.id === pid);
+                                const pAvail = pObj?.available_surplus_quantity ?? 0;
+                                updateItem(item.localId, (prev) => {
+                                  if (!pObj) {
+                                    return {
+                                      ...prev,
+                                      original_item: null,
+                                      allocate_from_surplus_quantity: 0,
+                                      use_remaining_surplus: false,
+                                    };
+                                  }
+                                  const autoUse = Math.min(prev.ordered_quantity, pAvail);
+                                  return {
+                                    ...prev,
+                                    original_item: pObj.id,
+                                    item_name: pObj.item_name,
+                                    category: pObj.category,
+                                    card_orientation: pObj.card_orientation || "vertical",
+                                    card_printing: pObj.card_printing || "double_sided",
+                                    card_type_option: pObj.card_type_option,
+                                    card_type_custom_name: pObj.card_type_custom_name || "",
+                                    lanyard_size_option: pObj.lanyard_size_option,
+                                    lanyard_design_requirements:
+                                      pObj.lanyard_design_requirements || "",
+                                    lanyard_printing_specs: pObj.lanyard_printing_specs || "",
+                                    holder_requirement: pObj.holder_requirement || "not_selected",
+                                    holder_option: pObj.holder_option,
+                                    hook_requirement: pObj.hook_requirement || "not_required",
+                                    hook_option: pObj.hook_option,
+                                    attachment_party: pObj.attachment_party || "not_applicable",
+                                    allocate_from_surplus_quantity: autoUse,
+                                    use_remaining_surplus: autoUse > 0,
+                                  };
+                                });
+                              }}
+                            >
+                              <option value="">— No Item Link —</option>
+                              {parentOrderDetail.items.map((pItem) => (
+                                <option key={pItem.id} value={pItem.id}>
+                                  {pItem.item_name} ({pItem.category_label}) &middot;{" "}
+                                  {pItem.available_surplus_quantity ?? 0} left in office
+                                </option>
+                              ))}
+                            </Select>
+                          </FormField>
+
+                          {linkedParentItem ? (
+                            <FormField
+                              id={`carry-qty-${index}`}
+                              label={`Use Remaining Stock (Max ${maxUsable.toLocaleString("en-IN")})`}
+                            >
+                              <Input
+                                id={`carry-qty-${index}`}
+                                type="number"
+                                min={0}
+                                max={maxUsable}
+                                value={carriedQty}
+                                onChange={(e) => {
+                                  const parsed = parseInt(e.target.value, 10);
+                                  const clamped = Number.isNaN(parsed)
+                                    ? 0
+                                    : Math.min(maxUsable, Math.max(0, parsed));
+                                  updateItem(item.localId, (prev) => ({
+                                    ...prev,
+                                    allocate_from_surplus_quantity: clamped,
+                                    use_remaining_surplus: clamped > 0,
+                                  }));
+                                }}
+                              />
+                            </FormField>
+                          ) : null}
+                        </div>
+
+                        {linkedParentItem ? (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-blue-100 bg-white px-3 py-2 text-slate-700 tabular-nums">
+                            <span>
+                              Need: <strong className="text-slate-900">{item.ordered_quantity}</strong>
+                            </span>
+                            <span>
+                              From {parentOrderDetail.order_number}:{" "}
+                              <strong className="text-amber-700">&minus;{carriedQty}</strong>
+                            </span>
+                            <span>
+                              More to Build:{" "}
+                              <strong className="text-blue-700">{netToProduce}</strong>
+                            </span>
+                            {!isCard ? (
+                              <>
+                                <span>
+                                  Batch Plan ({batchCap}/batch):{" "}
+                                  <strong className="text-slate-900">
+                                    {minPrintQty} pcs ({minBatches}{" "}
+                                    {minBatches === 1 ? "batch" : "batches"})
+                                  </strong>
+                                </span>
+                                <span>
+                                  Total Stock:{" "}
+                                  <strong className="text-slate-900">{totalAfterPrint}</strong>
+                                </span>
+                                <span>
+                                  Est. Leftover After Order:{" "}
+                                  <strong className="text-emerald-700">
+                                    {estRemainingAfterOrder}
+                                  </strong>
+                                </span>
+                              </>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })() : null}
+
                   {/* Item Name and Quantity Row */}
                   <div className="grid gap-4 sm:grid-cols-3">
                     <FormField
@@ -563,9 +889,27 @@ export function OrderCreatePage(): React.ReactElement {
                         value={Number.isFinite(item.ordered_quantity) ? item.ordered_quantity : 0}
                         onChange={(e) => {
                           const parsed = parseInt(e.target.value, 10);
+                          const nextQty = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+                          const parentItemObj = parentOrderDetail?.items.find(
+                            (p) => p.id === item.original_item,
+                          );
+                          const otherUsed = items.reduce(
+                            (sum, other) =>
+                              other.localId !== item.localId &&
+                              other.original_item === item.original_item
+                                ? sum + (other.allocate_from_surplus_quantity || 0)
+                                : sum,
+                            0,
+                          );
+                          const maxAvail = parentItemObj
+                            ? Math.max(0, (parentItemObj.available_surplus_quantity ?? 0) - otherUsed)
+                            : 0;
                           updateItem(item.localId, (prev) => ({
                             ...prev,
-                            ordered_quantity: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                            ordered_quantity: nextQty,
+                            allocate_from_surplus_quantity: prev.use_remaining_surplus
+                              ? Math.min(maxAvail, nextQty)
+                              : Math.min(prev.allocate_from_surplus_quantity || 0, nextQty),
                           }));
                         }}
                       />

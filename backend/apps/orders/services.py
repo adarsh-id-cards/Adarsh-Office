@@ -126,6 +126,7 @@ def _create_order_item_from_data(
         replacement_reason=item_data.get("replacement_reason", ""),
         replacement_reason_notes=item_data.get("replacement_reason_notes", ""),
         ordered_quantity=item_data.get("ordered_quantity", 0),
+        allocated_from_surplus_quantity=item_data.get("allocated_from_surplus_quantity", 0),
         prepared_quantity=item_data.get("prepared_quantity", 0),
         dispatched_quantity=item_data.get("dispatched_quantity", 0),
         card_orientation=item_data.get("card_orientation", ""),
@@ -195,6 +196,17 @@ def create_original_order(
         request=request,
     )
 
+    parent_order: Order | None = validated_data.get("original_order")
+    if parent_order is not None:
+        if parent_order.client_id != client.id:
+            raise DRFValidationError(
+                {"original_order": "Previous order must belong to the same client."}
+            )
+        if parent_order.status == OrderStatus.CANCELLED:
+            raise DRFValidationError(
+                {"original_order": "Cannot continue from a cancelled order."}
+            )
+
     initial_status = validated_data.get("status", OrderStatus.CONFIRMED)
     if initial_status not in {OrderStatus.DRAFT, OrderStatus.CONFIRMED}:
         raise DRFValidationError(
@@ -208,6 +220,7 @@ def create_original_order(
         order_number=order_number,
         order_type=OrderType.ORIGINAL,
         client=client,
+        original_order=parent_order,
         order_date=validated_data.get("order_date") or Order._meta.get_field("order_date").get_default(),
         expected_completion_date=validated_data.get("expected_completion_date"),
         status=initial_status,
@@ -223,31 +236,93 @@ def create_original_order(
     order.save()
 
     for idx, raw_item in enumerate(items_data, start=1):
+        item_payload = dict(raw_item)
+        source_item: OrderItem | None = item_payload.get("original_item")
+        requested_carry = int(item_payload.pop("allocate_from_surplus_quantity", 0) or 0)
+        auto_carry = bool(item_payload.pop("use_remaining_surplus", False))
+
+        if source_item is not None:
+            if parent_order is None or source_item.order_id != parent_order.id:
+                raise DRFValidationError(
+                    {
+                        "items": (
+                            f"Line {idx}: Linked item '{source_item.item_name}' does not belong "
+                            "to the selected previous order."
+                        )
+                    }
+                )
+            # Lock parent item so concurrent continuation orders cannot double-spend leftover stock
+            locked_source = OrderItem.objects.select_for_update().get(pk=source_item.pk)
+            avail = locked_source.available_surplus_quantity
+            if auto_carry and requested_carry == 0:
+                requested_carry = min(int(item_payload.get("ordered_quantity", 0)), avail)
+            if requested_carry > int(item_payload.get("ordered_quantity", 0)):
+                raise DRFValidationError(
+                    {
+                        "items": (
+                            f"Line {idx}: Carryover quantity ({requested_carry}) cannot exceed "
+                            f"ordered quantity ({item_payload.get('ordered_quantity', 0)})."
+                        )
+                    }
+                )
+            if requested_carry > avail:
+                raise DRFValidationError(
+                    {
+                        "items": (
+                            f"Line {idx}: Only {avail} remaining unit(s) are available on "
+                            f"{parent_order.order_number} ({locked_source.item_name})."
+                        )
+                    }
+                )
+            item_payload["original_item"] = locked_source
+            item_payload["allocated_from_surplus_quantity"] = requested_carry
+        elif requested_carry > 0:
+            raise DRFValidationError(
+                {
+                    "items": (
+                        f"Line {idx}: Select a previous order item to carry over remaining stock."
+                    )
+                }
+            )
+        else:
+            item_payload["allocated_from_surplus_quantity"] = 0
+
         _create_order_item_from_data(
             order=order,
             line_number=idx,
-            item_data=dict(raw_item),
+            item_data=item_payload,
         )
 
+    history_reason = (
+        f"Created as continuation of {parent_order.order_number}."
+        if parent_order is not None
+        else "Initial order created."
+    )
     OrderStatusHistory.objects.create(
         order=order,
         previous_status="",
         new_status=order.status,
         changed_by=auth_actor,
         changed_by_username=getattr(auth_actor, "username", "") if auth_actor else "",
-        reason="Initial order created.",
+        reason=history_reason,
     )
 
     record_audit_log(
         action="ORDER_CREATED",
         module="orders",
-        summary=f"Created order {order.order_number} for '{client.name}' with {len(items_data)} item(s).",
+        summary=(
+            f"Created continuation order {order.order_number} (from {parent_order.order_number}) "
+            f"for '{client.name}' with {len(items_data)} item(s)."
+            if parent_order is not None
+            else f"Created order {order.order_number} for '{client.name}' with {len(items_data)} item(s)."
+        ),
         actor=auth_actor,
         target_type="Order",
         target_id=str(order.id),
         metadata={
             "order_number": order.order_number,
             "order_type": order.order_type,
+            "continued_from_order_number": parent_order.order_number if parent_order else None,
             "client_id": str(client.id),
             "client_created_inline": created_inline,
             "item_count": len(items_data),

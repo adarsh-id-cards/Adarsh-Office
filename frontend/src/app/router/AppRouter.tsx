@@ -8,7 +8,6 @@ import { ClientsListPage } from "@/modules/clients/ClientsListPage";
 import { ClientDetailPage } from "@/modules/clients/ClientDetailPage";
 import { OrdersListPage } from "@/modules/orders/OrdersListPage";
 import { OrderCreatePage } from "@/modules/orders/OrderCreatePage";
-import { ReplacementOrderCreatePage } from "@/modules/orders/ReplacementOrderCreatePage";
 import { OrderDetailPage } from "@/modules/orders/OrderDetailPage";
 import { ProductionDashboardPage } from "@/modules/production/ProductionDashboardPage";
 import { ProductionJobDetailPage } from "@/modules/production/ProductionJobDetailPage";
@@ -33,7 +32,7 @@ export function AppRouter(): React.ReactElement {
           {/* Primary Module B: Orders (includes inline Production, Assembly, Dispatch) */}
           <Route path="/orders" element={<OrdersListPage />} />
           <Route path="/orders/new" element={<OrderCreatePage />} />
-          <Route path="/orders/replacements/new" element={<ReplacementOrderCreatePage />} />
+          <Route path="/orders/replacements/new" element={<Navigate to="/orders/new" replace />} />
           <Route path="/orders/:orderId" element={<OrderDetailPage />} />
 
           {/* Direct Production Permalinks */}

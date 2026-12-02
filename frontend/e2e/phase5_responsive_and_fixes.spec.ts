@@ -38,7 +38,6 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
 
     await expect(page.getByTestId("qa-new-order")).toBeVisible();
     await expect(page.getByTestId("qa-add-client")).toBeVisible();
-    await expect(page.getByTestId("qa-new-replacement")).toBeVisible();
     await expect(page.getByTestId("pending-office-panel")).toBeVisible();
 
     // 3. Verify Quick Actions open targeted workflows cleanly

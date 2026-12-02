@@ -269,11 +269,6 @@ export function ClientsListPage(): React.ReactElement {
                       </TableCell>
                       <TableCell className="px-3 text-right text-[13px] tabular-nums whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{client.order_count}</span>
-                        {client.replacement_order_count > 0 ? (
-                          <span className="ml-1 text-[11.5px] text-slate-500">
-                            ({client.original_order_count}o/{client.replacement_order_count}r)
-                          </span>
-                        ) : null}
                       </TableCell>
                       <TableCell className="px-3 text-[12.5px] text-slate-600 whitespace-nowrap">
                         {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}

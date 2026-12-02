@@ -790,3 +790,140 @@ class TestOrdersAndReplacements:
         assert top_client["id_card_remaining_quantity"] == 150
         assert top_client["lanyard_remaining_quantity"] == 150
         assert top_client["total_remaining_quantity"] == 300
+
+    def test_continuation_order_carries_over_surplus_and_calculates_min_batch_math(self) -> None:
+        order_url = reverse("v1:order-list-create")
+
+        # 1. Order 1: 25 lanyards (16mm, 30/batch) -> print 1 batch = 30 -> dispatch 25 -> 5 remaining in office
+        res1 = self.api.post(
+            order_url,
+            {
+                "client_name": "Sunrise Public School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "School Lanyards 16mm",
+                        "category": "lanyard",
+                        "ordered_quantity": 25,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert res1.status_code == status.HTTP_201_CREATED
+        o1 = res1.json()
+        item1 = o1["items"][0]
+        job1_id = item1["production_job"]["id"]
+
+        self.api.post(reverse("v1:production-design-approve", kwargs={"pk": job1_id}), {}, format="json")
+        self.api.post(
+            reverse("v1:production-job-printing-runs", kwargs={"pk": job1_id}),
+            {"planned_batches": 1, "planned_quantity": 30, "actual_printed_quantity": 30, "rejected_quantity": 0},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-assembly-complete", kwargs={"pk": job1_id}),
+            {"completed_assembly_quantity": 25},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item1["id"]}),
+            {"dispatched_quantity": 25},
+            format="json",
+        )
+
+        o1_refreshed = self.api.get(reverse("v1:order-detail", kwargs={"pk": o1["id"]})).json()
+        assert o1_refreshed["items"][0]["available_surplus_quantity"] == 5
+
+        # 2. Order 2: Continuation of Order 1 needing 10 more lanyards (carries over 5 -> needs 5 -> min 30 batch -> 35 total -> 10 gone -> 25 remaining)
+        res2 = self.api.post(
+            order_url,
+            {
+                "client_id": o1["client"],
+                "original_order": o1["id"],
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "School Lanyards 16mm",
+                        "category": "lanyard",
+                        "ordered_quantity": 10,
+                        "original_item": item1["id"],
+                        "use_remaining_surplus": True,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert res2.status_code == status.HTTP_201_CREATED
+        o2 = res2.json()
+        item2 = o2["items"][0]
+        assert o2["order_type"] == "original"
+        assert o2["original_order"] == o1["id"]
+        assert item2["ordered_quantity"] == 10
+        assert item2["allocated_from_surplus_quantity"] == 5
+        assert item2["production_required_quantity"] == 5
+        assert item2["production_job"]["required_quantity"] == 5
+        assert item2["production_job"]["calculated_batches"] == 1
+        assert item2["production_job"]["calculated_planned_quantity"] == 30
+
+        # Parent item surplus should immediately drop to 0 once allocated
+        o1_after_alloc = self.api.get(reverse("v1:order-detail", kwargs={"pk": o1["id"]})).json()
+        assert o1_after_alloc["items"][0]["available_surplus_quantity"] == 0
+
+        # Print 1 batch (30 new good), assemble, dispatch 10 -> 35 total pool, 10 gone, 25 remaining
+        job2_id = item2["production_job"]["id"]
+        self.api.post(reverse("v1:production-design-approve", kwargs={"pk": job2_id}), {}, format="json")
+        self.api.post(
+            reverse("v1:production-job-printing-runs", kwargs={"pk": job2_id}),
+            {"planned_batches": 1, "planned_quantity": 30, "actual_printed_quantity": 30, "rejected_quantity": 0},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-assembly-complete", kwargs={"pk": job2_id}),
+            {"completed_assembly_quantity": 5},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item2["id"]}),
+            {"dispatched_quantity": 10},
+            format="json",
+        )
+
+        o2_refreshed = self.api.get(reverse("v1:order-detail", kwargs={"pk": o2["id"]})).json()
+        assert o2_refreshed["status"] == "completed"
+        assert o2_refreshed["items"][0]["total_stock_pool_quantity"] == 35
+        assert o2_refreshed["items"][0]["available_surplus_quantity"] == 25
+
+        # 3. Order 3 chains off Order 2 for 4 pcs -> 0 printing needed, ready immediately from leftover
+        res3 = self.api.post(
+            order_url,
+            {
+                "client_id": o1["client"],
+                "original_order": o2["id"],
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "School Lanyards 16mm",
+                        "category": "lanyard",
+                        "ordered_quantity": 4,
+                        "original_item": item2["id"],
+                        "use_remaining_surplus": True,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert res3.status_code == status.HTTP_201_CREATED
+        o3 = res3.json()
+        item3 = o3["items"][0]
+        assert item3["allocated_from_surplus_quantity"] == 4
+        assert item3["production_required_quantity"] == 0
+        assert item3["prepared_quantity"] == 4
+        assert item3["production_job"]["is_ready_for_dispatch"] is True
+        assert item3["production_job"]["calculated_batches"] == 0
+
+        o2_after_chain = self.api.get(reverse("v1:order-detail", kwargs={"pk": o2["id"]})).json()
+        assert o2_after_chain["items"][0]["available_surplus_quantity"] == 21

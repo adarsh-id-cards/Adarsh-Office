@@ -427,11 +427,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                             >
                               {job.item.order_number}
                             </Link>
-                            {job.item.order_type === "replacement" ? (
-                              <span className="text-[11px] font-medium text-amber-700">
-                                Replacement
-                              </span>
-                            ) : null}
                           </div>
                           <Link
                             to={`/clients/${job.item.client_id}`}
@@ -481,7 +476,12 @@ export function ProductionDashboardPage(): React.ReactElement {
                         </TableCell>
 
                         <TableCell className="px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          {job.required_quantity.toLocaleString("en-IN")}
+                          <div>{job.required_quantity.toLocaleString("en-IN")}</div>
+                          {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? (
+                            <div className="text-[11px] font-normal text-slate-500">
+                              of {job.item.ordered_quantity.toLocaleString("en-IN")} ({job.item.allocated_from_surplus_quantity} prev)
+                            </div>
+                          ) : null}
                         </TableCell>
 
                         <TableCell className="px-3 whitespace-nowrap">

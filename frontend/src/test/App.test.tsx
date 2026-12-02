@@ -214,7 +214,6 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
     expect(screen.getByTestId("qa-add-client")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-new-replacement")).toBeInTheDocument();
     expect(screen.getByTestId("pending-office-panel")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();

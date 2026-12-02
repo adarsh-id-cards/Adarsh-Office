@@ -96,6 +96,8 @@ export interface ProductionOrderItemContext {
   category: ItemCategory;
   category_label: string;
   ordered_quantity: number;
+  allocated_from_surplus_quantity?: number;
+  available_surplus_quantity?: number;
   prepared_quantity: number;
   dispatched_quantity: number;
   remaining_quantity: number;

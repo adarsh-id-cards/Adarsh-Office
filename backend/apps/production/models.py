@@ -64,12 +64,22 @@ def calculate_lanyard_batch_plan(required_quantity: int, batch_capacity: int) ->
     -> batches = ceil(1000 / 30) = 34
     -> planned_quantity = 34 * 30 = 1020
     -> expected_surplus = 1020 - 1000 = 20
+
+    If required_quantity <= 0 (fully covered by carryover from previous order):
+    -> batches = 0, planned_quantity = 0, expected_surplus = 0
     """
-    safe_req = max(1, int(required_quantity))
+    req_int = int(required_quantity)
     safe_cap = max(1, int(batch_capacity))
-    batches = math.ceil(safe_req / safe_cap)
+    if req_int <= 0:
+        return {
+            "batch_capacity": safe_cap,
+            "calculated_batches": 0,
+            "calculated_planned_quantity": 0,
+            "calculated_expected_surplus": 0,
+        }
+    batches = math.ceil(req_int / safe_cap)
     planned_qty = batches * safe_cap
-    expected_surplus = max(0, planned_qty - safe_req)
+    expected_surplus = max(0, planned_qty - req_int)
     return {
         "batch_capacity": safe_cap,
         "calculated_batches": batches,
@@ -316,35 +326,40 @@ class ProductionJob(TimeStampedUUIDModel):
 
     @property
     def required_quantity(self) -> int:
-        return int(self.order_item.ordered_quantity)
+        """Net quantity needed to produce after subtracting carried-over stock from a previous order."""
+        return max(
+            0,
+            int(self.order_item.ordered_quantity) - int(self.order_item.allocated_from_surplus_quantity),
+        )
 
     @property
     def production_quantity_available(self) -> int:
-        """Quantity currently available from production."""
+        """Quantity currently available (carried-over + newly produced)."""
+        carried = int(self.order_item.allocated_from_surplus_quantity)
         if self.order_item.category == ItemCategory.ID_CARD:
-            return int(self.successful_printed_quantity)
-        # For lanyards: once assembly has completed units, use completed_assembly_quantity;
-        # otherwise reflect successful printed units available for assembly.
+            return carried + int(self.successful_printed_quantity)
         if self.completed_assembly_quantity > 0 or self.assembly_status == AssemblyStatus.COMPLETED:
-            return int(self.completed_assembly_quantity)
-        return int(self.successful_printed_quantity)
+            return carried + int(self.completed_assembly_quantity)
+        return carried + int(self.successful_printed_quantity)
 
     @property
     def quantity_completed(self) -> int:
-        """Customer-order-eligible completed quantity (capped at required_quantity)."""
+        """Customer-order-eligible completed quantity (carried-in + produced, capped at ordered_quantity)."""
+        carried = int(self.order_item.allocated_from_surplus_quantity)
+        ordered = int(self.order_item.ordered_quantity)
         if self.order_item.category == ItemCategory.ID_CARD:
-            return min(self.required_quantity, int(self.successful_printed_quantity))
-        return min(self.required_quantity, int(self.completed_assembly_quantity))
+            return min(ordered, carried + int(self.successful_printed_quantity))
+        return min(ordered, carried + int(self.completed_assembly_quantity))
 
     @property
     def quantity_pending(self) -> int:
-        """Remaining quantity still pending production completion."""
-        return max(0, self.required_quantity - self.quantity_completed)
+        """Remaining customer-order quantity still pending completion."""
+        return max(0, int(self.order_item.ordered_quantity) - self.quantity_completed)
 
     @property
     def actual_printed_surplus(self) -> int:
-        """Actual good printed pieces exceeding the customer ordered quantity (distinct from waste)."""
-        return max(0, int(self.successful_printed_quantity) - self.required_quantity)
+        """Unused excess good pieces remaining in office after fulfilling ordered/dispatched qty and child carryovers."""
+        return self.order_item.available_surplus_quantity
 
 
 class PrintingRun(TimeStampedUUIDModel):

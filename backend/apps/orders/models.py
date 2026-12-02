@@ -217,13 +217,6 @@ class Order(TimeStampedUUIDModel):
                 fields=["order_number"],
                 name="uq_order_number",
             ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(order_type="original", original_order__isnull=True)
-                    | models.Q(order_type="replacement", original_order__isnull=False)
-                ),
-                name="ck_order_type_original_order_consistency",
-            ),
         ]
         indexes = [
             models.Index(
@@ -247,27 +240,30 @@ class Order(TimeStampedUUIDModel):
 
     def clean(self) -> None:
         super().clean()
-        if self.order_type == OrderType.ORIGINAL and self.original_order_id is not None:
-            raise ValidationError(
-                {"original_order": "Original orders cannot reference another original order."}
-            )
-        if self.order_type == OrderType.REPLACEMENT:
-            if self.original_order_id is None:
+        if self.original_order_id is not None:
+            if self.pk and str(self.original_order_id) == str(self.pk):
                 raise ValidationError(
-                    {"original_order": "Replacement orders must reference an original order."}
-                )
-            if self.original_order.order_type != OrderType.ORIGINAL:
-                raise ValidationError(
-                    {"original_order": "Replacement orders must reference an original order, not another replacement."}
+                    {"original_order": "An order cannot reference itself as its previous order."}
                 )
             if self.original_order.client_id != self.client_id:
                 raise ValidationError(
-                    {"original_order": "Replacement order client must match the original order's client."}
+                    {"original_order": "Continuation order client must match the previous order's client."}
                 )
             if self.original_order.status == OrderStatus.CANCELLED:
                 raise ValidationError(
-                    {"original_order": "Cannot create a replacement for a cancelled order."}
+                    {"original_order": "Cannot continue from a cancelled order."}
                 )
+            # Cycle detection along ancestor chain
+            visited: set[str] = {str(self.pk)} if self.pk else set()
+            cursor = self.original_order
+            while cursor is not None:
+                cid = str(cursor.pk)
+                if cid in visited:
+                    raise ValidationError(
+                        {"original_order": "Order continuation chain cannot contain a cycle."}
+                    )
+                visited.add(cid)
+                cursor = cursor.original_order
         if (
             self.expected_completion_date
             and self.order_date
@@ -501,6 +497,40 @@ class OrderItem(TimeStampedUUIDModel):
     def remaining_quantity(self) -> int:
         return max(0, int(self.ordered_quantity) - int(self.dispatched_quantity))
 
+    @property
+    def carried_out_surplus_quantity(self) -> int:
+        """Pieces carried forward from this item into active child continuation orders."""
+        if not self.pk:
+            return 0
+        prefetched = getattr(self, "_prefetched_objects_cache", {}).get("replacement_items")
+        if prefetched is not None:
+            return sum(
+                int(child.allocated_from_surplus_quantity)
+                for child in prefetched
+                if child.order.status != OrderStatus.CANCELLED
+            )
+        return int(
+            self.replacement_items.exclude(order__status=OrderStatus.CANCELLED).aggregate(
+                total=models.Sum("allocated_from_surplus_quantity")
+            )["total"]
+            or 0
+        )
+
+    @property
+    def total_stock_pool_quantity(self) -> int:
+        """Total physical stock available on this item = carried-in surplus + good printed units."""
+        job = getattr(self, "production_job", None)
+        printed = int(job.successful_printed_quantity) if job is not None else 0
+        return int(self.allocated_from_surplus_quantity) + printed
+
+    @property
+    def available_surplus_quantity(self) -> int:
+        """Unused leftover pieces sitting in office from this item (available for continuation orders)."""
+        if self.order_id and self.order.status == OrderStatus.CANCELLED:
+            return 0
+        reserved = max(int(self.ordered_quantity), int(self.dispatched_quantity))
+        return max(0, self.total_stock_pool_quantity - reserved - self.carried_out_surplus_quantity)
+
     def clean(self) -> None:
         super().clean()
         self.item_name = (self.item_name or "").strip()
@@ -586,37 +616,27 @@ class OrderItem(TimeStampedUUIDModel):
         else:
             self.holder_option = None
 
-        # Replacement item linkage validation
-        if self.order_id and self.order.order_type == OrderType.REPLACEMENT:
-            if self.original_item_id is None:
-                raise ValidationError(
-                    {"original_item": "Replacement items must reference an original order item."}
-                )
-            if self.original_item.order_id != self.order.original_order_id:
-                raise ValidationError(
-                    {
-                        "original_item": (
-                            "Replacement item must belong to the selected original order."
-                        )
-                    }
-                )
-            if self.original_item.order.client_id != self.order.client_id:
-                raise ValidationError(
-                    {
-                        "original_item": (
-                            "Cannot reference an original order item belonging to a different client."
-                        )
-                    }
-                )
-            if not self.replacement_reason:
-                raise ValidationError(
-                    {"replacement_reason": "Replacement reason is required for replacement items."}
-                )
-        elif self.order_id and self.order.order_type == OrderType.ORIGINAL:
-            if self.original_item_id is not None:
-                raise ValidationError(
-                    {"original_item": "Original order items cannot reference a parent item."}
-                )
+        # Parent/previous item linkage validation (continuations & legacy replacements)
+        if self.original_item_id is not None:
+            if self.pk and str(self.original_item_id) == str(self.pk):
+                raise ValidationError({"original_item": "An item cannot reference itself."})
+            if self.order_id:
+                if self.order.original_order_id is None:
+                    raise ValidationError(
+                        {"original_item": "Linked item requires the order to link to a previous order."}
+                    )
+                if self.original_item.order_id != self.order.original_order_id:
+                    raise ValidationError(
+                        {"original_item": "Linked item must belong to the selected previous order."}
+                    )
+                if self.original_item.order.client_id != self.order.client_id:
+                    raise ValidationError(
+                        {"original_item": "Cannot reference an item belonging to a different client."}
+                    )
+        elif self.order_id and self.order.order_type == OrderType.REPLACEMENT:
+            raise ValidationError(
+                {"original_item": "Linked replacement orders must reference a parent item."}
+            )
 
 
 class OrderStatusHistory(TimeStampedUUIDModel):

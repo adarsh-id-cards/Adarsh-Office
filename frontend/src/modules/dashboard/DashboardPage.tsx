@@ -9,7 +9,6 @@ import {
   FileSpreadsheet,
   Package,
   Printer,
-  RefreshCw,
   Search,
   UserPlus,
   X,
@@ -192,17 +191,6 @@ export function DashboardPage(): React.ReactElement {
         subtitle={currentDateText}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canManageOrders ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/orders/replacements/new")}
-                data-testid="qa-new-replacement"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                New Replacement
-              </Button>
-            ) : null}
             {canViewClients ? (
               <Button
                 variant="secondary"
@@ -221,7 +209,7 @@ export function DashboardPage(): React.ReactElement {
                 data-testid="qa-new-order"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
-                New Original Order
+                New Order
               </Button>
             ) : null}
           </div>
@@ -377,7 +365,6 @@ export function DashboardPage(): React.ReactElement {
                     <TableRow>
                       <TableHead className="px-3 sm:px-4">Order #</TableHead>
                       <TableHead className="px-2.5 sm:px-3">Client</TableHead>
-                      <TableHead className="hidden px-3 sm:table-cell">Type</TableHead>
                       <TableHead className="px-2.5 text-right sm:px-3">Qty</TableHead>
                       <TableHead className="hidden px-3 md:table-cell">Status</TableHead>
                       <TableHead className="px-3 text-right sm:px-4">Action</TableHead>
@@ -394,14 +381,11 @@ export function DashboardPage(): React.ReactElement {
                         <TableCell className="px-2.5 font-medium text-slate-900 sm:px-3">
                           <Link
                             to={`/clients/${order.client}`}
-                            className="block max-w-[125px] sm:max-w-[165px] xl:max-w-[190px] truncate hover:text-blue-600 hover:underline"
+                            className="block max-w-[140px] sm:max-w-[185px] xl:max-w-[230px] truncate hover:text-blue-600 hover:underline"
                             title={order.client_name}
                           >
                             {order.client_name}
                           </Link>
-                        </TableCell>
-                        <TableCell className="hidden px-3 text-xs text-slate-500 whitespace-nowrap sm:table-cell">
-                          {order.order_type === "replacement" ? "Replacement" : "Original"}
                         </TableCell>
                         <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
                           {order.total_ordered_quantity.toLocaleString("en-IN")}

@@ -58,7 +58,14 @@ def build_order_list_queryset() -> QuerySet[Order]:
             "created_by",
             "updated_by",
         )
-        .prefetch_related("items", "items__production_job")
+        .prefetch_related(
+            "items",
+            "items__production_job",
+            Prefetch(
+                "items__replacement_items",
+                queryset=OrderItem.objects.select_related("order"),
+            ),
+        )
         .annotate(
             item_count=Count("items", distinct=True),
             total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),

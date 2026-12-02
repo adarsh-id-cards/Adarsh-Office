@@ -34,6 +34,16 @@ def annotate_client_metrics(queryset: QuerySet[Client]) -> QuerySet[Client]:
 
     return queryset.annotate(
         order_count=Count("orders", distinct=True),
+        active_order_count=Count(
+            "orders",
+            filter=~Q(orders__status__in=["completed", "cancelled"]),
+            distinct=True,
+        ),
+        completed_order_count=Count(
+            "orders",
+            filter=Q(orders__status="completed"),
+            distinct=True,
+        ),
         original_order_count=Count(
             "orders",
             filter=Q(orders__order_type="original"),

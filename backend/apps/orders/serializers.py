@@ -95,10 +95,14 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
         source="original_item.ordered_quantity", read_only=True, default=None
     )
 
-    # Explicit independent quantity metrics (Section 9)
+    # Explicit carryover & independent quantity metrics
     original_ordered_quantity = serializers.SerializerMethodField()
     replacement_quantity = serializers.SerializerMethodField()
     replacement_dispatched_quantity = serializers.SerializerMethodField()
+    production_required_quantity = serializers.SerializerMethodField()
+    available_surplus_quantity = serializers.IntegerField(read_only=True)
+    carried_out_surplus_quantity = serializers.IntegerField(read_only=True)
+    total_stock_pool_quantity = serializers.IntegerField(read_only=True)
     remaining_quantity = serializers.IntegerField(read_only=True)
     replacement_items = serializers.SerializerMethodField()
     production_job = serializers.SerializerMethodField()
@@ -122,6 +126,10 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
             "replacement_reason_notes",
             "ordered_quantity",
             "allocated_from_surplus_quantity",
+            "production_required_quantity",
+            "available_surplus_quantity",
+            "carried_out_surplus_quantity",
+            "total_stock_pool_quantity",
             "original_ordered_quantity",
             "replacement_quantity",
             "prepared_quantity",
@@ -169,6 +177,9 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
             )
         )
 
+    def get_production_required_quantity(self, obj: OrderItem) -> int:
+        return max(0, int(obj.ordered_quantity) - int(obj.allocated_from_surplus_quantity))
+
     def get_original_ordered_quantity(self, obj: OrderItem) -> int:
         if obj.order.order_type == OrderType.ORIGINAL:
             return obj.ordered_quantity
@@ -211,6 +222,21 @@ class OrderItemCreateInputSerializer(serializers.Serializer):
     item_name = serializers.CharField(max_length=150, trim_whitespace=True)
     category = serializers.ChoiceField(choices=ItemCategory.choices)
     ordered_quantity = serializers.IntegerField(min_value=1)
+    original_item = serializers.PrimaryKeyRelatedField(
+        queryset=OrderItem.objects.select_related("order").all(),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    allocate_from_surplus_quantity = serializers.IntegerField(
+        min_value=0,
+        required=False,
+        default=0,
+    )
+    use_remaining_surplus = serializers.BooleanField(
+        required=False,
+        default=False,
+    )
 
     # ID Card fields
     card_orientation = serializers.ChoiceField(
@@ -488,6 +514,8 @@ class OrderListSerializer(serializers.ModelSerializer):
                 "category_label": item.get_category_display(),
                 "ordered_quantity": item.ordered_quantity,
                 "dispatched_quantity": item.dispatched_quantity,
+                "allocated_from_surplus_quantity": item.allocated_from_surplus_quantity,
+                "available_surplus_quantity": item.available_surplus_quantity,
             }
             for item in obj.items.all()
         ]
@@ -645,6 +673,12 @@ class OrderCreateSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         default="",
+    )
+    original_order = serializers.PrimaryKeyRelatedField(
+        queryset=Order.objects.select_related("client").all(),
+        required=False,
+        allow_null=True,
+        default=None,
     )
     order_date = serializers.DateField(required=False)
     expected_completion_date = serializers.DateField(required=False, allow_null=True, default=None)

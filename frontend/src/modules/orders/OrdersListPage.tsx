@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
   FileSpreadsheet,
-  RefreshCw,
 } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate } from "@/lib/utils";
-import type { OrderStatus, OrderType } from "@/types/orders";
+import type { OrderStatus } from "@/types/orders";
 
 export function getOrderStatusBadgeVariant(
   status: OrderStatus,
@@ -50,7 +49,6 @@ export function OrdersListPage(): React.ReactElement {
 
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<OrderStatus | "">("");
-  const [orderTypeFilter, setOrderTypeFilter] = React.useState<OrderType | "">("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
   const [page, setPage] = React.useState(1);
@@ -60,13 +58,12 @@ export function OrdersListPage(): React.ReactElement {
     queryKey: [
       "orders",
       "list",
-      { search, statusFilter, orderTypeFilter, dateFrom, dateTo, page, pageSize },
+      { search, statusFilter, dateFrom, dateTo, page, pageSize },
     ],
     queryFn: () =>
       orderService.listOrders({
         search: search.trim() || undefined,
         status: statusFilter || undefined,
-        order_type: orderTypeFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         page,
@@ -86,28 +83,22 @@ export function OrdersListPage(): React.ReactElement {
     <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
       <PageHeader
         title="Orders"
-        subtitle="Customer orders and replacements"
+        subtitle="Customer orders and production tracking"
         actions={
-          <>
-            <Button variant="secondary" onClick={() => navigate("/orders/replacements/new")}>
-              <RefreshCw className="h-4 w-4" />
-              New Replacement Order
-            </Button>
-            <Button
-              onClick={() => navigate("/orders/new")}
-              data-testid="create-order-button"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              New Original Order
-            </Button>
-          </>
+          <Button
+            onClick={() => navigate("/orders/new")}
+            data-testid="create-order-button"
+          >
+            <FilePlus2 className="h-4 w-4" />
+            New Order
+          </Button>
         }
       />
 
       {/* Filters Card + Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="min-w-0 lg:col-span-2">
               <SearchInput
                 placeholder="Search order #, client, or item..."
@@ -123,21 +114,6 @@ export function OrdersListPage(): React.ReactElement {
                 aria-label="Search orders"
                 className="bg-white"
               />
-            </div>
-
-            <div className="min-w-0">
-              <Select
-                value={orderTypeFilter}
-                onChange={(e) => {
-                  setOrderTypeFilter(e.target.value as OrderType | "");
-                  setPage(1);
-                }}
-                aria-label="Filter by order type"
-              >
-                <option value="">All Order Types</option>
-                <option value="original">Original Orders</option>
-                <option value="replacement">Replacement Orders</option>
-              </Select>
             </div>
 
             <div className="min-w-0">
@@ -222,7 +198,6 @@ export function OrdersListPage(): React.ReactElement {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="px-4">Order #</TableHead>
-                    <TableHead className="px-2.5">Type</TableHead>
                     <TableHead className="px-2.5">Client</TableHead>
                     <TableHead className="px-2.5">Date</TableHead>
                     <TableHead className="px-2.5">Items</TableHead>
@@ -244,7 +219,7 @@ export function OrdersListPage(): React.ReactElement {
                         </Link>
                         {order.original_order && order.original_order_number ? (
                           <div className="mt-0.5 text-xs text-slate-500">
-                            Orig:{" "}
+                            Cont. of{" "}
                             <Link
                               to={`/orders/${order.original_order}`}
                               className="font-medium text-blue-600 hover:underline"
@@ -254,13 +229,10 @@ export function OrdersListPage(): React.ReactElement {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="px-2.5 text-[13px] text-slate-600 whitespace-nowrap">
-                        {order.order_type === "replacement" ? "Replacement" : "Original"}
-                      </TableCell>
                       <TableCell className="px-2.5">
                         <Link
                           to={`/clients/${order.client}`}
-                          className="block max-w-[145px] truncate font-medium text-slate-900 hover:text-blue-600 hover:underline"
+                          className="block max-w-[165px] truncate font-medium text-slate-900 hover:text-blue-600 hover:underline"
                           title={order.client_name}
                         >
                           {order.client_name}

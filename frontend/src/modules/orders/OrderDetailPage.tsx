@@ -297,7 +297,6 @@ export function OrderDetailPage(): React.ReactElement {
     );
   }
 
-  const isReplacement = order.order_type === "replacement";
   const userPermissions = user?.permissions || [];
   const isCancelled = order.status === "cancelled";
 
@@ -318,9 +317,6 @@ export function OrderDetailPage(): React.ReactElement {
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-slate-900 tabular-nums">
               {order.order_number}
             </h1>
-            <Badge variant={isReplacement ? "warning" : "neutral"}>
-              {order.order_type_label}
-            </Badge>
             <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
               {order.status_label}
             </Badge>
@@ -394,14 +390,14 @@ export function OrderDetailPage(): React.ReactElement {
                       onClick={() => {
                         setIsActionsMenuOpen(false);
                         navigate(
-                          `/orders/replacements/new?clientId=${order.client}&originalOrderId=${order.id}`,
+                          `/orders/new?clientId=${order.client}&continueOrderId=${order.id}`,
                         );
                       }}
                       className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                      data-testid="create-replacement-from-order-btn"
+                      data-testid="create-continuation-from-order-btn"
                     >
-                      <RefreshCw className="h-3.5 w-3.5 text-amber-600" />
-                      Create Replacement
+                      <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
+                      Continue in New Order
                     </button>
                   </>
                 )}
@@ -431,30 +427,30 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       </div>
 
-      {/* Replacement or Cancellation Banners */}
-      {isReplacement && order.original_order ? (
+      {/* Continuation or Cancellation Banners */}
+      {order.original_order && order.original_order_number ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-slate-800"
           data-testid="linked-original-banner"
         >
           <div className="flex items-center gap-2">
-            <RefreshCw className="h-3.5 w-3.5 text-amber-700" />
+            <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
             <span>
-              Replacement order linked to Original Order{" "}
+              Continuation of{" "}
               <Link
                 to={`/orders/${order.original_order}`}
-                className="font-mono font-bold text-blue-800 underline"
+                className="font-semibold text-blue-700 underline tabular-nums"
               >
                 {order.original_order_number}
               </Link>
-              . Original quantities remain separate.
+              . Tracked as a standalone new order while reusing carried-over remaining stock.
             </span>
           </div>
           <Link
             to={`/orders/${order.original_order}`}
-            className="inline-flex items-center gap-1 font-semibold text-blue-800 hover:underline"
+            className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
           >
-            View Original Order
+            View Previous Order
             <ExternalLink className="h-3 w-3" />
           </Link>
         </div>
@@ -471,7 +467,7 @@ export function OrderDetailPage(): React.ReactElement {
         <div className="grid grid-cols-2 divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-2 sm:px-5 sm:first:pl-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              {isReplacement ? "Replacement Qty" : "Ordered Quantity"}
+              Ordered Quantity
             </p>
             <div className="mt-1.5 flex items-baseline gap-1">
               <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
@@ -555,9 +551,9 @@ export function OrderDetailPage(): React.ReactElement {
             )}
           >
             <History className="h-3.5 w-3.5" />
-            History &amp; Replacements
+            History &amp; Extensions
             {order.replacement_orders.length > 0 && (
-              <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.2 text-[10.5px] font-semibold text-amber-800">
+              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.2 text-[10.5px] font-semibold text-blue-800">
                 {order.replacement_orders.length}
               </span>
             )}
@@ -811,86 +807,81 @@ export function OrderDetailPage(): React.ReactElement {
       )
     ) : null}
 
-      {/* 5. SECONDARY WORKSPACE: ORDER HISTORY & REPLACEMENTS */}
+      {/* 5. SECONDARY WORKSPACE: ORDER HISTORY & EXTENSIONS */}
       {activeView === "history" ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Linked Replacements */}
-          {!isReplacement ? (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-sm">
-                      <RefreshCw className="h-4 w-4 text-blue-700" />
-                      Linked Replacement Orders ({order.replacement_orders.length})
-                    </CardTitle>
-                    <CardDescription>
-                      Replacement orders referencing {order.order_number}
-                    </CardDescription>
-                  </div>
-                  {!isCancelled ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        navigate(
-                          `/orders/replacements/new?clientId=${order.client}&originalOrderId=${order.id}`,
-                        )
-                      }
-                      className="text-xs"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add Replacement
-                    </Button>
-                  ) : null}
+          {/* Linked Continuation Orders */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <RefreshCw className="h-4 w-4 text-blue-600" />
+                    Continuation Orders ({order.replacement_orders.length})
+                  </CardTitle>
+                  <CardDescription>
+                    Follow-up orders continuing from {order.order_number}
+                  </CardDescription>
                 </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                {order.replacement_orders.length === 0 ? (
-                  <p className="p-6 text-center text-xs text-slate-500">
-                    No replacement orders linked to this original order.
-                  </p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Order #</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead className="text-right">Qty</TableHead>
-                        <TableHead>Status</TableHead>
+                {!isCancelled ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      navigate(
+                        `/orders/new?clientId=${order.client}&continueOrderId=${order.id}`,
+                      )
+                    }
+                    className="text-xs"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Continue Order
+                  </Button>
+                ) : null}
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {order.replacement_orders.length === 0 ? (
+                <p className="p-6 text-center text-xs text-slate-500">
+                  No follow-up orders linked to this order.
+                </p>
+              ) : (
+                <Table embedded>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order #</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {order.replacement_orders.map((rep) => (
+                      <TableRow key={rep.id}>
+                        <TableCell className="text-xs font-semibold text-blue-600 tabular-nums">
+                          <Link to={`/orders/${rep.id}`} className="hover:underline">
+                            {rep.order_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-xs">{formatShortDate(rep.order_date)}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {rep.total_ordered_quantity.toLocaleString("en-IN")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge dot variant={getOrderStatusBadgeVariant(rep.status)}>
+                            {rep.status_label}
+                          </Badge>
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {order.replacement_orders.map((rep) => (
-                        <TableRow key={rep.id}>
-                          <TableCell className="font-mono text-xs font-semibold text-blue-700">
-                            <Link to={`/orders/${rep.id}`} className="hover:underline">
-                              {rep.order_number}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="text-xs">{rep.order_date}</TableCell>
-                          <TableCell className="text-right font-mono text-xs">
-                            {rep.total_ordered_quantity.toLocaleString("en-IN")}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={getOrderStatusBadgeVariant(rep.status)}
-                              className="text-[11px]"
-                            >
-                              {rep.status_label}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-          ) : null}
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Status Audit Trail */}
-          <Card className={isReplacement ? "lg:col-span-2" : ""}>
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm">
                 <History className="h-4 w-4 text-slate-600" />

@@ -10,6 +10,8 @@ export interface ClientRecord {
   archived_at: string | null;
   archive_reason: string;
   order_count: number;
+  active_order_count?: number;
+  completed_order_count?: number;
   original_order_count: number;
   replacement_order_count: number;
   last_order_date: string | null;

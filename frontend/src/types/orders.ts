@@ -111,6 +111,10 @@ export interface OrderItemRecord {
   original_ordered_quantity: number;
   replacement_quantity: number;
   allocated_from_surplus_quantity?: number;
+  production_required_quantity?: number;
+  available_surplus_quantity?: number;
+  carried_out_surplus_quantity?: number;
+  total_stock_pool_quantity?: number;
   prepared_quantity: number;
   dispatched_quantity: number;
   replacement_dispatched_quantity: number;
@@ -189,6 +193,8 @@ export interface OrderListSummaryItem {
   category_label: string;
   ordered_quantity: number;
   dispatched_quantity: number;
+  allocated_from_surplus_quantity?: number;
+  available_surplus_quantity?: number;
 }
 
 export interface OrderListItem {
@@ -253,6 +259,9 @@ export interface CreateOrderItemInput {
   item_name: string;
   category: ItemCategory;
   ordered_quantity: number;
+  original_item?: string | null;
+  allocate_from_surplus_quantity?: number;
+  use_remaining_surplus?: boolean;
   card_orientation?: CardOrientation;
   card_printing?: CardPrintingSide;
   card_type_option?: string | null;
@@ -273,6 +282,7 @@ export interface CreateOrderItemInput {
 export interface CreateOrderPayload {
   client_id?: string | null;
   client_name?: string;
+  original_order?: string | null;
   order_date?: string;
   expected_completion_date?: string | null;
   status?: "draft" | "confirmed";

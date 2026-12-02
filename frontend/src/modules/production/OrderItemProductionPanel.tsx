@@ -404,10 +404,18 @@ export function OrderItemProductionPanel({
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
-          <p className="text-[12.5px] font-medium text-slate-500">Required Qty</p>
-          <p className="mt-1 font-mono text-base font-bold text-slate-900">
+          <p className="text-[12.5px] font-medium text-slate-500">
+            {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? "Net To Produce" : "Required Qty"}
+          </p>
+          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
             {job.required_quantity.toLocaleString("en-IN")}
           </p>
+          {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? (
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {job.item.ordered_quantity.toLocaleString("en-IN")} ordered &minus;{" "}
+              {job.item.allocated_from_surplus_quantity} prev
+            </p>
+          ) : null}
         </div>
         <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Successful Printed</p>

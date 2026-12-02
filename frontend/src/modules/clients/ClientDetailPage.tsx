@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Edit3,
   FilePlus2,
-  RefreshCw,
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
 import { ApiClientError } from "@/services/apiClient";
@@ -56,7 +55,6 @@ export function ClientDetailPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
-  const [activeTab, setActiveTab] = React.useState<"all" | "original" | "replacement">("all");
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
@@ -78,10 +76,9 @@ export function ClientDetailPage(): React.ReactElement {
     isLoading: isOrdersLoading,
     isError: isOrdersError,
   } = useQuery({
-    queryKey: ["clients", "orders", clientId, activeTab, page, pageSize],
+    queryKey: ["clients", "orders", clientId, page, pageSize],
     queryFn: () =>
       clientService.listClientOrders(clientId!, {
-        order_type: activeTab === "all" ? undefined : activeTab,
         page,
         page_size: pageSize,
       }),
@@ -203,69 +200,48 @@ export function ClientDetailPage(): React.ReactElement {
             </Button>
 
             {!client.is_archived ? (
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => navigate(`/orders/replacements/new?clientId=${client.id}`)}
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  New Replacement
-                </Button>
-                <Button onClick={() => navigate(`/orders/new?clientId=${client.id}`)}>
-                  <FilePlus2 className="h-4 w-4" />
-                  New Original Order
-                </Button>
-              </>
+              <Button onClick={() => navigate(`/orders/new?clientId=${client.id}`)}>
+                <FilePlus2 className="h-4 w-4" />
+                New Order
+              </Button>
             ) : null}
           </>
         }
       />
 
-      {/* Quantity & Order Summary Metrics */}
-      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
+      {/* Order Summary Metrics */}
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4">
         <Card>
           <CardContent className="p-4 sm:p-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Total Associated Orders
+              Total Orders
             </p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
               {client.order_count}
             </p>
-            <p className="mt-1 text-xs text-slate-500 tabular-nums">
-              {client.original_order_count} Original &bull; {client.replacement_order_count} Replacement
-            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-4 sm:p-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Original Ordered Qty
+              Active Orders
             </p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-              {client.total_original_ordered_quantity.toLocaleString("en-IN")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4 sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Replacement Ordered Qty
-            </p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-amber-700 tabular-nums">
-              {client.total_replacement_ordered_quantity.toLocaleString("en-IN")}
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-blue-600 tabular-nums">
+              {client.active_order_count ??
+                orders.filter((o) => o.status !== "completed" && o.status !== "cancelled").length}
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="col-span-2 sm:col-span-1">
           <CardContent className="p-4 sm:p-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Total Dispatched Qty
+              Completed Orders
             </p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">
-              {client.total_dispatched_quantity.toLocaleString("en-IN")}
+              {client.completed_order_count ??
+                orders.filter((o) => o.status === "completed").length}
             </p>
           </CardContent>
         </Card>
@@ -274,35 +250,7 @@ export function ClientDetailPage(): React.ReactElement {
       {/* Order History Section */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <CardTitle>Order History</CardTitle>
-
-            <div className="inline-flex flex-wrap items-center self-start rounded-lg bg-slate-100 p-0.5 sm:self-auto">
-              {(
-                [
-                  { id: "all", label: `All Orders (${client.order_count})` },
-                  { id: "original", label: `Original (${client.original_order_count})` },
-                  { id: "replacement", label: `Replacements (${client.replacement_order_count})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setPage(1);
-                  }}
-                  className={`rounded-md px-3 py-1 text-[13px] font-medium transition-all ${
-                    activeTab === tab.id
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <CardTitle>Order History ({client.order_count})</CardTitle>
         </CardHeader>
 
         <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
@@ -319,7 +267,7 @@ export function ClientDetailPage(): React.ReactElement {
               {orders.length === 0 ? (
                 <div className="px-4 py-10 text-center">
                   <p className="text-sm font-medium text-slate-700">
-                    No {activeTab === "all" ? "" : activeTab} orders recorded for this client yet.
+                    No orders recorded for this client yet.
                   </p>
                 </div>
               ) : (
@@ -331,7 +279,6 @@ export function ClientDetailPage(): React.ReactElement {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-5">Order #</TableHead>
-                      <TableHead className="px-3">Type</TableHead>
                       <TableHead className="px-3">Order Date</TableHead>
                       <TableHead className="px-3">Items Summary</TableHead>
                       <TableHead className="px-3">Status</TableHead>
@@ -350,7 +297,7 @@ export function ClientDetailPage(): React.ReactElement {
                         </Link>
                         {order.original_order && order.original_order_number ? (
                           <div className="mt-0.5 text-xs text-slate-500">
-                            Ref:{" "}
+                            Cont. of{" "}
                             <Link
                               to={`/orders/${order.original_order}`}
                               className="font-medium text-blue-600 hover:underline"
@@ -359,9 +306,6 @@ export function ClientDetailPage(): React.ReactElement {
                             </Link>
                           </div>
                         ) : null}
-                      </TableCell>
-                      <TableCell className="px-3 text-[13px] text-slate-600 whitespace-nowrap">
-                        {order.order_type_label}
                       </TableCell>
                       <TableCell className="px-3 text-[13px] text-slate-700 whitespace-nowrap">
                         {formatShortDate(order.order_date)}

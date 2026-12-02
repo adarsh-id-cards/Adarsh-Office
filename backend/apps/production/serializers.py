@@ -118,6 +118,7 @@ class ProductionOrderItemContextSerializer(serializers.ModelSerializer):
     replacement_reason_label = serializers.CharField(
         source="get_replacement_reason_display", read_only=True
     )
+    available_surplus_quantity = serializers.IntegerField(read_only=True)
 
     card_type_option_detail = CatalogOptionSerializer(source="card_type_option", read_only=True)
     lanyard_size_option_detail = CatalogOptionSerializer(
@@ -145,6 +146,8 @@ class ProductionOrderItemContextSerializer(serializers.ModelSerializer):
             "category",
             "category_label",
             "ordered_quantity",
+            "allocated_from_surplus_quantity",
+            "available_surplus_quantity",
             "prepared_quantity",
             "dispatched_quantity",
             "remaining_quantity",

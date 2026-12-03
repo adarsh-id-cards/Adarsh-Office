@@ -858,7 +858,6 @@ export function OrderItemWorkflowTable({
                         </div>
                         <OrderItemProductionPanel
                           jobId={job.id}
-                          showAssembly={false}
                           showHistory={true}
                         />
                       </div>

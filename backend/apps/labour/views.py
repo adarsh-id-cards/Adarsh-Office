@@ -233,35 +233,3 @@ class LabourerJobsView(APIView):
         data = LabourMakingAssignmentSerializer(qs, many=True).data
         return Response({"count": len(data), "results": data}, status=status.HTTP_200_OK)
 
-
-class LabourAssignmentListView(APIView):
-    """GET `/api/v1/labourers/assignments/` — all work items assigned to labourers."""
-
-    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
-    required_permission = "labour.view"
-
-    def get(self, request: Request) -> Response:
-        qs = _build_assignments_queryset()
-
-        labourer_id = (request.query_params.get("labourer") or "").strip()
-        if labourer_id:
-            qs = qs.filter(labourer_id=labourer_id)
-
-        status_filter = (request.query_params.get("status") or "").strip().lower()
-        if status_filter == "active":
-            qs = qs.exclude(status=MakingStatus.COMPLETED)
-        elif status_filter == "completed":
-            qs = qs.filter(status=MakingStatus.COMPLETED)
-
-        search = (request.query_params.get("search") or "").strip()
-        if search:
-            qs = qs.filter(
-                Q(production_job__order_item__order__order_number__icontains=search)
-                | Q(production_job__order_item__order__client__name__icontains=search)
-                | Q(production_job__order_item__item_name__icontains=search)
-                | Q(labourer__name__icontains=search)
-                | Q(notes__icontains=search)
-            )
-
-        data = LabourMakingAssignmentSerializer(qs, many=True).data
-        return Response({"count": len(data), "results": data}, status=status.HTTP_200_OK)

@@ -70,20 +70,4 @@ export const labourService = {
       { method: "GET" },
     );
   },
-
-  async listAssignments(params?: {
-    labourer?: string;
-    status?: "active" | "completed" | "all";
-    search?: string;
-  }): Promise<{ count: number; results: LabourMakingAssignmentRecord[] }> {
-    const sp = new URLSearchParams();
-    if (params?.labourer) sp.set("labourer", params.labourer);
-    if (params?.status) sp.set("status", params.status);
-    if (params?.search) sp.set("search", params.search);
-    const qs = sp.toString();
-    return apiRequest<{ count: number; results: LabourMakingAssignmentRecord[] }>(
-      qs ? `/labourers/assignments/?${qs}` : "/labourers/assignments/",
-      { method: "GET" },
-    );
-  },
 };

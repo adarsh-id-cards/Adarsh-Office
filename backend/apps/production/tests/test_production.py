@@ -8,7 +8,6 @@ from apps.accounts.models import RolePermission, User, UserRole
 from apps.catalog.models import ApplicableProduct, CatalogCategory, CatalogOption
 from apps.production.models import (
     AssemblyStatus,
-    DesignStatus,
     PrintingStatus,
     ProductionJob,
     ProductionStage,

@@ -94,7 +94,6 @@ vi.mock("@/services/labourService", () => ({
     getLabourer: vi.fn(),
     updateLabourer: vi.fn(),
     getLabourerJobs: vi.fn(),
-    listAssignments: vi.fn().mockResolvedValue({ count: 0, results: [] }),
   },
 }));
 

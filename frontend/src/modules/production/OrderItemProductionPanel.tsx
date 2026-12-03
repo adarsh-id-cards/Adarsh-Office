@@ -44,14 +44,12 @@ import type { MakingLocation } from "@/types/production";
 
 interface OrderItemProductionPanelProps {
   jobId: string;
-  showAssembly?: boolean;
   showHistory?: boolean;
   onJobLoaded?: (jobTitle: string) => void;
 }
 
 export function OrderItemProductionPanel({
   jobId,
-  showAssembly = true,
   showHistory = true,
   onJobLoaded,
 }: OrderItemProductionPanelProps): React.ReactElement {
@@ -691,8 +689,7 @@ export function OrderItemProductionPanel({
       </Card>
 
       {/* STEP 2 & 3: MAKING (IN OFFICE / BY LABOUR) & COMPLETION */}
-      {showAssembly || true ? (
-        <Card>
+      <Card>
           <CardHeader className="py-3.5">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <CardTitle className="flex items-center gap-2 text-sm">
@@ -1013,7 +1010,6 @@ export function OrderItemProductionPanel({
             )}
           </CardContent>
         </Card>
-      ) : null}
 
       <Card>
         <CardHeader className="py-3.5">

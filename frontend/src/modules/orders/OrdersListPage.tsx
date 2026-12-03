@@ -29,24 +29,6 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
 import type { OrderStatus } from "@/types/orders";
 
-export function getOrderStatusBadgeVariant(
-  status: OrderStatus,
-): "default" | "neutral" | "success" | "warning" | "destructive" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "confirmed":
-    case "in_progress":
-      return "default";
-    case "partially_completed":
-      return "warning";
-    case "cancelled":
-      return "destructive";
-    default:
-      return "neutral";
-  }
-}
-
 export function OrdersListPage(): React.ReactElement {
   const navigate = useNavigate();
 

@@ -1,21 +1,37 @@
-"""API views for retrieving configurable product specification catalogs."""
+"""API views for retrieving and creating configurable product specification catalogs."""
+import uuid
+
 from django.db.models import QuerySet
-from rest_framework import generics, permissions
+from django.utils.text import slugify
+from rest_framework import generics, permissions, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import HasModulePermission
+from apps.audit_logs.services import record_audit_log
 
-from .models import CatalogCategory, CatalogOption
-from .serializers import CatalogOptionSerializer
+from .models import ApplicableProduct, CatalogCategory, CatalogOption
+from .serializers import CatalogOptionCreateSerializer, CatalogOptionSerializer
+
+
+DEFAULT_APPLICABLE_BY_CATEGORY = {
+    CatalogCategory.CARD_TYPE: ApplicableProduct.ID_CARD,
+    CatalogCategory.LANYARD_SIZE: ApplicableProduct.LANYARD,
+    CatalogCategory.HOOK: ApplicableProduct.LANYARD,
+    CatalogCategory.HOLDER: ApplicableProduct.BOTH,
+    CatalogCategory.ACCESSORY: ApplicableProduct.BOTH,
+}
 
 
 class CatalogOverviewAPIView(APIView):
-    """Return all active catalog options grouped by specification category (`GET /api/v1/catalog/`)."""
+    """GET all active catalog options or POST a custom option (`GET/POST /api/v1/catalog/`)."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
-    required_permission = "orders.view"
+
+    @property
+    def required_permission(self) -> str:
+        return "orders.manage" if self.request.method == "POST" else "orders.view"
 
     def get(self, request: Request, *args, **kwargs) -> Response:
         options = CatalogOption.objects.active().order_by("category", "sort_order", "name")
@@ -41,6 +57,49 @@ class CatalogOverviewAPIView(APIView):
                 grouped[bucket].append(item)
 
         return Response(grouped)
+
+    def post(self, request: Request, *args, **kwargs) -> Response:
+        serializer = CatalogOptionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        v = serializer.validated_data
+
+        category = v["category"]
+        name = " ".join(v["name"].strip().split())
+        existing = CatalogOption.objects.active().filter(
+            category=category,
+            name__iexact=name,
+        ).first()
+        if existing is not None:
+            return Response(CatalogOptionSerializer(existing).data, status=status.HTTP_200_OK)
+
+        applicable_to = v.get("applicable_to") or DEFAULT_APPLICABLE_BY_CATEGORY.get(
+            category, ApplicableProduct.BOTH
+        )
+        batch_capacity = v.get("batch_capacity")
+        if category == CatalogCategory.LANYARD_SIZE and batch_capacity is None:
+            batch_capacity = 30
+
+        base_slug = slugify(name)[:32] or "item"
+        code = f"custom_{category}_{base_slug}_{uuid.uuid4().hex[:6]}"
+        option = CatalogOption.objects.create(
+            category=category,
+            code=code,
+            name=name,
+            description=(v.get("description") or "").strip(),
+            applicable_to=applicable_to,
+            sort_order=100,
+            batch_capacity=batch_capacity,
+        )
+        record_audit_log(
+            action="catalog_option_created",
+            module="orders",
+            summary=f"Added custom {option.get_category_display()} option '{option.name}'.",
+            actor=request.user,
+            target_type="CatalogOption",
+            target_id=str(option.id),
+            request=request,
+        )
+        return Response(CatalogOptionSerializer(option).data, status=status.HTTP_201_CREATED)
 
 
 class CardTypeCatalogListAPIView(generics.ListAPIView):

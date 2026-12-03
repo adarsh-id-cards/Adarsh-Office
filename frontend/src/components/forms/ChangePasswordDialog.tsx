@@ -2,7 +2,7 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/FormField";
@@ -76,11 +76,12 @@ export function ChangePasswordDialog({
   };
 
   return (
-    <Dialog
+    <Drawer
       open={open}
       onOpenChange={onOpenChange}
       title="Change Account Password"
       description="Update your Pro Office password. Your active session will remain signed in."
+      size="sm"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         {serverError ? (
@@ -147,6 +148,6 @@ export function ChangePasswordDialog({
           </Button>
         </div>
       </form>
-    </Dialog>
+    </Drawer>
   );
 }

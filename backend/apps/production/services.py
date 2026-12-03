@@ -316,7 +316,11 @@ def sync_order_and_item_from_production(job: ProductionJob, actor: Any = None) -
         )
 
 
-def _ensure_order_eligible_for_production(job: ProductionJob) -> None:
+def _ensure_order_eligible_for_production(
+    job: ProductionJob,
+    *,
+    allow_completed: bool = False,
+) -> None:
     order = job.order_item.order
     if order.status == OrderStatus.CANCELLED:
         raise DRFValidationError("Cannot perform production actions on a cancelled order.")
@@ -324,7 +328,7 @@ def _ensure_order_eligible_for_production(job: ProductionJob) -> None:
         raise DRFValidationError(
             "Order is currently in Draft status. Confirm the order before starting production."
         )
-    if job.is_production_completed:
+    if not allow_completed and job.is_production_completed:
         raise DRFValidationError(
             "Production is already marked completed for this item and cannot be modified."
         )
@@ -1595,6 +1599,9 @@ def update_making_stage(
             request=request,
         )
     sync_order_and_item_from_production(locked_job, actor=auth_actor)
+    from apps.labour.services import sync_material_consumption_for_job
+
+    sync_material_consumption_for_job(locked_job, actor=auth_actor)
     return locked_job
 
 
@@ -1617,6 +1624,9 @@ def _mark_all_making_assignments_completed(job: ProductionJob, now: Any) -> None
             assigned_at=job.making_assigned_at or now,
             completed_at=now,
         )
+    from apps.labour.services import sync_material_consumption_for_job
+
+    sync_material_consumption_for_job(job)
 
 
 def _making_target_quantity(job: ProductionJob) -> int:
@@ -1666,6 +1676,9 @@ def _sync_job_from_making_assignments(
             job.current_stage = ProductionStage.PRINTING
         job.save()
         sync_order_and_item_from_production(job, actor=auth_actor)
+        from apps.labour.services import sync_material_consumption_for_job
+
+        sync_material_consumption_for_job(job, actor=auth_actor)
         return job
 
     total_qty = sum(a.quantity for a in assignments)
@@ -1738,6 +1751,9 @@ def _sync_job_from_making_assignments(
 
     job.save()
     sync_order_and_item_from_production(job, actor=auth_actor)
+    from apps.labour.services import sync_material_consumption_for_job
+
+    sync_material_consumption_for_job(job, actor=auth_actor)
     return job
 
 
@@ -1910,7 +1926,14 @@ def update_single_making_assignment_status(
         .get(pk=assignment.pk)
     )
     locked_job = ProductionJob.objects.select_for_update().get(pk=locked_asg.production_job_id)
-    _ensure_order_eligible_for_production(locked_job)
+    _ensure_order_eligible_for_production(
+        locked_job,
+        allow_completed=(
+            locked_asg.status == MakingStatus.COMPLETED
+            and target_status != MakingStatus.COMPLETED
+            and locked_job.order_item.dispatched_quantity == 0
+        ),
+    )
 
     if target_status not in {
         MakingStatus.NOT_STARTED,

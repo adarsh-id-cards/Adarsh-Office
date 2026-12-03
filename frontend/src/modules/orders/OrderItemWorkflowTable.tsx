@@ -4,10 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
   Check,
-  ChevronDown,
   CreditCard,
   Edit3,
   HardHat,
+  PanelRightOpen,
   Printer,
   Ribbon,
   RotateCcw,
@@ -18,6 +18,7 @@ import { productionService } from "@/services/productionService";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
 import {
   Table,
   TableBody,
@@ -226,6 +227,14 @@ export function OrderItemWorkflowTable({
       });
     },
   });
+
+  const detailsItem = React.useMemo(
+    () =>
+      order.items.find(
+        (item) => Boolean(expandedItemLines[item.line_number]) && Boolean(item.production_job),
+      ) || null,
+    [order.items, expandedItemLines],
+  );
 
   return (
     <>
@@ -814,7 +823,7 @@ export function OrderItemWorkflowTable({
                   </TableCell>
 
                   {/* Details */}
-                  <TableCell className="w-20 px-2.5 text-right">
+                  <TableCell className="w-24 px-2.5 text-right">
                     {job ? (
                       <Button
                         size="sm"
@@ -822,53 +831,44 @@ export function OrderItemWorkflowTable({
                         onClick={() => onToggleItemExpansion(item.line_number)}
                         data-testid={`open-production-job-${item.line_number}`}
                         className={cn(
-                          "h-7 gap-1 rounded-[6px] px-2.5 text-xs font-medium transition-all",
+                          "h-7 gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-all",
                           isExpanded && "border-blue-300 bg-blue-50 font-semibold text-blue-800",
                         )}
                       >
-                        <Printer className="h-3 w-3" />
-                        <span>{isExpanded ? "Close" : "Details"}</span>
-                        <ChevronDown
-                          className={cn(
-                            "h-3 w-3 transition-transform",
-                            isExpanded && "rotate-180",
-                          )}
-                        />
+                        <PanelRightOpen className="h-3.5 w-3.5" />
+                        <span>Details</span>
                       </Button>
                     ) : null}
                   </TableCell>
                 </TableRow>
-
-                {isExpanded && job ? (
-                  <TableRow className="border-b border-slate-200 bg-slate-50/50">
-                    <TableCell colSpan={8} className="p-3.5 pt-2">
-                      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm animate-in fade-in-0 duration-200">
-                        <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                            {item.item_name} &bull; Order Step Details
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => onToggleItemExpansion(item.line_number)}
-                            className="h-6 px-2 text-xs text-slate-500 hover:text-slate-800"
-                          >
-                            Close Details
-                          </Button>
-                        </div>
-                        <OrderItemProductionPanel
-                          jobId={job.id}
-                          showHistory={true}
-                        />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
               </React.Fragment>
             );
           })}
         </TableBody>
       </Table>
+
+      <Drawer
+        open={Boolean(detailsItem?.production_job)}
+        onOpenChange={(open) => {
+          if (!open && detailsItem) {
+            onToggleItemExpansion(detailsItem.line_number);
+          }
+        }}
+        title={detailsItem ? `${detailsItem.item_name} — Order Step Details` : "Order Step Details"}
+        description={
+          detailsItem
+            ? `Line #${detailsItem.line_number} • ${detailsItem.ordered_quantity.toLocaleString("en-IN")} pcs ordered`
+            : undefined
+        }
+        size="xl"
+      >
+        {detailsItem?.production_job ? (
+          <OrderItemProductionPanel
+            jobId={detailsItem.production_job.id}
+            showHistory={true}
+          />
+        ) : null}
+      </Drawer>
 
       <MakingAssignmentDialog
         open={makingModalState.open}

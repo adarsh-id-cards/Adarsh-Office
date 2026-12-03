@@ -9,6 +9,47 @@ export interface RequiredMaterialLine {
   name: string;
   quantity: number;
   unit: string;
+  on_hand_quantity?: number;
+  more_to_give_quantity?: number;
+}
+
+export interface LabourMaterialBalance {
+  key: string;
+  name: string;
+  unit: string;
+  is_custom: boolean;
+  required_quantity: number;
+  on_hand_quantity: number;
+  total_given_quantity: number;
+  total_returned_quantity: number;
+  total_used_quantity: number;
+  more_to_give_quantity: number;
+  extra_on_hand_quantity: number;
+}
+
+export type MaterialTransactionType = "given" | "returned" | "used";
+
+export interface LabourMaterialTransactionRecord {
+  id: string;
+  labourer: string;
+  transaction_type: MaterialTransactionType;
+  transaction_type_label: string;
+  material_name: string;
+  unit: string;
+  quantity: number;
+  production_job: string | null;
+  order_number: string;
+  item_name: string;
+  notes: string;
+  recorded_at: string;
+  created_by_username: string;
+  created_at: string;
+}
+
+export interface LabourMaterialsLedgerResponse {
+  balances: LabourMaterialBalance[];
+  transactions: LabourMaterialTransactionRecord[];
+  suggested_units: string[];
 }
 
 export interface LabourerActiveJobSummary {
@@ -42,6 +83,7 @@ export interface LabourerRecord {
   active_pieces_count: number;
   active_jobs?: LabourerActiveJobSummary[];
   active_materials_summary?: RequiredMaterialLine[];
+  material_balances?: LabourMaterialBalance[];
   created_at: string;
   updated_at: string;
 }

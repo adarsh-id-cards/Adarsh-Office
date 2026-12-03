@@ -111,3 +111,127 @@ class Labourer(TimeStampedUUIDModel, ArchivableModel):
             self.is_active = False
         self.full_clean()
         super().save(*args, **kwargs)
+
+
+def clean_material_text(raw_value: str) -> str:
+    if not raw_value:
+        return ""
+    return " ".join(raw_value.strip().split())
+
+
+def normalize_material_text(raw_value: str) -> str:
+    return clean_material_text(raw_value).lower()
+
+
+class MaterialTransactionType(models.TextChoices):
+    GIVEN = "given", "Given to Labour"
+    RETURNED = "returned", "Returned / Deducted"
+    USED = "used", "Used on Completed Order"
+
+
+class LabourMaterialTransaction(TimeStampedUUIDModel):
+    """Ledger entry tracking custom & order raw materials given to, returned by, or used by a labourer."""
+
+    labourer = models.ForeignKey(
+        Labourer,
+        on_delete=models.CASCADE,
+        related_name="material_transactions",
+    )
+    transaction_type = models.CharField(
+        max_length=16,
+        choices=MaterialTransactionType.choices,
+        default=MaterialTransactionType.GIVEN,
+        db_index=True,
+    )
+    material_name = models.CharField(
+        max_length=150,
+        help_text="Custom or order-derived raw material name.",
+    )
+    normalized_name = models.CharField(
+        max_length=150,
+        db_index=True,
+        editable=False,
+    )
+    unit = models.CharField(
+        max_length=32,
+        default="pcs",
+        help_text="Custom or standard unit (e.g. pcs, rolls, meters, kg, boxes).",
+    )
+    normalized_unit = models.CharField(
+        max_length=32,
+        default="pcs",
+        db_index=True,
+        editable=False,
+    )
+    quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Positive quantity given, returned, or consumed.",
+    )
+    production_job = models.ForeignKey(
+        "production.ProductionJob",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="labour_material_transactions",
+    )
+    making_assignment = models.ForeignKey(
+        "production.MakingAssignment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="material_transactions",
+    )
+    notes = models.TextField(blank=True, default="")
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_labour_materials",
+    )
+
+    class Meta:
+        db_table = "pro_office_labour_material_transactions"
+        ordering = ["-recorded_at", "-created_at"]
+        indexes = [
+            models.Index(
+                fields=["labourer", "normalized_name", "normalized_unit"],
+                name="idx_lab_mat_lookup",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0),
+                name="ck_labour_material_qty_gt_zero",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(normalized_name=""),
+                name="ck_labour_material_name_non_empty",
+            ),
+        ]
+        verbose_name = "Labour Material Transaction"
+        verbose_name_plural = "Labour Material Transactions"
+
+    def __str__(self) -> str:
+        return f"{self.labourer.name}: {self.get_transaction_type_display()} {self.quantity} {self.unit} {self.material_name}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.material_name = clean_material_text(self.material_name)
+        self.normalized_name = normalize_material_text(self.material_name)
+        self.unit = clean_material_text(self.unit) or "pcs"
+        self.normalized_unit = normalize_material_text(self.unit) or "pcs"
+        if not self.normalized_name:
+            raise ValidationError({"material_name": "Material name cannot be blank."})
+        if self.quantity is None or self.quantity <= 0:
+            raise ValidationError({"quantity": "Quantity must be greater than zero."})
+
+    def save(self, *args, **kwargs) -> None:
+        self.material_name = clean_material_text(self.material_name)
+        self.normalized_name = normalize_material_text(self.material_name)
+        self.unit = clean_material_text(self.unit) or "pcs"
+        self.normalized_unit = normalize_material_text(self.unit) or "pcs"
+        self.full_clean()
+        super().save(*args, **kwargs)

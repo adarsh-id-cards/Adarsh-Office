@@ -29,12 +29,24 @@ from .serializers import (
     ReplacementOrderCreateSerializer,
 )
 from .services import (
+    compute_order_stage,
     create_original_order,
     create_replacement_order,
     get_pending_remaining_by_client_summary,
     sync_order_status_after_item_dispatch,
     transition_order_status,
 )
+
+VALID_ORDER_STAGE_KEYS = {
+    "draft",
+    "in_queue",
+    "in_printing",
+    "in_making",
+    "ready_to_dispatch",
+    "partial_dispatch",
+    "completed",
+    "cancelled",
+}
 
 
 def build_order_list_queryset() -> QuerySet[Order]:
@@ -138,6 +150,25 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
     status_param = (params.get("status") or "").strip()
     if status_param:
         queryset = queryset.filter(status=status_param)
+
+    stage_param = (params.get("stage") or "").strip()
+    if stage_param:
+        if stage_param not in VALID_ORDER_STAGE_KEYS:
+            raise DRFValidationError({"stage": "Invalid order stage filter."})
+        if stage_param == "draft":
+            queryset = queryset.filter(status=OrderStatus.DRAFT)
+        elif stage_param == "cancelled":
+            queryset = queryset.filter(status=OrderStatus.CANCELLED)
+        else:
+            candidates = queryset.exclude(
+                status__in=[OrderStatus.DRAFT, OrderStatus.CANCELLED]
+            )
+            matching_ids = [
+                order.id
+                for order in candidates
+                if compute_order_stage(order)["stage_key"] == stage_param
+            ]
+            queryset = queryset.filter(id__in=matching_ids)
 
     order_type = (params.get("order_type") or "").strip()
     if order_type:

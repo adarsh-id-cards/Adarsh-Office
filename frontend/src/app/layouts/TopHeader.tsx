@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
+import { getOrderStageBadgeVariant } from "@/lib/utils";
 
 function resolveBreadcrumbTitle(pathname: string, fallback: string): string {
   if (pathname === "/orders/new") return "New Order";
@@ -211,9 +212,13 @@ export function TopHeader(): React.ReactElement {
                               <span className="font-semibold tabular-nums">{o.order_number}</span>
                               <span className="truncate text-slate-500">{o.client_name}</span>
                             </span>
-                            <span className="ml-2 shrink-0 text-xs text-slate-500">
-                              {o.status_label}
-                            </span>
+                            <Badge
+                              dot
+                              variant={getOrderStageBadgeVariant(o.stage_key, o.status)}
+                              className="ml-2 shrink-0"
+                            >
+                              {o.stage_label || o.status_label}
+                            </Badge>
                           </Link>
                         ))}
                       </div>

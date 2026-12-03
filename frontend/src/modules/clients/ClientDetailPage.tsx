@@ -14,7 +14,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -213,7 +213,12 @@ export function ClientDetailPage(): React.ReactElement {
             </p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-blue-600 tabular-nums">
               {client.active_order_count ??
-                orders.filter((o) => o.status !== "completed" && o.status !== "cancelled").length}
+                orders.filter(
+                  (o) =>
+                    o.stage_key !== "completed" &&
+                    o.status !== "completed" &&
+                    o.status !== "cancelled",
+                ).length}
             </p>
           </CardContent>
         </Card>
@@ -225,7 +230,8 @@ export function ClientDetailPage(): React.ReactElement {
             </p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">
               {client.completed_order_count ??
-                orders.filter((o) => o.status === "completed").length}
+                orders.filter((o) => o.stage_key === "completed" || o.status === "completed")
+                  .length}
             </p>
           </CardContent>
         </Card>
@@ -338,8 +344,8 @@ export function ClientDetailPage(): React.ReactElement {
         </CardContent>
       </Card>
 
-      {/* Rename Client Dialog */}
-      <Dialog
+      {/* Rename Client Drawer */}
+      <Drawer
         open={isRenameOpen}
         onOpenChange={(nextOpen) => {
           setIsRenameOpen(nextOpen);
@@ -349,6 +355,7 @@ export function ClientDetailPage(): React.ReactElement {
         }}
         title="Rename Client"
         description="Update the display name for this client."
+        size="sm"
       >
         <form
           onSubmit={(e) => {
@@ -383,7 +390,7 @@ export function ClientDetailPage(): React.ReactElement {
             </Button>
           </div>
         </form>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

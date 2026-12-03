@@ -927,3 +927,214 @@ class TestOrdersAndReplacements:
 
         o2_after_chain = self.api.get(reverse("v1:order-detail", kwargs={"pk": o2["id"]})).json()
         assert o2_after_chain["items"][0]["available_surplus_quantity"] == 21
+
+    def test_filter_orders_by_operational_stage(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        queue_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Stage Queue School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Queue Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 100,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert queue_res.status_code == status.HTTP_201_CREATED
+        queue_order = queue_res.json()
+        assert queue_order["stage_key"] == "in_queue"
+        assert queue_order["stage_label"] == "In Queue"
+
+        # Invalid stage key rejected cleanly
+        bad_res = self.api.get(order_url, {"stage": "not_a_real_stage"})
+        assert bad_res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Filtering by in_queue returns queue_order
+        in_queue_res = self.api.get(order_url, {"stage": "in_queue"})
+        assert in_queue_res.status_code == status.HTTP_200_OK
+        assert any(r["id"] == queue_order["id"] for r in in_queue_res.json()["results"])
+
+        # Mark printing complete -> order moves to in_making ("At Making")
+        job_id = queue_order["items"][0]["production_job"]["id"]
+        print_res = self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+        assert print_res.status_code == status.HTTP_200_OK
+
+        in_making_res = self.api.get(order_url, {"stage": "in_making"})
+        assert in_making_res.status_code == status.HTTP_200_OK
+        making_rows = [r for r in in_making_res.json()["results"] if r["id"] == queue_order["id"]]
+        assert len(making_rows) == 1
+        assert making_rows[0]["stage_label"] == "At Making"
+
+        # Complete making -> ready_to_dispatch
+        making_res = self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": job_id}),
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        assert making_res.status_code == status.HTTP_200_OK
+        ready_res = self.api.get(order_url, {"stage": "ready_to_dispatch"})
+        assert ready_res.status_code == status.HTTP_200_OK
+        assert any(r["id"] == queue_order["id"] for r in ready_res.json()["results"])
+
+        # Partial dispatch -> partial_dispatch
+        item_id = queue_order["items"][0]["id"]
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item_id}),
+            {"dispatched_quantity": 25},
+            format="json",
+        )
+        partial_res = self.api.get(order_url, {"stage": "partial_dispatch"})
+        assert partial_res.status_code == status.HTTP_200_OK
+        assert any(r["id"] == queue_order["id"] for r in partial_res.json()["results"])
+
+        # Full dispatch -> completed
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": item_id}),
+            {"dispatched_quantity": 100},
+            format="json",
+        )
+        done_res = self.api.get(order_url, {"stage": "completed"})
+        assert done_res.status_code == status.HTTP_200_OK
+        assert any(r["id"] == queue_order["id"] for r in done_res.json()["results"])
+
+    def test_custom_catalog_option_creation_and_order_accessories(self) -> None:
+        cat_url = reverse("v1:catalog-overview")
+
+        # Create custom hook & custom accessory
+        hook_res = self.api.post(
+            cat_url,
+            {"category": "hook", "name": "Carabiner Metal Hook"},
+            format="json",
+        )
+        assert hook_res.status_code == status.HTTP_201_CREATED
+        custom_hook = hook_res.json()
+        assert custom_hook["name"] == "Carabiner Metal Hook"
+
+        # Case-insensitive dedup returns existing 200 OK
+        dup_hook_res = self.api.post(
+            cat_url,
+            {"category": "hook", "name": "  carabiner metal hook  "},
+            format="json",
+        )
+        assert dup_hook_res.status_code == status.HTTP_200_OK
+        assert dup_hook_res.json()["id"] == custom_hook["id"]
+
+        acc_res = self.api.post(
+            cat_url,
+            {"category": "accessory", "name": "Custom Zipper Clip"},
+            format="json",
+        )
+        assert acc_res.status_code == status.HTTP_201_CREATED
+        custom_acc = acc_res.json()
+
+        # Verify catalog overview includes newly created items
+        overview = self.api.get(cat_url).json()
+        assert any(h["id"] == custom_hook["id"] for h in overview["hooks"])
+        assert any(a["id"] == custom_acc["id"] for a in overview["accessories"])
+
+        # Create order selecting custom hook + holder + custom accessory -> Labour calculates all
+        order_res = self.api.post(
+            reverse("v1:order-list-create"),
+            {
+                "client_name": "Catalog Sync School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Full Kit Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 200,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                        "hook_requirement": "required",
+                        "hook_option": custom_hook["id"],
+                        "holder_requirement": "required",
+                        "holder_option": str(self.holder_soft.id),
+                        "accessory_ids": [custom_acc["id"]],
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert order_res.status_code == status.HTTP_201_CREATED
+        job_id = order_res.json()["items"][0]["production_job"]["id"]
+
+        lab = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Kiran Kit Maker"},
+            format="json",
+        ).json()
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": job_id}),
+            {"making_location": "by_labour", "making_labourer": lab["id"], "making_status": "in_progress"},
+            format="json",
+        )
+        lab_detail = self.api.get(
+            reverse("v1:labour:labourer-detail", kwargs={"labourer_id": lab["id"]})
+        ).json()
+        mat_names = {m["name"]: m["more_to_give_quantity"] for m in lab_detail["material_balances"]}
+        assert mat_names["Carabiner Metal Hook"] == 200
+        assert mat_names[self.holder_soft.name] == 200
+        assert mat_names["Custom Zipper Clip"] == 200
+
+        # If Attachment Responsibility is Client-Side, Labour does NOT get jointers/hooks/holders
+        client_fit_res = self.api.post(
+            reverse("v1:order-list-create"),
+            {
+                "client_name": "Client Self Fit School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Loose Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 100,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                        "hook_requirement": "required",
+                        "hook_option": custom_hook["id"],
+                        "holder_requirement": "required",
+                        "holder_option": str(self.holder_soft.id),
+                        "attachment_party": "completed_by_client",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert client_fit_res.status_code == status.HTTP_201_CREATED
+        cf_job_id = client_fit_res.json()["items"][0]["production_job"]["id"]
+        lab2 = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Packer Only"},
+            format="json",
+        ).json()
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": cf_job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": cf_job_id}),
+            {"making_location": "by_labour", "making_labourer": lab2["id"], "making_status": "in_progress"},
+            format="json",
+        )
+        cf_detail = self.api.get(
+            reverse("v1:labour:labourer-detail", kwargs={"labourer_id": lab2["id"]})
+        ).json()
+        cf_names = {m["name"] for m in cf_detail["material_balances"]}
+        assert "Printed Lanyards (16 mm)" in cf_names
+        assert "Jointer (16 mm)" not in cf_names
+        assert "Carabiner Metal Hook" not in cf_names
+        assert self.holder_soft.name not in cf_names

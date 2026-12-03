@@ -16,9 +16,10 @@ export interface OptionItem {
   value: string;
   label: string;
   disabled?: boolean;
+  group?: string;
 }
 
-function extractOptions(children: React.ReactNode): OptionItem[] {
+function extractOptions(children: React.ReactNode, currentGroup?: string): OptionItem[] {
   const options: OptionItem[] = [];
   React.Children.forEach(children, (child) => {
     if (!React.isValidElement(child)) return;
@@ -30,10 +31,11 @@ function extractOptions(children: React.ReactNode): OptionItem[] {
         value: val,
         label,
         disabled: Boolean(p.disabled),
+        group: currentGroup,
       });
     } else if (child.type === "optgroup") {
       const p = child.props as React.OptgroupHTMLAttributes<HTMLOptGroupElement>;
-      options.push(...extractOptions(p.children));
+      options.push(...extractOptions(p.children, p.label));
     }
   });
   return options;
@@ -270,27 +272,34 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;
               const isHighlighted = idx === highlightedIndex;
+              const showGroupHeader = Boolean(opt.group) && opt.group !== options[idx - 1]?.group;
 
               return (
-                <div
-                  key={opt.value}
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => !opt.disabled && handleSelectOption(opt.value)}
-                  onMouseEnter={() => setHighlightedIndex(idx)}
-                  className={cn(
-                    "flex cursor-pointer items-center justify-between rounded-[6px] px-2.5 py-2 text-[13.5px] transition-colors select-none",
-                    isSelected
-                      ? "bg-blue-50 font-medium text-blue-700"
-                      : isHighlighted
-                        ? "bg-slate-100 text-slate-900"
-                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
-                    opt.disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
-                  )}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected && <Check className="ml-2 h-4 w-4 shrink-0 text-blue-600" />}
-                </div>
+                <React.Fragment key={`${opt.group || "root"}-${opt.value}-${idx}`}>
+                  {showGroupHeader ? (
+                    <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {opt.group}
+                    </div>
+                  ) : null}
+                  <div
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => !opt.disabled && handleSelectOption(opt.value)}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
+                    className={cn(
+                      "flex cursor-pointer items-center justify-between rounded-[6px] px-2.5 py-2 text-[13.5px] transition-colors select-none",
+                      isSelected
+                        ? "bg-blue-50 font-medium text-blue-700"
+                        : isHighlighted
+                          ? "bg-slate-100 text-slate-900"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
+                      opt.disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
+                    )}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {isSelected && <Check className="ml-2 h-4 w-4 shrink-0 text-blue-600" />}
+                  </div>
+                </React.Fragment>
               );
             })}
           </div>

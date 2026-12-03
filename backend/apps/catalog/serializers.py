@@ -1,7 +1,7 @@
 """Serializers for specification catalog options."""
 from rest_framework import serializers
 
-from .models import CatalogOption
+from .models import ApplicableProduct, CatalogCategory, CatalogOption
 
 
 class CatalogOptionSerializer(serializers.ModelSerializer):
@@ -22,3 +22,18 @@ class CatalogOptionSerializer(serializers.ModelSerializer):
             "is_archived",
         ]
         read_only_fields = fields
+
+
+class CatalogOptionCreateSerializer(serializers.Serializer):
+    """Input serializer for creating custom catalog specification options."""
+
+    category = serializers.ChoiceField(choices=CatalogCategory.choices)
+    name = serializers.CharField(max_length=120, trim_whitespace=True)
+    description = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    applicable_to = serializers.ChoiceField(
+        choices=ApplicableProduct.choices,
+        required=False,
+    )
+    batch_capacity = serializers.IntegerField(
+        min_value=1, max_value=500, required=False, allow_null=True
+    )

@@ -4,7 +4,7 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
   test("verifies core 2-module navigation, quick actions, global search, and responsive viewports", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (msg) => {
@@ -91,6 +91,48 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
     // Verify Global Search locates the client cleanly
     await page.getByTestId("global-search-input").fill(clientName);
     await expect(page.getByText(clientName).first()).toBeVisible();
+
+    // 6. Verify Orders Stage Filter (All Stages) aligns with table STAGE badges
+    await page.goto("/orders");
+    await page.getByLabel("Filter by order stage").click();
+    await page.getByRole("option", { name: "In Queue" }).click();
+    await expect(page.locator("tbody").getByText("In Queue").first()).toBeVisible();
+
+    // 7. Verify Add Client opens as a right-side Drawer
+    await page.goto("/clients");
+    await page.getByRole("button", { name: "Add Client" }).click();
+    await expect(page.getByRole("dialog", { name: "Add New Client" })).toBeVisible();
+    await page.getByRole("button", { name: "Close drawer" }).click();
+
+    // 8. Verify Labour Give Material Drawer (custom Select UI, no Satin Roll, custom units & log)
+    await page.goto("/labour");
+    await page.getByTestId("add-labourer-btn").click();
+    await expect(page.getByRole("dialog", { name: "Add New Labourer" })).toBeVisible();
+    const testLabName = `QA Maker ${suffix}`;
+    await page.locator("#labourer-name").fill(testLabName);
+    await page.getByTestId("submit-create-labourer-btn").click();
+    await expect(page.locator("tbody").getByRole("link", { name: testLabName })).toBeVisible();
+
+    await page.locator("tbody").getByRole("link", { name: testLabName }).click();
+    await expect(page).toHaveURL(/\/labour\/[0-9a-f-]+$/);
+    await page.getByTestId("open-give-material-drawer-btn").click();
+    await expect(page.getByRole("dialog", { name: new RegExp(`Raw Material Record — ${testLabName}`) })).toBeVisible();
+
+    // Open Order Configuration fitting selector (uses shared custom Select with optgroups, no Satin Roll)
+    await page.locator("#catalog-material-preset-custom-trigger").click();
+    await expect(page.getByRole("option", { name: "Metal Dog Hook" })).toBeVisible();
+    await expect(page.getByText(/Satin Roll/i)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await page.getByTestId("material-name-input").fill("QA Brass Clamps");
+    await page.getByTestId("material-qty-input").fill("2.5");
+    await page.locator("#material-unit-select").selectOption("custom");
+    await page.getByTestId("material-custom-unit-input").fill("boxes");
+    await page.getByTestId("submit-material-tx-btn").click();
+
+    await page.getByTestId("labourer-tab-materials").click();
+    await expect(page.getByText("QA Brass Clamps").first()).toBeVisible();
+    await expect(page.getByText(/2\.5 boxes/i).first()).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

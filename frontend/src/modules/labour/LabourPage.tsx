@@ -9,10 +9,12 @@ import {
   Edit3,
   HardHat,
   Layers,
+  PackagePlus,
   Phone,
   Plus,
   Trash2,
 } from "lucide-react";
+import { GiveMaterialDrawer, type MaterialPrefill } from "@/modules/labour/GiveMaterialDrawer";
 import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
@@ -22,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input, SearchInput } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -68,6 +71,11 @@ export function LabourPage(): React.ReactElement {
 
   // Confirm remove modal state
   const [removingLabourer, setRemovingLabourer] = React.useState<LabourerRecord | null>(null);
+  // Give Material drawer state
+  const [materialTarget, setMaterialTarget] = React.useState<{
+    labourer: LabourerRecord;
+    prefill?: MaterialPrefill;
+  } | null>(null);
 
   const { data: labourersData, isLoading } = useQuery({
     queryKey: ["labourers", { search }],
@@ -78,7 +86,7 @@ export function LabourPage(): React.ReactElement {
   });
 
   const invalidateAll = () => {
-    void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+    void queryClient.refetchQueries({ queryKey: ["labourers"] }, { cancelRefetch: true });
     void queryClient.invalidateQueries({ queryKey: ["labour"] });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     void queryClient.invalidateQueries({ queryKey: ["production"] });
@@ -118,16 +126,29 @@ export function LabourPage(): React.ReactElement {
         notes: notes.trim(),
       });
     },
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
       setIsFormOpen(false);
+      const wasEditing = Boolean(editingLabourer);
       setEditingLabourer(null);
       setName("");
       setContactNumber("");
       setNotes("");
       setFormError(null);
+      await queryClient.cancelQueries({ queryKey: ["labourers"] });
+      queryClient.setQueriesData<{ count: number; results: LabourerRecord[] }>(
+        { queryKey: ["labourers"] },
+        (old) => {
+          if (!old) return { count: 1, results: [saved] };
+          const exists = old.results.some((r) => r.id === saved.id);
+          const nextResults = exists
+            ? old.results.map((r) => (r.id === saved.id ? saved : r))
+            : [...old.results, saved].sort((a, b) => a.name.localeCompare(b.name));
+          return { count: nextResults.length, results: nextResults };
+        },
+      );
       invalidateAll();
       addToast({
-        title: editingLabourer ? "Labourer Updated" : "Labourer Added",
+        title: wasEditing ? "Labourer Updated" : "Labourer Added",
         description: `${saved.name} saved.`,
         variant: "success",
       });
@@ -232,7 +253,7 @@ export function LabourPage(): React.ReactElement {
                 <TableRow>
                   <TableHead className="px-4">Labourer</TableHead>
                   <TableHead className="px-3">Active Orders, Stage &amp; Time</TableHead>
-                  <TableHead className="px-3">Materials Required</TableHead>
+                  <TableHead className="px-3">Raw Materials (Has / To Give)</TableHead>
                   <TableHead className="px-3 text-right">Done</TableHead>
                   <TableHead className="px-4 text-right">Actions</TableHead>
                 </TableRow>
@@ -240,7 +261,8 @@ export function LabourPage(): React.ReactElement {
               <TableBody>
                 {labourers.map((lab) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
-                  const materials = lab.active_materials_summary || [];
+                  const balances = lab.material_balances || [];
+                  const legacyMaterials = lab.active_materials_summary || [];
                   return (
                     <TableRow key={lab.id}>
                       <TableCell className="px-4 align-top">
@@ -328,11 +350,60 @@ export function LabourPage(): React.ReactElement {
                       </TableCell>
 
                       <TableCell className="px-3 align-top">
-                        {materials.length === 0 ? (
+                        {balances.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {balances.map((b) =>
+                              b.more_to_give_quantity > 0 ? (
+                                <button
+                                  key={b.key}
+                                  type="button"
+                                  onClick={() =>
+                                    setMaterialTarget({
+                                      labourer: lab,
+                                      prefill: {
+                                        materialName: b.name,
+                                        unit: b.unit,
+                                        quantity: b.more_to_give_quantity,
+                                        transactionType: "given",
+                                      },
+                                    })
+                                  }
+                                  title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
+                                >
+                                  <Layers className="h-3 w-3 text-amber-700" />
+                                  <span className="font-semibold text-amber-900">
+                                    Need +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
+                                  </span>
+                                  <span className="text-amber-800">{b.name}</span>
+                                  {b.on_hand_quantity > 0 ? (
+                                    <span className="text-[10px] text-amber-700">
+                                      (has {b.on_hand_quantity.toLocaleString("en-IN")})
+                                    </span>
+                                  ) : null}
+                                </button>
+                              ) : (
+                                <span
+                                  key={b.key}
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] text-emerald-900 tabular-nums"
+                                >
+                                  <Layers className="h-3 w-3 text-emerald-600" />
+                                  <span className="font-semibold">
+                                    Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
+                                  </span>
+                                  <span>{b.name}</span>
+                                  {b.is_custom ? (
+                                    <span className="text-[10px] text-emerald-700">(custom)</span>
+                                  ) : null}
+                                </span>
+                              ),
+                            )}
+                          </div>
+                        ) : legacyMaterials.length === 0 ? (
                           <span className="text-xs text-slate-400">—</span>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
-                            {materials.map((m) => (
+                            {legacyMaterials.map((m) => (
                               <span
                                 key={m.key}
                                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 tabular-nums"
@@ -354,6 +425,17 @@ export function LabourPage(): React.ReactElement {
 
                       <TableCell className="px-4 align-top text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-xs text-blue-700 hover:border-blue-300 hover:bg-blue-50"
+                            title="Give / Record Raw Material"
+                            data-testid={`give-material-btn-${lab.id}`}
+                            onClick={() => setMaterialTarget({ labourer: lab })}
+                          >
+                            <PackagePlus className="h-3 w-3" />
+                            <span>Give</span>
+                          </Button>
                           <Link
                             to={`/labour/${lab.id}`}
                             className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -390,12 +472,13 @@ export function LabourPage(): React.ReactElement {
         </CardContent>
       </Card>
 
-      {/* Add / Edit Labourer Dialog */}
-      <Dialog
+      {/* Add / Edit Labourer Drawer */}
+      <Drawer
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
         title={editingLabourer ? `Edit ${editingLabourer.name}` : "Add New Labourer"}
         description="Save labourer details so they appear when assigning Making work from Orders."
+        size="md"
       >
         <form
           onSubmit={(e) => {
@@ -453,7 +536,7 @@ export function LabourPage(): React.ReactElement {
             </Button>
           </div>
         </form>
-      </Dialog>
+      </Drawer>
 
       {/* Remove Labourer Confirmation Dialog */}
       <Dialog
@@ -481,6 +564,15 @@ export function LabourPage(): React.ReactElement {
           </Button>
         </div>
       </Dialog>
+
+      <GiveMaterialDrawer
+        open={Boolean(materialTarget)}
+        onOpenChange={(open) => {
+          if (!open) setMaterialTarget(null);
+        }}
+        labourer={materialTarget?.labourer || null}
+        prefill={materialTarget?.prefill}
+      />
     </div>
   );
 }

@@ -83,9 +83,9 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await page.getByRole("button", { name: "By Labour" }).click();
     await page.getByTestId("making-complete-panel-btn").click();
 
-    // 5. Verify Order Stage & collapse Line 3 before opening Line 1
+    // 5. Verify Order Stage & close Line 3 details drawer before opening Line 1
+    await page.getByRole("button", { name: "Close drawer" }).click();
     await expect(page.getByText("At Making").first()).toBeVisible();
-    await page.getByTestId("open-production-job-3").click();
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);

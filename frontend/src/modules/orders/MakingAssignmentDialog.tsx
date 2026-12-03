@@ -19,7 +19,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -326,7 +326,7 @@ export function MakingAssignmentDialog({
   };
 
   return (
-    <Dialog
+    <Drawer
       open={open}
       onOpenChange={onOpenChange}
       title={`Manage Making — ${item.item_name}`}
@@ -712,7 +712,7 @@ export function MakingAssignmentDialog({
               </div>
             )}
 
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {splitRows.map((row, idx) => (
                 <div
                   key={row.id || `row-${idx}`}
@@ -843,6 +843,6 @@ export function MakingAssignmentDialog({
           </div>
         )}
       </div>
-    </Dialog>
+    </Drawer>
   );
 }

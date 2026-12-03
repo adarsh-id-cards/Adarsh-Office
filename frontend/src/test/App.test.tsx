@@ -15,6 +15,7 @@ import { productionService } from "@/services/productionService";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
 import type { AuthUser } from "@/types/auth";
 import type { OrderDetailRecord } from "@/types/orders";
@@ -94,6 +95,9 @@ vi.mock("@/services/labourService", () => ({
     getLabourer: vi.fn(),
     updateLabourer: vi.fn(),
     getLabourerJobs: vi.fn(),
+    getLabourerMaterials: vi.fn().mockResolvedValue({ balances: [], transactions: [], suggested_units: [] }),
+    recordLabourerMaterial: vi.fn(),
+    deleteLabourerMaterial: vi.fn(),
   },
 }));
 
@@ -365,6 +369,27 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     await user.click(trigger);
     await user.keyboard("{ArrowDown}{Enter}");
     expect(onSelectChange).toHaveBeenCalled();
+  });
+
+  it("closes only the top-most Drawer on Escape when nested Drawers are open", async () => {
+    const user = userEvent.setup();
+    const onParentChange = vi.fn();
+    const onChildChange = vi.fn();
+
+    render(
+      <div>
+        <Drawer open={true} onOpenChange={onParentChange} title="Parent Drawer" size="lg">
+          <p>Parent content</p>
+        </Drawer>
+        <Drawer open={true} onOpenChange={onChildChange} title="Nested Drawer" size="sm">
+          <input aria-label="Nested input" />
+        </Drawer>
+      </div>,
+    );
+
+    await user.keyboard("{Escape}");
+    expect(onChildChange).toHaveBeenCalledWith(false);
+    expect(onParentChange).not.toHaveBeenCalled();
   });
 
   it("completes unprinted ID card via Mark Printed by recording printing run then completing production", async () => {

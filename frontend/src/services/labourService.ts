@@ -2,7 +2,12 @@
  * API service for the office-managed Labour directory and labour making assignments (`/api/v1/labourers/`).
  */
 import { apiRequest } from "@/services/apiClient";
-import type { LabourerRecord, LabourMakingAssignmentRecord } from "@/types/labour";
+import type {
+  LabourerRecord,
+  LabourMakingAssignmentRecord,
+  LabourMaterialsLedgerResponse,
+  LabourMaterialTransactionRecord,
+} from "@/types/labour";
 
 export const labourService = {
   async listLabourers(params?: {
@@ -69,5 +74,37 @@ export const labourService = {
       qs ? `/labourers/${id}/jobs/?${qs}` : `/labourers/${id}/jobs/`,
       { method: "GET" },
     );
+  },
+
+  async getLabourerMaterials(id: string): Promise<LabourMaterialsLedgerResponse> {
+    return apiRequest<LabourMaterialsLedgerResponse>(`/labourers/${id}/materials/`, {
+      method: "GET",
+    });
+  },
+
+  async recordLabourerMaterial(
+    id: string,
+    payload: {
+      material_name: string;
+      unit?: string;
+      quantity: number;
+      transaction_type?: "given" | "returned";
+      notes?: string;
+      production_job?: string | null;
+    },
+  ): Promise<{ transaction: LabourMaterialTransactionRecord; labourer: LabourerRecord }> {
+    return apiRequest<{ transaction: LabourMaterialTransactionRecord; labourer: LabourerRecord }>(
+      `/labourers/${id}/materials/`,
+      {
+        method: "POST",
+        body: payload,
+      },
+    );
+  },
+
+  async deleteLabourerMaterial(id: string, txId: string): Promise<void> {
+    await apiRequest<void>(`/labourers/${id}/materials/${txId}/`, {
+      method: "DELETE",
+    });
   },
 };

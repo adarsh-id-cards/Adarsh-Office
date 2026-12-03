@@ -10,6 +10,7 @@ import type {
   OrderItemRecord,
   OrderItemReplacementSummary,
   OrderListItem,
+  OrderStageKey,
   OrderStatus,
   OrderStatusHistoryRecord,
   OrderType,
@@ -20,6 +21,7 @@ export interface OrderListFilterParams {
   search?: string;
   client?: string;
   status?: OrderStatus | "";
+  stage?: OrderStageKey | "";
   order_type?: OrderType | "";
   date_from?: string;
   date_to?: string;
@@ -33,6 +35,7 @@ export const orderService = {
     if (params?.search) searchParams.set("search", params.search);
     if (params?.client) searchParams.set("client", params.client);
     if (params?.status) searchParams.set("status", params.status);
+    if (params?.stage) searchParams.set("stage", params.stage);
     if (params?.order_type) searchParams.set("order_type", params.order_type);
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);

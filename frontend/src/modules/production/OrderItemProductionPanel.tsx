@@ -25,7 +25,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -1099,12 +1099,13 @@ export function OrderItemProductionPanel({
         </Card>
       ) : null}
 
-      {/* Override Batch Plan Dialog */}
-      <Dialog
+      {/* Override Batch Plan Drawer */}
+      <Drawer
         open={isOverrideOpen}
         onOpenChange={setIsOverrideOpen}
         title="Override Calculated Lanyard Batch Plan"
         description={`Calculated ${job.calculated_batches} batches (${job.calculated_planned_quantity} pcs, ${job.calculated_expected_surplus} surplus) at ${job.batch_capacity} pcs/batch.`}
+        size="md"
       >
         <form
           onSubmit={(e) => {
@@ -1151,7 +1152,7 @@ export function OrderItemProductionPanel({
             </Button>
           </div>
         </form>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

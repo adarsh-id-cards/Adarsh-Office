@@ -13,7 +13,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { FormField } from "@/components/forms/FormField";
@@ -55,18 +55,22 @@ export function OrderDetailPage(): React.ReactElement {
   });
 
   const handledDispatchItemRef = React.useRef<string | null>(null);
+  const handledProductionItemRef = React.useRef<string | null>(null);
 
-  // Handle URL sync
+  // Handle URL sync (one-shot per URL param change so refetches never re-open a closed drawer)
   React.useEffect(() => {
     const tabParam = searchParams.get("tab");
     const itemParam = searchParams.get("item");
+    if (!itemParam && tabParam !== "production") {
+      handledProductionItemRef.current = null;
+      return;
+    }
     if (order?.items?.length) {
       if (itemParam) {
         const matching = order.items.find(
           (i) => i.id === itemParam || String(i.line_number) === itemParam,
         );
         if (matching) {
-          setExpandedItemLines((prev) => ({ ...prev, [matching.line_number]: true }));
           if (
             tabParam === "dispatch" &&
             handledDispatchItemRef.current !== itemParam &&
@@ -76,11 +80,18 @@ export function OrderDetailPage(): React.ReactElement {
             handledDispatchItemRef.current = itemParam;
             setEditingItem(matching);
             setEditDispatchedQty(matching.dispatched_quantity);
+          } else if (
+            tabParam !== "dispatch" &&
+            handledProductionItemRef.current !== itemParam
+          ) {
+            handledProductionItemRef.current = itemParam;
+            setExpandedItemLines({ [matching.line_number]: true });
           }
         }
-      } else if (tabParam === "production") {
+      } else if (tabParam === "production" && handledProductionItemRef.current !== "__first__") {
         const firstLine = order.items[0]?.line_number;
         if (firstLine !== undefined) {
+          handledProductionItemRef.current = "__first__";
           setExpandedItemLines((prev) =>
             Object.keys(prev).length === 0 ? { [firstLine]: true } : prev,
           );
@@ -93,26 +104,26 @@ export function OrderDetailPage(): React.ReactElement {
     const isCurrentlyExpanded = Boolean(expandedItemLines[lineNumber]);
     const willBeOpen = !isCurrentlyExpanded;
 
+    const item = order?.items?.find((i) => i.line_number === lineNumber);
+    const itemKey = item ? item.id : String(lineNumber);
+
     const next = new URLSearchParams(searchParams);
     if (willBeOpen) {
       next.set("tab", "production");
-      const item = order?.items?.find((i) => i.line_number === lineNumber);
+      handledProductionItemRef.current = itemKey;
       if (item) next.set("item", item.id);
     } else {
-      const remainingOpen = Object.entries(expandedItemLines).some(
-        ([k, v]) => Number(k) !== lineNumber && Boolean(v),
-      );
-      if (!remainingOpen) {
-        next.delete("tab");
-        next.delete("item");
-      }
+      // Keep handledProductionItemRef set to current itemParam so background refetches
+      // occurring before React Router deletes ?item=... cannot re-open the drawer;
+      // useEffect resets it to null once URL params clear.
+      const currentParam = searchParams.get("item");
+      handledProductionItemRef.current = currentParam || itemKey;
+      next.delete("tab");
+      next.delete("item");
     }
     setSearchParams(next, { replace: true });
 
-    setExpandedItemLines((prev) => ({
-      ...prev,
-      [lineNumber]: willBeOpen,
-    }));
+    setExpandedItemLines(willBeOpen ? { [lineNumber]: true } : {});
   };
 
   const refreshOrderQueries = () => {
@@ -283,14 +294,14 @@ export function OrderDetailPage(): React.ReactElement {
         isCancelled={isCancelled}
       />
 
-      {/* 3. DISPATCH MODAL */}
-      {/* Update Dispatched Quantity Dialog */}
-      <Dialog
+      {/* 3. DISPATCH DRAWER */}
+      <Drawer
         open={Boolean(editingItem)}
         onOpenChange={(open) => {
           if (!open) setEditingItem(null);
         }}
         title={`Update Dispatched Quantity — ${editingItem?.item_name || ""}`}
+        size="sm"
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-600">
@@ -339,7 +350,7 @@ export function OrderDetailPage(): React.ReactElement {
             </Button>
           </div>
         </div>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

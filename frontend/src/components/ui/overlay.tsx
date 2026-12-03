@@ -1,0 +1,189 @@
+import * as React from "react";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export type OverlaySize = "sm" | "md" | "lg" | "xl";
+
+export interface OverlaySurfaceProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  variant: "modal" | "drawer";
+  size?: OverlaySize;
+  preventClose?: boolean;
+  closeLabel?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}
+
+const MODAL_WIDTH: Record<OverlaySize, string> = {
+  sm: "max-w-md",
+  md: "max-w-lg",
+  lg: "max-w-2xl",
+  xl: "max-w-4xl",
+};
+
+const DRAWER_WIDTH: Record<OverlaySize, string> = {
+  sm: "sm:max-w-md",
+  md: "sm:max-w-lg",
+  lg: "sm:max-w-2xl",
+  xl: "sm:max-w-3xl",
+};
+
+let activeOverlayCount = 0;
+
+/**
+ * Shared accessible overlay shell supporting both centered confirmation modals
+ * and right-hand slide-over drawers with top-most Escape handling, Tab focus
+ * trapping, focus restoration, and nested scroll locking.
+ */
+export function OverlaySurface({
+  open,
+  onOpenChange,
+  title,
+  description,
+  variant,
+  size = "md",
+  preventClose = false,
+  closeLabel,
+  footer,
+  children,
+  className,
+}: OverlaySurfaceProps): React.ReactElement | null {
+  const titleId = React.useId();
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    activeOverlayCount += 1;
+    const prevOverflow = document.body.style.overflow;
+    if (activeOverlayCount === 1) {
+      document.body.style.overflow = "hidden";
+    }
+
+    const focusTimer = window.setTimeout(() => {
+      if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
+        const firstFocusable = panelRef.current.querySelector<HTMLElement>(
+          'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        (firstFocusable || panelRef.current).focus();
+      }
+    }, 0);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const allDialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      const topDialog = allDialogs.length > 0 ? allDialogs[allDialogs.length - 1] : null;
+      const isTopMost = !topDialog || topDialog.contains(panel) || topDialog === panel;
+      if (!isTopMost) return;
+
+      if (event.key === "Escape") {
+        if (!preventClose) {
+          onOpenChange(false);
+        }
+      } else if (event.key === "Tab") {
+        const focusables = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown);
+      activeOverlayCount = Math.max(0, activeOverlayCount - 1);
+      if (activeOverlayCount === 0) {
+        document.body.style.overflow = prevOverflow || "";
+      }
+      if (previousFocusRef.current && document.body.contains(previousFocusRef.current)) {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, [open, onOpenChange, preventClose]);
+
+  if (!open) {
+    return null;
+  }
+
+  const isDrawer = variant === "drawer";
+
+  return (
+    <div
+      className={cn(
+        "fixed inset-0 z-50 flex bg-slate-900/45 backdrop-blur-[1px]",
+        isDrawer ? "justify-end" : "items-center justify-center p-4",
+      )}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onMouseDown={(event) => {
+        if (!preventClose && event.target === event.currentTarget) {
+          onOpenChange(false);
+        }
+      }}
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className={cn(
+          "relative flex w-full flex-col bg-white focus:outline-none",
+          isDrawer
+            ? cn(
+                "h-full border-l border-slate-200 shadow-2xl animate-in slide-in-from-right-4 duration-200",
+                DRAWER_WIDTH[size],
+              )
+            : cn(
+                "max-h-[90vh] rounded-[12px] border border-slate-200 shadow-lg",
+                MODAL_WIDTH[size],
+              ),
+          className,
+        )}
+      >
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-base font-semibold leading-snug text-slate-900">
+              {title}
+            </h2>
+            {description ? (
+              <p className="mt-1 text-[13px] leading-normal text-slate-500">{description}</p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            disabled={preventClose}
+            onClick={() => !preventClose && onOpenChange(false)}
+            className="shrink-0 rounded-[6px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
+            aria-label={closeLabel || (isDrawer ? "Close drawer" : "Close dialog")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        {footer ? (
+          <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+            {footer}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

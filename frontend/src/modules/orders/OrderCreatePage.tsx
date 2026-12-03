@@ -20,6 +20,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/forms/FormField";
@@ -30,8 +31,17 @@ import type {
   AttachmentParty,
   CardOrientation,
   CardPrintingSide,
+  CatalogCategory,
   CreateOrderItemInput,
 } from "@/types/orders";
+
+const CATALOG_CATEGORY_TITLES: Record<CatalogCategory, string> = {
+  card_type: "Card Type",
+  lanyard_size: "Lanyard Size",
+  holder: "ID Card Holder",
+  hook: "Lanyard Hook / Fitting",
+  accessory: "Additional Accessory",
+};
 
 interface DraftOrderItem extends CreateOrderItemInput {
   localId: string;
@@ -133,6 +143,16 @@ export function OrderCreatePage(): React.ReactElement {
 
   const [items, setItems] = React.useState<DraftOrderItem[]>(() => [createDefaultCardItem()]);
   const [formError, setFormError] = React.useState<string | null>(null);
+
+  // Quick-add custom Catalog Option drawer state
+  const [catalogModal, setCatalogModal] = React.useState<{
+    category: CatalogCategory;
+    itemLocalId: string;
+    categoryLabel: string;
+  } | null>(null);
+  const [newOptionName, setNewOptionName] = React.useState("");
+  const [newBatchCapacity, setNewBatchCapacity] = React.useState("30");
+  const [newOptionError, setNewOptionError] = React.useState<string | null>(null);
 
   const { data: catalog } = useQuery({
     queryKey: ["catalog", "overview"],
@@ -261,6 +281,89 @@ export function OrderCreatePage(): React.ReactElement {
   const handleRemoveItem = (localId: string) => {
     if (items.length <= 1) return;
     setItems((prev) => prev.filter((item) => item.localId !== localId));
+  };
+
+  const createCatalogOptionMutation = useMutation({
+    mutationFn: () => {
+      if (!catalogModal || !newOptionName.trim()) {
+        throw new Error("Enter an option name.");
+      }
+      const targetItem = items.find((it) => it.localId === catalogModal.itemLocalId);
+      const applicableTo: "id_card" | "lanyard" | "both" =
+        catalogModal.category === "accessory"
+          ? "both"
+          : targetItem?.category === "lanyard" && catalogModal.category !== "holder"
+            ? "lanyard"
+            : catalogModal.category === "card_type"
+              ? "id_card"
+              : "both";
+      const parsedCap = parseInt(newBatchCapacity, 10);
+      return catalogService.createOption({
+        category: catalogModal.category,
+        name: newOptionName.trim(),
+        applicable_to: applicableTo,
+        batch_capacity:
+          catalogModal.category === "lanyard_size" && !Number.isNaN(parsedCap) && parsedCap > 0
+            ? parsedCap
+            : undefined,
+      });
+    },
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
+      if (catalogModal) {
+        updateItem(catalogModal.itemLocalId, (prev) => {
+          switch (created.category) {
+            case "card_type":
+              return { ...prev, card_type_option: created.id };
+            case "lanyard_size":
+              return { ...prev, lanyard_size_option: created.id };
+            case "holder":
+              return { ...prev, holder_requirement: "required", holder_option: created.id };
+            case "hook":
+              return { ...prev, hook_requirement: "required", hook_option: created.id };
+            case "accessory": {
+              const existing = prev.accessory_ids || [];
+              return {
+                ...prev,
+                accessory_ids: existing.includes(created.id)
+                  ? existing
+                  : [...existing, created.id],
+              };
+            }
+            default:
+              return prev;
+          }
+        });
+      }
+      addToast({
+        title: `${created.name} Added`,
+        description: `Saved to ${CATALOG_CATEGORY_TITLES[created.category]} options and selected.`,
+        variant: "success",
+      });
+      setCatalogModal(null);
+      setNewOptionName("");
+      setNewOptionError(null);
+    },
+    onError: (err) => {
+      setNewOptionError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not save option.",
+      );
+    },
+  });
+
+  const openQuickAddCatalog = (category: CatalogCategory, itemLocalId: string) => {
+    setNewOptionName("");
+    setNewBatchCapacity("30");
+    setNewOptionError(null);
+    setCatalogModal({
+      category,
+      itemLocalId,
+      categoryLabel: CATALOG_CATEGORY_TITLES[category],
+    });
   };
 
   const createOrderMutation = useMutation({
@@ -964,23 +1067,33 @@ export function OrderCreatePage(): React.ReactElement {
                           id={`card-type-${index}`}
                           label="Card Type (Optional)"
                         >
-                          <Select
-                            id={`card-type-${index}`}
-                            value={item.card_type_option || ""}
-                            onChange={(e) =>
-                              updateItem(item.localId, (prev) => ({
-                                ...prev,
-                                card_type_option: e.target.value || null,
-                              }))
-                            }
-                          >
-                            <option value="">— Standard —</option>
-                            {(catalog?.card_types || []).map((ct) => (
-                              <option key={ct.id} value={ct.id}>
-                                {ct.name}
-                              </option>
-                            ))}
-                          </Select>
+                          <div className="space-y-1">
+                            <Select
+                              id={`card-type-${index}`}
+                              value={item.card_type_option || ""}
+                              onChange={(e) =>
+                                updateItem(item.localId, (prev) => ({
+                                  ...prev,
+                                  card_type_option: e.target.value || null,
+                                }))
+                              }
+                            >
+                              <option value="">— Standard —</option>
+                              {(catalog?.card_types || []).map((ct) => (
+                                <option key={ct.id} value={ct.id}>
+                                  {ct.name}
+                                </option>
+                              ))}
+                            </Select>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAddCatalog("card_type", item.localId)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add custom card type
+                            </button>
+                          </div>
                         </FormField>
 
                         <FormField
@@ -1000,50 +1113,6 @@ export function OrderCreatePage(): React.ReactElement {
                           />
                         </FormField>
                       </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <FormField id={`holder-req-${index}`} label="Holder Decision">
-                          <Select
-                            id={`holder-req-${index}`}
-                            value={item.holder_requirement || "not_selected"}
-                            onChange={(e) => {
-                              const req = e.target.value as AccessoryRequirement;
-                              updateItem(item.localId, (prev) => ({
-                                ...prev,
-                                holder_requirement: req,
-                                holder_option: req === "required" ? prev.holder_option : null,
-                              }));
-                            }}
-                          >
-                            <option value="not_selected">Not Selected</option>
-                            <option value="not_required">No Holder Required</option>
-                            <option value="required">Holder Required</option>
-                            <option value="attach_later">To Be Attached Later</option>
-                          </Select>
-                        </FormField>
-
-                        {item.holder_requirement === "required" ? (
-                          <FormField id={`holder-opt-${index}`} label="Holder Type">
-                            <Select
-                              id={`holder-opt-${index}`}
-                              value={item.holder_option || ""}
-                              onChange={(e) =>
-                                updateItem(item.localId, (prev) => ({
-                                  ...prev,
-                                  holder_option: e.target.value || null,
-                                }))
-                              }
-                            >
-                              <option value="">— Select Holder —</option>
-                              {(catalog?.holders || []).map((h) => (
-                                <option key={h.id} value={h.id}>
-                                  {h.name}
-                                </option>
-                              ))}
-                            </Select>
-                          </FormField>
-                        ) : null}
-                      </div>
                     </div>
                   ) : (
                     <div className="space-y-4">
@@ -1053,23 +1122,33 @@ export function OrderCreatePage(): React.ReactElement {
                           label="Lanyard Size (Catalog)"
                           required
                         >
-                          <Select
-                            id={`lanyard-size-${index}`}
-                            value={item.lanyard_size_option || ""}
-                            onChange={(e) =>
-                              updateItem(item.localId, (prev) => ({
-                                ...prev,
-                                lanyard_size_option: e.target.value || null,
-                              }))
-                            }
-                          >
-                            <option value="">— Select Size —</option>
-                            {(catalog?.lanyard_sizes || []).map((sz) => (
-                              <option key={sz.id} value={sz.id}>
-                                {sz.name}
-                              </option>
-                            ))}
-                          </Select>
+                          <div className="space-y-1">
+                            <Select
+                              id={`lanyard-size-${index}`}
+                              value={item.lanyard_size_option || ""}
+                              onChange={(e) =>
+                                updateItem(item.localId, (prev) => ({
+                                  ...prev,
+                                  lanyard_size_option: e.target.value || null,
+                                }))
+                              }
+                            >
+                              <option value="">— Select Size —</option>
+                              {(catalog?.lanyard_sizes || []).map((sz) => (
+                                <option key={sz.id} value={sz.id}>
+                                  {sz.name}
+                                </option>
+                              ))}
+                            </Select>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAddCatalog("lanyard_size", item.localId)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add custom size
+                            </button>
+                          </div>
                         </FormField>
 
                         <FormField
@@ -1106,74 +1185,213 @@ export function OrderCreatePage(): React.ReactElement {
                           />
                         </FormField>
                       </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <FormField id={`hook-req-${index}`} label="Hook Decision">
-                          <Select
-                            id={`hook-req-${index}`}
-                            value={item.hook_requirement || "not_selected"}
-                            onChange={(e) => {
-                              const req = e.target.value as AccessoryRequirement;
-                              updateItem(item.localId, (prev) => ({
-                                ...prev,
-                                hook_requirement: req,
-                                hook_option: req === "required" ? prev.hook_option : null,
-                              }));
-                            }}
-                          >
-                            <option value="not_selected">Not Selected</option>
-                            <option value="not_required">No Hook Required</option>
-                            <option value="required">Hook Required</option>
-                            <option value="attach_later">To Be Attached Later</option>
-                          </Select>
-                        </FormField>
-
-                        {item.hook_requirement === "required" ? (
-                          <FormField id={`hook-opt-${index}`} label="Hook Type">
-                            <Select
-                              id={`hook-opt-${index}`}
-                              value={item.hook_option || ""}
-                              onChange={(e) =>
-                                updateItem(item.localId, (prev) => ({
-                                  ...prev,
-                                  hook_option: e.target.value || null,
-                                }))
-                              }
-                            >
-                              <option value="">— Select Hook —</option>
-                              {(catalog?.hooks || []).map((hk) => (
-                                <option key={hk.id} value={hk.id}>
-                                  {hk.name}
-                                </option>
-                              ))}
-                            </Select>
-                          </FormField>
-                        ) : null}
-
-                        <FormField id={`attachment-party-${index}`} label="Attachment Responsibility">
-                          <Select
-                            id={`attachment-party-${index}`}
-                            value={item.attachment_party || "not_decided"}
-                            onChange={(e) =>
-                              updateItem(item.localId, (prev) => ({
-                                ...prev,
-                                attachment_party: e.target.value as AttachmentParty,
-                              }))
-                            }
-                          >
-                            <option value="completed_by_adarsh">
-                              Attachment Completed by Adarsh
-                            </option>
-                            <option value="completed_by_client">
-                              Attachment Completed by Client
-                            </option>
-                            <option value="not_decided">Pending Decision</option>
-                            <option value="not_applicable">Not Applicable</option>
-                          </Select>
-                        </FormField>
-                      </div>
                     </div>
                   )}
+
+                  {/* Fittings, Holders, Hooks & Additional Accessories (Shared + Category-Aware) */}
+                  {(() => {
+                    const eligibleAccessories = (catalog?.accessories || []).filter(
+                      (acc) =>
+                        acc.applicable_to === "both" ||
+                        acc.applicable_to === (isCard ? "id_card" : "lanyard"),
+                    );
+                    const selectedAccessoryIds = item.accessory_ids || [];
+
+                    return (
+                      <div className="space-y-4">
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                          <FormField id={`holder-req-${index}`} label="Holder Decision">
+                            <Select
+                              id={`holder-req-${index}`}
+                              value={item.holder_requirement || "not_selected"}
+                              onChange={(e) => {
+                                const req = e.target.value as AccessoryRequirement;
+                                updateItem(item.localId, (prev) => ({
+                                  ...prev,
+                                  holder_requirement: req,
+                                  holder_option:
+                                    req === "required"
+                                      ? prev.holder_option || catalog?.holders?.[0]?.id || null
+                                      : null,
+                                }));
+                              }}
+                            >
+                              <option value="not_selected">Not Selected</option>
+                              <option value="not_required">No Holder Required</option>
+                              <option value="required">Holder Required</option>
+                              <option value="attach_later">To Be Attached Later</option>
+                            </Select>
+                          </FormField>
+
+                          {item.holder_requirement === "required" ? (
+                            <FormField id={`holder-opt-${index}`} label="Holder Type">
+                              <div className="space-y-1">
+                                <Select
+                                  id={`holder-opt-${index}`}
+                                  value={item.holder_option || ""}
+                                  onChange={(e) =>
+                                    updateItem(item.localId, (prev) => ({
+                                      ...prev,
+                                      holder_option: e.target.value || null,
+                                    }))
+                                  }
+                                >
+                                  <option value="">— Select Holder —</option>
+                                  {(catalog?.holders || []).map((h) => (
+                                    <option key={h.id} value={h.id}>
+                                      {h.name}
+                                    </option>
+                                  ))}
+                                </Select>
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickAddCatalog("holder", item.localId)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  Add custom holder
+                                </button>
+                              </div>
+                            </FormField>
+                          ) : null}
+
+                          {!isCard ? (
+                            <>
+                              <FormField id={`hook-req-${index}`} label="Hook Decision">
+                                <Select
+                                  id={`hook-req-${index}`}
+                                  value={item.hook_requirement || "not_selected"}
+                                  onChange={(e) => {
+                                    const req = e.target.value as AccessoryRequirement;
+                                    updateItem(item.localId, (prev) => ({
+                                      ...prev,
+                                      hook_requirement: req,
+                                      hook_option:
+                                        req === "required"
+                                          ? prev.hook_option || catalog?.hooks?.[0]?.id || null
+                                          : null,
+                                    }));
+                                  }}
+                                >
+                                  <option value="not_selected">Not Selected</option>
+                                  <option value="not_required">No Hook Required</option>
+                                  <option value="required">Hook Required</option>
+                                  <option value="attach_later">To Be Attached Later</option>
+                                </Select>
+                              </FormField>
+
+                              {item.hook_requirement === "required" ? (
+                                <FormField id={`hook-opt-${index}`} label="Hook Type">
+                                  <div className="space-y-1">
+                                    <Select
+                                      id={`hook-opt-${index}`}
+                                      value={item.hook_option || ""}
+                                      onChange={(e) =>
+                                        updateItem(item.localId, (prev) => ({
+                                          ...prev,
+                                          hook_option: e.target.value || null,
+                                        }))
+                                      }
+                                    >
+                                      <option value="">— Select Hook —</option>
+                                      {(catalog?.hooks || []).map((hk) => (
+                                        <option key={hk.id} value={hk.id}>
+                                          {hk.name}
+                                        </option>
+                                      ))}
+                                    </Select>
+                                    <button
+                                      type="button"
+                                      onClick={() => openQuickAddCatalog("hook", item.localId)}
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                      Add custom hook
+                                    </button>
+                                  </div>
+                                </FormField>
+                              ) : null}
+
+                              <FormField id={`attachment-party-${index}`} label="Attachment Responsibility">
+                                <Select
+                                  id={`attachment-party-${index}`}
+                                  value={item.attachment_party || "not_decided"}
+                                  onChange={(e) =>
+                                    updateItem(item.localId, (prev) => ({
+                                      ...prev,
+                                      attachment_party: e.target.value as AttachmentParty,
+                                    }))
+                                  }
+                                >
+                                  <option value="completed_by_adarsh">
+                                    Attachment Completed by Adarsh
+                                  </option>
+                                  <option value="completed_by_client">
+                                    Attachment Completed by Client
+                                  </option>
+                                  <option value="not_decided">Pending Decision</option>
+                                  <option value="not_applicable">Not Applicable</option>
+                                </Select>
+                              </FormField>
+                            </>
+                          ) : null}
+                        </div>
+
+                        {/* Additional Accessories (Multi-Select Chips from Catalog) */}
+                        <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-700">
+                              Additional Accessories (Optional — carries automatically to Labour Materials)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAddCatalog("accessory", item.localId)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add Accessory
+                            </button>
+                          </div>
+                          {eligibleAccessories.length > 0 ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {eligibleAccessories.map((acc) => {
+                                const selected = selectedAccessoryIds.includes(acc.id);
+                                return (
+                                  <button
+                                    key={acc.id}
+                                    type="button"
+                                    onClick={() =>
+                                      updateItem(item.localId, (prev) => {
+                                        const cur = prev.accessory_ids || [];
+                                        return {
+                                          ...prev,
+                                          accessory_ids: cur.includes(acc.id)
+                                            ? cur.filter((id) => id !== acc.id)
+                                            : [...cur, acc.id],
+                                        };
+                                      })
+                                    }
+                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                                      selected
+                                        ? "border-blue-500 bg-blue-50 text-blue-800"
+                                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                                    }`}
+                                  >
+                                    {selected ? <CheckCircle2 className="h-3.5 w-3.5 text-blue-600" /> : null}
+                                    <span>{acc.name}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-xs text-slate-400">
+                              No accessories configured yet — click &ldquo;Add Accessory&rdquo; to create one.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </CardContent>
               </Card>
             );
@@ -1216,6 +1434,80 @@ export function OrderCreatePage(): React.ReactElement {
           </div>
         </div>
       </form>
+
+      {/* Quick Add Custom Catalog Option Drawer */}
+      <Drawer
+        open={Boolean(catalogModal)}
+        onOpenChange={(open) => {
+          if (!open) setCatalogModal(null);
+        }}
+        title={catalogModal ? `Add ${catalogModal.categoryLabel}` : "Add Catalog Option"}
+        description="Creates a reusable specification option available for Orders and Labour Raw Materials."
+        size="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setNewOptionError(null);
+            createCatalogOptionMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          {newOptionError ? (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{newOptionError}</span>
+            </div>
+          ) : null}
+
+          <FormField id="new-catalog-option-name" label="Option Name" required>
+            <Input
+              id="new-catalog-option-name"
+              value={newOptionName}
+              onChange={(e) => setNewOptionName(e.target.value)}
+              placeholder={
+                catalogModal?.category === "lanyard_size"
+                  ? "e.g. 25 mm"
+                  : catalogModal?.category === "hook"
+                    ? "e.g. Carabiner Metal Hook"
+                    : catalogModal?.category === "holder"
+                      ? "e.g. Waterproof Zipper Pouch"
+                      : "Enter option name..."
+              }
+              required
+            />
+          </FormField>
+
+          {catalogModal?.category === "lanyard_size" ? (
+            <FormField
+              id="new-catalog-batch-cap"
+              label="Pieces Per Printing Batch"
+              hint="Used by the Lanyard Batch Calculator (e.g. 30 for 16 mm, 25 for 20 mm)."
+            >
+              <Input
+                id="new-catalog-batch-cap"
+                type="number"
+                min={1}
+                max={500}
+                value={newBatchCapacity}
+                onChange={(e) => setNewBatchCapacity(e.target.value)}
+              />
+            </FormField>
+          ) : null}
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <Button type="button" variant="outline" onClick={() => setCatalogModal(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={createCatalogOptionMutation.isPending || !newOptionName.trim()}
+            >
+              {createCatalogOptionMutation.isPending ? "Saving..." : "Save Option"}
+            </Button>
+          </div>
+        </form>
+      </Drawer>
     </div>
   );
 }

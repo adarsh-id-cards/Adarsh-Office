@@ -27,13 +27,24 @@ import {
 } from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
-import type { OrderStatus } from "@/types/orders";
+import type { OrderStageKey } from "@/types/orders";
+
+const ORDER_STAGE_FILTER_OPTIONS: Array<{ value: OrderStageKey; label: string }> = [
+  { value: "in_queue", label: "In Queue" },
+  { value: "in_printing", label: "In Printing" },
+  { value: "in_making", label: "At Making" },
+  { value: "ready_to_dispatch", label: "Ready to Dispatch" },
+  { value: "partial_dispatch", label: "Partial Dispatch" },
+  { value: "completed", label: "Completed" },
+  { value: "draft", label: "Draft" },
+  { value: "cancelled", label: "Cancelled" },
+];
 
 export function OrdersListPage(): React.ReactElement {
   const navigate = useNavigate();
 
   const [search, setSearch] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState<OrderStatus | "">("");
+  const [stageFilter, setStageFilter] = React.useState<OrderStageKey | "">("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
 
@@ -45,12 +56,12 @@ export function OrdersListPage(): React.ReactElement {
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["orders", "list", { search, statusFilter, dateFrom, dateTo }],
+    queryKey: ["orders", "list", { search, stageFilter, dateFrom, dateTo }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       orderService.listOrders({
         search: search.trim() || undefined,
-        status: statusFilter || undefined,
+        stage: stageFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         page: pageParam,
@@ -102,19 +113,18 @@ export function OrdersListPage(): React.ReactElement {
 
             <div className="min-w-0">
               <Select
-                value={statusFilter}
+                value={stageFilter}
                 onChange={(e) => {
-                  setStatusFilter(e.target.value as OrderStatus | "");
+                  setStageFilter(e.target.value as OrderStageKey | "");
                 }}
-                aria-label="Filter by order status"
+                aria-label="Filter by order stage"
               >
-                <option value="">All Statuses</option>
-                <option value="draft">Draft</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="in_progress">In Progress</option>
-                <option value="partially_completed">Partially Completed</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="">All Stages</option>
+                {ORDER_STAGE_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </Select>
             </div>
 

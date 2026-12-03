@@ -14,12 +14,15 @@ from apps.audit_logs.services import record_audit_log
 from apps.orders.models import OrderStatus
 from apps.production.models import MakingAssignment, MakingLocation, MakingStatus
 
-from .models import Labourer
+from .models import Labourer, LabourMaterialTransaction, MaterialTransactionType
 from .serializers import (
     LabourerSerializer,
     LabourerWriteSerializer,
     LabourMakingAssignmentSerializer,
+    LabourMaterialTransactionSerializer,
+    LabourMaterialTransactionWriteSerializer,
 )
+from .services import compute_labourer_material_balances, record_labour_material_transaction
 
 
 def _annotated_labourer_queryset() -> QuerySet[Labourer]:
@@ -34,6 +37,7 @@ def _annotated_labourer_queryset() -> QuerySet[Labourer]:
     ) & ~Q(making_assignments__production_job__order_item__order__status=OrderStatus.CANCELLED)
 
     return Labourer.objects.prefetch_related(
+        "material_transactions",
         Prefetch(
             "making_assignments",
             queryset=MakingAssignment.objects.select_related(
@@ -232,4 +236,93 @@ class LabourerJobsView(APIView):
 
         data = LabourMakingAssignmentSerializer(qs, many=True).data
         return Response({"count": len(data), "results": data}, status=status.HTTP_200_OK)
+
+
+class LabourerMaterialsView(APIView):
+    """GET / POST `/api/v1/labourers/{id}/materials/` — balances & custom given/returned log."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+
+    @property
+    def required_permission(self) -> str:
+        return "labour.manage" if self.request.method == "POST" else "labour.view"
+
+    def get(self, request: Request, labourer_id) -> Response:
+        labourer = get_object_or_404(_annotated_labourer_queryset(), pk=labourer_id)
+        txs = list(
+            labourer.material_transactions.select_related(
+                "production_job",
+                "production_job__order_item",
+                "production_job__order_item__order",
+                "created_by",
+            ).order_by("-recorded_at", "-created_at")
+        )
+        serializer_ctx = LabourerSerializer(labourer)
+        balances = compute_labourer_material_balances(
+            labourer,
+            active_assignments=serializer_ctx._get_active_assignment_objects(labourer),
+            transactions=txs,
+        )
+        return Response(
+            {
+                "balances": balances,
+                "transactions": LabourMaterialTransactionSerializer(txs, many=True).data,
+                "suggested_units": ["pcs", "rolls", "meters", "kg", "boxes", "packets"],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request: Request, labourer_id) -> Response:
+        labourer = get_object_or_404(Labourer, pk=labourer_id)
+        serializer = LabourMaterialTransactionWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        v = serializer.validated_data
+
+        tx = record_labour_material_transaction(
+            labourer=labourer,
+            material_name=v["material_name"],
+            quantity=v["quantity"],
+            unit=v.get("unit") or "pcs",
+            transaction_type=v.get("transaction_type") or MaterialTransactionType.GIVEN,
+            notes=v.get("notes") or "",
+            recorded_at=v.get("recorded_at"),
+            production_job_id=str(v["production_job"]) if v.get("production_job") else None,
+            actor=request.user,
+            request=request,
+        )
+        refreshed = get_object_or_404(_annotated_labourer_queryset(), pk=labourer.pk)
+        return Response(
+            {
+                "transaction": LabourMaterialTransactionSerializer(tx).data,
+                "labourer": LabourerSerializer(refreshed).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class LabourerMaterialDetailView(APIView):
+    """DELETE `/api/v1/labourers/{id}/materials/{tx_id}/` — delete a manual material record."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "labour.manage"
+
+    def delete(self, request: Request, labourer_id, tx_id) -> Response:
+        labourer = get_object_or_404(Labourer, pk=labourer_id)
+        tx = get_object_or_404(LabourMaterialTransaction, pk=tx_id, labourer=labourer)
+        if tx.transaction_type == MaterialTransactionType.USED:
+            raise DRFValidationError(
+                "Auto-consumed job records cannot be deleted directly. Mark the order Share as Not Done instead."
+            )
+        summary = f"Deleted material entry ({tx.get_transaction_type_display()}: {tx.quantity} {tx.unit} of '{tx.material_name}') for {labourer.name}."
+        tx.delete()
+        record_audit_log(
+            action="labour_material_deleted",
+            module="labour",
+            summary=summary,
+            actor=request.user,
+            target_type="Labourer",
+            target_id=str(labourer.id),
+            request=request,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 

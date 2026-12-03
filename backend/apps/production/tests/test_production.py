@@ -633,4 +633,146 @@ class TestProductionManagement:
         assert final_r.json()["is_production_completed"] is True
         assert final_r.json()["is_ready_for_dispatch"] is True
 
+    def test_labour_custom_material_balances_shortfall_and_consumption(self) -> None:
+        order_res = self.api.post(
+            reverse("v1:order-list-create"),
+            {
+                "client_name": "Material Balance Academy",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Material Check Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 500,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert order_res.status_code == status.HTTP_201_CREATED
+        lanyard_job_id = order_res.json()["items"][0]["production_job"]["id"]
+
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": lanyard_job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+
+        lab_res = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Mahesh Fitting"},
+            format="json",
+        )
+        assert lab_res.status_code == status.HTTP_201_CREATED
+        lab_id = lab_res.json()["id"]
+
+        assign_res = self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": lanyard_job_id}),
+            {"making_location": "by_labour", "making_labourer": lab_id, "making_status": "in_progress"},
+            format="json",
+        )
+        assert assign_res.status_code == status.HTTP_200_OK
+        asg_id = assign_res.json()["making_assignments"][0]["id"]
+
+        mat_url = reverse("v1:labour:labourer-materials", kwargs={"labourer_id": lab_id})
+
+        # Initially: 500 needed, 0 has, 500 more to give
+        ledger0 = self.api.get(mat_url).json()
+        bal0 = {b["name"]: b for b in ledger0["balances"]}
+        assert bal0["Jointer (16 mm)"]["required_quantity"] == 500
+        assert bal0["Jointer (16 mm)"]["on_hand_quantity"] == 0
+        assert bal0["Jointer (16 mm)"]["more_to_give_quantity"] == 500
+
+        # Give partial 300 Jointers -> Has 300, Still To Give 200
+        give1 = self.api.post(
+            mat_url,
+            {
+                "material_name": "Jointer (16 mm)",
+                "unit": "pcs",
+                "quantity": 300,
+                "transaction_type": "given",
+                "notes": "Morning batch",
+            },
+            format="json",
+        )
+        assert give1.status_code == status.HTTP_201_CREATED
+        ledger1 = self.api.get(mat_url).json()
+        bal1 = {b["name"]: b for b in ledger1["balances"]}
+        assert bal1["Jointer (16 mm)"]["on_hand_quantity"] == 300
+        assert bal1["Jointer (16 mm)"]["more_to_give_quantity"] == 200
+
+        # Give custom material + custom decimal qty + custom unit
+        custom_res = self.api.post(
+            mat_url,
+            {
+                "material_name": "Satin Extra Thread",
+                "unit": "bundles",
+                "quantity": 3.5,
+                "transaction_type": "given",
+            },
+            format="json",
+        )
+        assert custom_res.status_code == status.HTTP_201_CREATED
+        custom_tx_id = custom_res.json()["transaction"]["id"]
+
+        # Give another 400 Jointers (total 700 -> 200 extra above 500 needed)
+        self.api.post(
+            mat_url,
+            {"material_name": "jointer (16 mm)", "unit": "pcs", "quantity": 400, "transaction_type": "given"},
+            format="json",
+        )
+        ledger2 = self.api.get(mat_url).json()
+        bal2 = {b["name"]: b for b in ledger2["balances"]}
+        assert bal2["Jointer (16 mm)"]["on_hand_quantity"] == 700
+        assert bal2["Jointer (16 mm)"]["more_to_give_quantity"] == 0
+        assert bal2["Jointer (16 mm)"]["extra_on_hand_quantity"] == 200
+        assert bal2["Satin Extra Thread"]["is_custom"] is True
+        assert bal2["Satin Extra Thread"]["unit"] == "bundles"
+        assert bal2["Satin Extra Thread"]["on_hand_quantity"] == 3.5
+
+        # Mark assignment Done -> consumes 500 Jointers, leaving 200 on hand!
+        done_res = self.api.post(
+            reverse("v1:making-assignment-status", kwargs={"assignment_id": asg_id}),
+            {"status": "completed"},
+            format="json",
+        )
+        assert done_res.status_code == status.HTTP_200_OK
+        ledger3 = self.api.get(mat_url).json()
+        bal3 = {b["name"]: b for b in ledger3["balances"]}
+        assert bal3["Jointer (16 mm)"]["required_quantity"] == 0
+        assert bal3["Jointer (16 mm)"]["total_used_quantity"] == 500
+        assert bal3["Jointer (16 mm)"]["on_hand_quantity"] == 200
+
+        # Undo Done -> restores 700 Jointers on hand & 500 needed again
+        self.api.post(
+            reverse("v1:making-assignment-status", kwargs={"assignment_id": asg_id}),
+            {"status": "in_progress"},
+            format="json",
+        )
+        ledger4 = self.api.get(mat_url).json()
+        bal4 = {b["name"]: b for b in ledger4["balances"]}
+        assert bal4["Jointer (16 mm)"]["total_used_quantity"] == 0
+        assert bal4["Jointer (16 mm)"]["on_hand_quantity"] == 700
+
+        # Return 100 Jointers -> 600 on hand
+        self.api.post(
+            mat_url,
+            {"material_name": "Jointer (16 mm)", "unit": "pcs", "quantity": 100, "transaction_type": "returned"},
+            format="json",
+        )
+        ledger5 = self.api.get(mat_url).json()
+        bal5 = {b["name"]: b for b in ledger5["balances"]}
+        assert bal5["Jointer (16 mm)"]["total_returned_quantity"] == 100
+        assert bal5["Jointer (16 mm)"]["on_hand_quantity"] == 600
+
+        # Delete manual custom entry cleanly
+        del_res = self.api.delete(
+            reverse(
+                "v1:labour:labourer-material-detail",
+                kwargs={"labourer_id": lab_id, "tx_id": custom_tx_id},
+            )
+        )
+        assert del_res.status_code == status.HTTP_204_NO_CONTENT
+
 

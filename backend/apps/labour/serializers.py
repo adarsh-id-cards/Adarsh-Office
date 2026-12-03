@@ -1,92 +1,15 @@
 """Serializers for the office-managed Labour directory and labour making assignments."""
 from rest_framework import serializers
 
-from apps.orders.models import AccessoryRequirement, ItemCategory, OrderStatus
-from apps.production.models import MakingAssignment, MakingLocation, MakingStatus, ProductionJob
+from apps.orders.models import ItemCategory, OrderStatus
+from apps.production.models import MakingAssignment, MakingLocation, MakingStatus
 
-from .models import Labourer
-
-
-def calculate_required_materials(
-    job: ProductionJob,
-    quantity_override: int | None = None,
-) -> list[dict[str, object]]:
-    """Calculate raw materials & accessories needed for a labourer to build this share."""
-    item = job.order_item
-    if quantity_override is not None:
-        qty = int(quantity_override)
-    else:
-        qty = int(job.required_quantity) if job.required_quantity > 0 else int(item.ordered_quantity)
-    if qty <= 0:
-        return []
-
-    materials: list[dict[str, object]] = []
-    if item.category == ItemCategory.LANYARD:
-        size_name = item.lanyard_size_option.name if item.lanyard_size_option else "16 mm"
-        materials.append(
-            {
-                "key": f"lanyard_strip:{size_name}",
-                "name": f"Printed Lanyards ({size_name})",
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-        materials.append(
-            {
-                "key": f"jointer:{size_name}",
-                "name": f"Jointer ({size_name})",
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-    else:
-        card_label = (
-            item.card_type_option.name
-            if item.card_type_option
-            else (item.card_type_custom_name or "PVC ID Cards")
-        )
-        materials.append(
-            {
-                "key": f"card:{card_label}",
-                "name": card_label,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-
-    if item.hook_requirement == AccessoryRequirement.REQUIRED:
-        hook_name = item.hook_option.name if item.hook_option else "Hook"
-        materials.append(
-            {
-                "key": f"hook:{hook_name}",
-                "name": hook_name,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-
-    if item.holder_requirement == AccessoryRequirement.REQUIRED:
-        holder_name = item.holder_option.name if item.holder_option else "ID Card Holder"
-        materials.append(
-            {
-                "key": f"holder:{holder_name}",
-                "name": holder_name,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-
-    for acc in item.accessories.all():
-        materials.append(
-            {
-                "key": f"acc:{acc.name}",
-                "name": acc.name,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-
-    return materials
+from .models import Labourer, LabourMaterialTransaction, MaterialTransactionType
+from .services import (
+    calculate_required_materials,
+    compute_labourer_material_balances,
+    to_clean_number,
+)
 
 
 class LabourerSerializer(serializers.ModelSerializer):
@@ -97,6 +20,7 @@ class LabourerSerializer(serializers.ModelSerializer):
     active_pieces_count = serializers.SerializerMethodField()
     active_jobs = serializers.SerializerMethodField()
     active_materials_summary = serializers.SerializerMethodField()
+    material_balances = serializers.SerializerMethodField()
 
     class Meta:
         model = Labourer
@@ -113,6 +37,7 @@ class LabourerSerializer(serializers.ModelSerializer):
             "active_pieces_count",
             "active_jobs",
             "active_materials_summary",
+            "material_balances",
             "created_at",
             "updated_at",
         ]
@@ -199,8 +124,25 @@ class LabourerSerializer(serializers.ModelSerializer):
             for a in assignments
         ]
 
+    def _get_balances(self, obj: Labourer) -> list[dict[str, object]]:
+        if not hasattr(obj, "_cached_material_balances"):
+            active_assignments = self._get_active_assignment_objects(obj)
+            txs = list(obj.material_transactions.all())
+            obj._cached_material_balances = compute_labourer_material_balances(
+                obj,
+                active_assignments=active_assignments,
+                transactions=txs,
+            )
+        return obj._cached_material_balances
+
+    def get_material_balances(self, obj: Labourer) -> list[dict[str, object]]:
+        return self._get_balances(obj)
+
     def get_active_materials_summary(self, obj: Labourer) -> list[dict[str, object]]:
         totals: dict[str, dict[str, object]] = {}
+        balances_by_key = {
+            str(b["key"]): b for b in self._get_balances(obj)
+        }
         for a in self._get_active_assignment_objects(obj):
             for mat in calculate_required_materials(
                 a.production_job, quantity_override=a.quantity
@@ -210,6 +152,13 @@ class LabourerSerializer(serializers.ModelSerializer):
                     totals[key] = dict(mat)
                 else:
                     totals[key]["quantity"] = int(totals[key]["quantity"]) + int(mat["quantity"])
+        for mat_row in totals.values():
+            norm_key = f"{' '.join(str(mat_row['name']).strip().split()).lower()}::{' '.join(str(mat_row['unit']).strip().split()).lower() or 'pcs'}"
+            bal = balances_by_key.get(norm_key)
+            mat_row["on_hand_quantity"] = bal["on_hand_quantity"] if bal else 0
+            mat_row["more_to_give_quantity"] = (
+                bal["more_to_give_quantity"] if bal else mat_row["quantity"]
+            )
         return list(totals.values())
 
 
@@ -366,3 +315,59 @@ class LabourMakingAssignmentSerializer(serializers.ModelSerializer):
         if item.hook_requirement not in {"not_selected", "not_required"}:
             parts.append(item.get_hook_requirement_display())
         return " • ".join(p for p in parts if p)
+
+
+class LabourMaterialTransactionSerializer(serializers.ModelSerializer):
+    """Serializer for raw material ledger rows given to, returned by, or used by a labourer."""
+
+    transaction_type_label = serializers.CharField(
+        source="get_transaction_type_display", read_only=True
+    )
+    quantity = serializers.SerializerMethodField()
+    order_number = serializers.CharField(
+        source="production_job.order_item.order.order_number", read_only=True, default=""
+    )
+    item_name = serializers.CharField(
+        source="production_job.order_item.item_name", read_only=True, default=""
+    )
+    created_by_username = serializers.CharField(
+        source="created_by.username", read_only=True, default=""
+    )
+
+    class Meta:
+        model = LabourMaterialTransaction
+        fields = [
+            "id",
+            "labourer",
+            "transaction_type",
+            "transaction_type_label",
+            "material_name",
+            "unit",
+            "quantity",
+            "production_job",
+            "order_number",
+            "item_name",
+            "notes",
+            "recorded_at",
+            "created_by_username",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_quantity(self, obj: LabourMaterialTransaction) -> int | float:
+        return to_clean_number(obj.quantity)
+
+
+class LabourMaterialTransactionWriteSerializer(serializers.Serializer):
+    """Input serializer for recording custom or order-linked raw material given/returned."""
+
+    material_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    unit = serializers.CharField(max_length=32, required=False, default="pcs", trim_whitespace=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=2)
+    transaction_type = serializers.ChoiceField(
+        choices=[MaterialTransactionType.GIVEN, MaterialTransactionType.RETURNED],
+        default=MaterialTransactionType.GIVEN,
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    recorded_at = serializers.DateTimeField(required=False, allow_null=True)
+    production_job = serializers.UUIDField(required=False, allow_null=True)

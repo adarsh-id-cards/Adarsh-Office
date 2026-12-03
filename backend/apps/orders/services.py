@@ -683,7 +683,9 @@ def compute_order_stage(order: Order) -> dict[str, str]:
     if not items:
         return {"stage_key": "in_queue", "stage_label": "In Queue"}
 
-    if all(it.dispatched_quantity >= it.ordered_quantity for it in items):
+    if order.status == OrderStatus.COMPLETED or all(
+        it.dispatched_quantity >= it.ordered_quantity for it in items
+    ):
         return {"stage_key": "completed", "stage_label": "Completed"}
 
     any_dispatched = any(it.dispatched_quantity > 0 for it in items)

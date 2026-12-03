@@ -14,7 +14,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input, SearchInput } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -343,8 +343,8 @@ export function ClientsListPage(): React.ReactElement {
         </CardContent>
       </Card>
 
-      {/* Add Client Dialog */}
-      <Dialog
+      {/* Add Client Drawer */}
+      <Drawer
         open={isCreateOpen}
         onOpenChange={(nextOpen) => {
           setIsCreateOpen(nextOpen);
@@ -354,6 +354,7 @@ export function ClientsListPage(): React.ReactElement {
         }}
         title="Add New Client"
         description="Duplicates across case and spacing are blocked."
+        size="sm"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4" noValidate>
           {createError ? (
@@ -393,7 +394,7 @@ export function ClientsListPage(): React.ReactElement {
             </Button>
           </div>
         </form>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

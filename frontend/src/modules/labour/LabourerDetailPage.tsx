@@ -10,9 +10,12 @@ import {
   Edit3,
   HardHat,
   Layers,
+  PackagePlus,
   Phone,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
+import { GiveMaterialDrawer, type MaterialPrefill } from "@/modules/labour/GiveMaterialDrawer";
 import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
@@ -21,7 +24,7 @@ import { cn, formatDateTimeIST, formatElapsedDuration } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -60,8 +63,11 @@ export function LabourerDetailPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((s) => s.addToast);
 
+  const [activeTab, setActiveTab] = React.useState<"orders" | "materials">("orders");
   const [jobFilter, setJobFilter] = React.useState<"all" | "active" | "completed">("all");
   const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [materialDrawerOpen, setMaterialDrawerOpen] = React.useState(false);
+  const [materialPrefill, setMaterialPrefill] = React.useState<MaterialPrefill | undefined>();
   const [name, setName] = React.useState("");
   const [contactNumber, setContactNumber] = React.useState("");
   const [notes, setNotes] = React.useState("");
@@ -77,6 +83,28 @@ export function LabourerDetailPage(): React.ReactElement {
     queryKey: ["labourers", "jobs", labourerId, jobFilter],
     queryFn: () => labourService.getLabourerJobs(labourerId!, { status: jobFilter }),
     enabled: Boolean(labourerId),
+  });
+
+  const { data: materialsLedger, isLoading: isMaterialsLoading } = useQuery({
+    queryKey: ["labourers", "materials", labourerId],
+    queryFn: () => labourService.getLabourerMaterials(labourerId!),
+    enabled: Boolean(labourerId),
+  });
+
+  const deleteMaterialTxMutation = useMutation({
+    mutationFn: (txId: string) => labourService.deleteLabourerMaterial(labourerId!, txId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+      void queryClient.invalidateQueries({ queryKey: ["labour"] });
+      addToast({ title: "Material Entry Removed", variant: "success" });
+    },
+    onError: (err) => {
+      addToast({
+        title: "Could Not Remove Entry",
+        description: err instanceof ApiClientError ? err.message : "Error removing entry.",
+        variant: "error",
+      });
+    },
   });
 
   const updateMutation = useMutation({
@@ -150,7 +178,13 @@ export function LabourerDetailPage(): React.ReactElement {
   }
 
   const jobs = jobsData?.results || [];
-  const activeMaterials = labourer.active_materials_summary || [];
+  const materialBalances = materialsLedger?.balances || labourer.material_balances || [];
+  const materialTransactions = materialsLedger?.transactions || [];
+
+  const openGiveMaterial = (prefill?: MaterialPrefill) => {
+    setMaterialPrefill(prefill);
+    setMaterialDrawerOpen(true);
+  };
 
   return (
     <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
@@ -180,92 +214,171 @@ export function LabourerDetailPage(): React.ReactElement {
           </p>
         </div>
 
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setName(labourer.name);
-            setContactNumber(labourer.contact_number || "");
-            setNotes(labourer.notes || "");
-            setFormError(null);
-            setIsEditOpen(true);
-          }}
-        >
-          <Edit3 className="h-3.5 w-3.5" />
-          Edit Details
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => openGiveMaterial({ transactionType: "given" })}
+            data-testid="open-give-material-drawer-btn"
+          >
+            <PackagePlus className="h-3.5 w-3.5" />
+            Give / Record Material
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setName(labourer.name);
+              setContactNumber(labourer.contact_number || "");
+              setNotes(labourer.notes || "");
+              setFormError(null);
+              setIsEditOpen(true);
+            }}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            Edit Details
+          </Button>
+        </div>
       </div>
 
-      {/* Materials Needed for Active Orders */}
-      {activeMaterials.length > 0 ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-950">
+      {/* Live Raw Material Balance Summary Bar (Has vs Still To Give) */}
+      {materialBalances.length > 0 ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
             <Layers className="h-3.5 w-3.5 text-amber-700" />
-            Total Materials Needed (Active Orders):
+            Raw Materials:
           </span>
-          {activeMaterials.map((m) => (
-            <span
-              key={m.key}
-              className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-white px-2 py-0.5 font-medium text-slate-800 tabular-nums"
-            >
-              <strong className="text-amber-900">{m.quantity.toLocaleString("en-IN")}</strong>{" "}
-              {m.name}
-            </span>
-          ))}
+          {materialBalances.map((b) =>
+            b.more_to_give_quantity > 0 ? (
+              <button
+                key={b.key}
+                type="button"
+                onClick={() =>
+                  openGiveMaterial({
+                    materialName: b.name,
+                    unit: b.unit,
+                    quantity: b.more_to_give_quantity,
+                    transactionType: "given",
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 font-medium text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
+              >
+                <span>{b.name}:</span>
+                <span className="text-slate-700">
+                  Has {b.on_hand_quantity.toLocaleString("en-IN")}
+                </span>
+                <span className="font-bold text-amber-900">
+                  · Give +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
+                </span>
+              </button>
+            ) : (
+              <span
+                key={b.key}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-medium text-emerald-900 tabular-nums"
+              >
+                <span>{b.name}:</span>
+                <strong className="text-emerald-800">
+                  Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
+                </strong>
+                {b.required_quantity > 0 ? (
+                  <span className="text-[11px] text-emerald-700">
+                    (covers {b.required_quantity.toLocaleString("en-IN")})
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-emerald-700">(on hand)</span>
+                )}
+              </span>
+            ),
+          )}
         </div>
       ) : null}
 
-      {/* Assigned Orders & Time Table */}
+      {/* Main Card: Switch between Assigned Orders and Raw Material Stock & Log */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 border-b border-slate-100 pb-3">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-            <div>
-              <CardTitle className="text-base">Orders Assigned to {labourer.name}</CardTitle>
-              <CardDescription>
-                Shows each order, required materials, current stage, and elapsed time.
-              </CardDescription>
-            </div>
+          <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              {(
-                [
-                  { key: "all", label: "All" },
-                  { key: "active", label: "Active" },
-                  { key: "completed", label: "Done" },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setJobFilter(f.key)}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                    jobFilter === f.key
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900",
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => setActiveTab("orders")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  activeTab === "orders"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900",
+                )}
+                data-testid="labourer-tab-orders"
+              >
+                Assigned Orders ({jobs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("materials")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  activeTab === "materials"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900",
+                )}
+                data-testid="labourer-tab-materials"
+              >
+                Raw Material Stock &amp; Log ({materialBalances.length})
+              </button>
             </div>
+
+            {activeTab === "orders" ? (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "active", label: "Active" },
+                    { key: "completed", label: "Done" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setJobFilter(f.key)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      jobFilter === f.key
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openGiveMaterial({ transactionType: "given" })}
+                className="h-8 text-xs"
+              >
+                <PackagePlus className="h-3.5 w-3.5" />
+                Give / Adjust Material
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
-          {isJobsLoading ? (
-            <div className="py-10 text-center">
-              <Spinner label="Loading assigned orders..." />
-            </div>
-          ) : jobs.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-500">
-              No orders assigned to {labourer.name} yet. Assign them from any order&apos;s{" "}
-              <strong>2. Making</strong> column.
-            </div>
-          ) : (
-            <Table
-              embedded
-              stickyHeader
-              wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
-            >
+          {activeTab === "orders" ? (
+            isJobsLoading ? (
+              <div className="py-10 text-center">
+                <Spinner label="Loading assigned orders..." />
+              </div>
+            ) : jobs.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                No orders assigned to {labourer.name} yet. Assign them from any order&apos;s{" "}
+                <strong>2. Making</strong> column.
+              </div>
+            ) : (
+              <Table
+                embedded
+                stickyHeader
+                wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+              >
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-4">Order &amp; Client</TableHead>
@@ -394,12 +507,228 @@ export function LabourerDetailPage(): React.ReactElement {
                 })}
               </TableBody>
             </Table>
+            )
+          ) : isMaterialsLoading ? (
+            <div className="py-10 text-center">
+              <Spinner label="Loading raw material stock and records..." />
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 overflow-y-auto lg:min-h-0 lg:flex-1">
+              {/* Stock & Requirements Balance Table */}
+              <div>
+                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Material Balance (What {labourer.name} Has vs Needs)
+                </div>
+                {materialBalances.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    No raw material balances yet. Click <strong>Give / Record Material</strong> to log materials given to {labourer.name}.
+                  </div>
+                ) : (
+                  <Table embedded>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="px-4">Raw Material</TableHead>
+                        <TableHead className="px-3 text-right">Has (With Labour)</TableHead>
+                        <TableHead className="px-3 text-right">Needed (Active Orders)</TableHead>
+                        <TableHead className="px-3 text-right">Still To Give</TableHead>
+                        <TableHead className="px-4 text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {materialBalances.map((b) => (
+                        <TableRow key={b.key}>
+                          <TableCell className="px-4">
+                            <span className="font-medium text-slate-900">{b.name}</span>
+                            {b.is_custom ? (
+                              <Badge variant="neutral" className="ml-2 text-[10px]">
+                                Custom
+                              </Badge>
+                            ) : null}
+                            <p className="text-[11px] text-slate-400 tabular-nums">
+                              Total Given: {b.total_given_quantity.toLocaleString("en-IN")} {b.unit}
+                              {b.total_used_quantity > 0
+                                ? ` · Used: ${b.total_used_quantity.toLocaleString("en-IN")}`
+                                : ""}
+                              {b.total_returned_quantity > 0
+                                ? ` · Returned: ${b.total_returned_quantity.toLocaleString("en-IN")}`
+                                : ""}
+                            </p>
+                          </TableCell>
+                          <TableCell className="px-3 text-right font-semibold text-slate-900 tabular-nums">
+                            {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
+                          </TableCell>
+                          <TableCell className="px-3 text-right text-slate-700 tabular-nums">
+                            {b.required_quantity > 0
+                              ? `${b.required_quantity.toLocaleString("en-IN")} ${b.unit}`
+                              : "—"}
+                          </TableCell>
+                          <TableCell className="px-3 text-right tabular-nums">
+                            {b.more_to_give_quantity > 0 ? (
+                              <Badge variant="warning">
+                                +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
+                              </Badge>
+                            ) : b.extra_on_hand_quantity > 0 ? (
+                              <Badge variant="success">
+                                Covered (+{b.extra_on_hand_quantity.toLocaleString("en-IN")} extra)
+                              </Badge>
+                            ) : (
+                              <Badge variant="success">Covered</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant={b.more_to_give_quantity > 0 ? "default" : "outline"}
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() =>
+                                  openGiveMaterial({
+                                    materialName: b.name,
+                                    unit: b.unit,
+                                    quantity:
+                                      b.more_to_give_quantity > 0 ? b.more_to_give_quantity : undefined,
+                                    transactionType: "given",
+                                  })
+                                }
+                              >
+                                {b.more_to_give_quantity > 0
+                                  ? `+ Give ${b.more_to_give_quantity.toLocaleString("en-IN")}`
+                                  : "+ Give"}
+                              </Button>
+                              {b.on_hand_quantity > 0 ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() =>
+                                    openGiveMaterial({
+                                      materialName: b.name,
+                                      unit: b.unit,
+                                      quantity: b.on_hand_quantity,
+                                      transactionType: "returned",
+                                    })
+                                  }
+                                >
+                                  − Return
+                                </Button>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </div>
+
+              {/* Material Transaction History */}
+              <div>
+                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Material Given &amp; Usage Log ({materialTransactions.length})
+                </div>
+                {materialTransactions.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    No material handover records yet.
+                  </div>
+                ) : (
+                  <Table embedded>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="px-4">Date &amp; Time</TableHead>
+                        <TableHead className="px-3">Type</TableHead>
+                        <TableHead className="px-3">Material</TableHead>
+                        <TableHead className="px-3 text-right">Quantity</TableHead>
+                        <TableHead className="px-3">Notes / Order</TableHead>
+                        <TableHead className="px-4 text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {materialTransactions.map((tx) => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="px-4 text-xs text-slate-600 whitespace-nowrap">
+                            {formatDateTimeIST(tx.recorded_at)}
+                            {tx.created_by_username ? (
+                              <span className="block text-[11px] text-slate-400">
+                                by {tx.created_by_username}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="px-3 whitespace-nowrap">
+                            <Badge
+                              variant={
+                                tx.transaction_type === "given"
+                                  ? "default"
+                                  : tx.transaction_type === "returned"
+                                    ? "neutral"
+                                    : "success"
+                              }
+                            >
+                              {tx.transaction_type_label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="px-3 font-medium text-slate-900">
+                            {tx.material_name}
+                          </TableCell>
+                          <TableCell className="px-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                            <span
+                              className={
+                                tx.transaction_type === "given"
+                                  ? "text-blue-700"
+                                  : "text-slate-700"
+                              }
+                            >
+                              {tx.transaction_type === "given" ? "+" : "−"}
+                              {tx.quantity.toLocaleString("en-IN")} {tx.unit}
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-3 text-xs text-slate-600">
+                            {tx.order_number ? (
+                              <span className="font-mono font-semibold text-blue-700">
+                                {tx.order_number}
+                                {tx.item_name ? ` · ${tx.item_name}` : ""}
+                              </span>
+                            ) : null}
+                            {tx.notes ? (
+                              <span className={tx.order_number ? "block text-slate-500" : ""}>
+                                {tx.notes}
+                              </span>
+                            ) : !tx.order_number ? (
+                              "—"
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="px-4 text-right">
+                            {tx.transaction_type !== "used" ? (
+                              <button
+                                type="button"
+                                onClick={() => deleteMaterialTxMutation.mutate(tx.id)}
+                                disabled={deleteMaterialTxMutation.isPending}
+                                title="Delete record"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Edit Dialog */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen} title={`Edit ${labourer.name}`}>
+      <GiveMaterialDrawer
+        open={materialDrawerOpen}
+        onOpenChange={setMaterialDrawerOpen}
+        labourer={labourer}
+        prefill={materialPrefill}
+      />
+
+      {/* Edit Drawer */}
+      <Drawer open={isEditOpen} onOpenChange={setIsEditOpen} title={`Edit ${labourer.name}`} size="md">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -453,7 +782,7 @@ export function LabourerDetailPage(): React.ReactElement {
             </Button>
           </div>
         </form>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

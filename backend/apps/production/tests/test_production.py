@@ -420,3 +420,218 @@ class TestProductionManagement:
             format="json",
         )
         assert bad_override.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_labour_module_assignment_and_done_not_done_toggles(self) -> None:
+        # 1. Create a labourer via /api/v1/labourers/
+        lab_list_url = reverse("v1:labour:labourer-list-create")
+        lab_res = self.api.post(
+            lab_list_url,
+            {
+                "name": "Ramesh Kumar",
+                "contact_number": "9876543210",
+                "notes": "Lanyard specialist",
+            },
+            format="json",
+        )
+        assert lab_res.status_code == status.HTTP_201_CREATED
+        labourer_id = lab_res.json()["id"]
+
+        # 2. Create order and quick-mark printing Done -> then revert back to Not Started -> then Done again
+        order = self._create_multi_item_order()
+        order_id = order["id"]
+        assert order["stage_key"] == "in_queue"
+        assert order["stage_label"] == "In Queue"
+
+        lanyard_job_id = order["items"][2]["production_job"]["id"]
+        print_status_url = reverse(
+            "v1:production-job-printing-status", kwargs={"pk": lanyard_job_id}
+        )
+
+        mark_in_print = self.api.post(
+            print_status_url, {"printing_status": "in_progress"}, format="json"
+        )
+        assert mark_in_print.status_code == status.HTTP_200_OK
+        order_after_print_start = self.api.get(
+            reverse("v1:order-detail", kwargs={"pk": order_id})
+        ).json()
+        assert order_after_print_start["stage_key"] == "in_printing"
+        assert order_after_print_start["stage_label"] == "In Printing"
+
+        mark_printed = self.api.post(
+            print_status_url, {"printing_status": "completed"}, format="json"
+        )
+        assert mark_printed.status_code == status.HTTP_200_OK
+        assert mark_printed.json()["printing_status"] == PrintingStatus.COMPLETED
+        order_after_printed = self.api.get(
+            reverse("v1:order-detail", kwargs={"pk": order_id})
+        ).json()
+        assert order_after_printed["stage_key"] == "in_making"
+        assert order_after_printed["stage_label"] == "At Making"
+
+        undo_printed = self.api.post(
+            print_status_url, {"printing_status": "not_started"}, format="json"
+        )
+        assert undo_printed.status_code == status.HTTP_200_OK
+        assert undo_printed.json()["printing_status"] == PrintingStatus.NOT_STARTED
+        assert undo_printed.json()["successful_printed_quantity"] == 0
+
+        re_printed = self.api.post(
+            print_status_url, {"printing_status": "completed"}, format="json"
+        )
+        assert re_printed.status_code == status.HTTP_200_OK
+
+        # 3. Assign Making to specific Labourer -> verify appears in Labour module -> mark Done -> mark Not Done
+        making_url = reverse("v1:production-job-making", kwargs={"pk": lanyard_job_id})
+        assign_res = self.api.post(
+            making_url,
+            {
+                "making_location": "by_labour",
+                "making_labourer": labourer_id,
+                "making_status": "in_progress",
+                "making_notes": "Handle 16mm hooks carefully",
+            },
+            format="json",
+        )
+        assert assign_res.status_code == status.HTTP_200_OK
+        assert assign_res.json()["making_labourer"] == labourer_id
+        assert assign_res.json()["making_labourer_name"] == "Ramesh Kumar"
+
+        # Check Labourer's workload, required materials & jobs list
+        lab_detail = self.api.get(
+            reverse("v1:labour:labourer-detail", kwargs={"labourer_id": labourer_id})
+        ).json()
+        assert lab_detail["active_jobs_count"] == 1
+        assert lab_detail["active_pieces_count"] == 1000
+        mat_names = {m["name"]: m["quantity"] for m in lab_detail["active_materials_summary"]}
+        assert mat_names["Printed Lanyards (16 mm)"] == 1000
+        assert mat_names["Jointer (16 mm)"] == 1000
+
+        lab_jobs = self.api.get(
+            reverse("v1:labour:labourer-jobs", kwargs={"labourer_id": labourer_id})
+        ).json()
+        assert lab_jobs["count"] == 1
+        assert lab_jobs["results"][0]["job_id"] == lanyard_job_id
+        assert len(lab_jobs["results"][0]["required_materials"]) >= 2
+
+        # Mark Making Done
+        done_res = self.api.post(
+            making_url,
+            {"making_location": "by_labour", "making_status": "completed"},
+            format="json",
+        )
+        assert done_res.status_code == status.HTTP_200_OK
+        assert done_res.json()["making_status"] == "completed"
+        assert done_res.json()["is_production_completed"] is True
+        assert done_res.json()["is_ready_for_dispatch"] is True
+
+        # Revert Making back to Not Done (In Progress) cleanly since 0 dispatched
+        undo_making = self.api.post(
+            making_url,
+            {"making_location": "by_labour", "making_status": "in_progress"},
+            format="json",
+        )
+        assert undo_making.status_code == status.HTTP_200_OK
+        assert undo_making.json()["making_status"] == "in_progress"
+        assert undo_making.json()["is_production_completed"] is False
+        assert undo_making.json()["is_ready_for_dispatch"] is False
+
+        # Switching to In Office clears making_labourer
+        office_res = self.api.post(
+            making_url,
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        assert office_res.status_code == status.HTTP_200_OK
+        assert office_res.json()["making_location"] == "in_office"
+        assert office_res.json()["making_labourer"] is None
+
+        # 4. Divide/split Making across 3 workers (2 labourers + In Office)
+        # First revert Making back to In Progress so split can be edited
+        self.api.post(
+            making_url,
+            {"making_location": "in_office", "making_status": "in_progress"},
+            format="json",
+        )
+        lab2_res = self.api.post(
+            lab_list_url,
+            {"name": "Suresh Patel", "contact_number": "9988776655"},
+            format="json",
+        )
+        assert lab2_res.status_code == status.HTTP_201_CREATED
+        labourer2_id = lab2_res.json()["id"]
+
+        split_url = reverse(
+            "v1:production-job-making-assignments", kwargs={"pk": lanyard_job_id}
+        )
+        # Over-allocation rejected
+        bad_split = self.api.post(
+            split_url,
+            {
+                "assignments": [
+                    {"location": "by_labour", "labourer": labourer_id, "quantity": 600},
+                    {"location": "by_labour", "labourer": labourer2_id, "quantity": 500},
+                ]
+            },
+            format="json",
+        )
+        assert bad_split.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Valid 3-way split: 400 Ramesh, 350 Suresh, 250 In Office = 1,000
+        split_res = self.api.post(
+            split_url,
+            {
+                "assignments": [
+                    {"location": "by_labour", "labourer": labourer_id, "quantity": 400},
+                    {"location": "by_labour", "labourer": labourer2_id, "quantity": 350},
+                    {"location": "in_office", "quantity": 250},
+                ]
+            },
+            format="json",
+        )
+        assert split_res.status_code == status.HTTP_200_OK
+        split_data = split_res.json()
+        assert len(split_data["making_assignments"]) == 3
+        assert split_data["is_production_completed"] is False
+
+        # Verify each labourer sees ONLY their share & proportional materials
+        ramesh_detail = self.api.get(
+            reverse("v1:labour:labourer-detail", kwargs={"labourer_id": labourer_id})
+        ).json()
+        assert ramesh_detail["active_pieces_count"] == 400
+        ramesh_mats = {
+            m["name"]: m["quantity"] for m in ramesh_detail["active_materials_summary"]
+        }
+        assert ramesh_mats["Printed Lanyards (16 mm)"] == 400
+        assert ramesh_mats["Jointer (16 mm)"] == 400
+
+        suresh_detail = self.api.get(
+            reverse("v1:labour:labourer-detail", kwargs={"labourer_id": labourer2_id})
+        ).json()
+        assert suresh_detail["active_pieces_count"] == 350
+
+        # Mark 1st & 2nd split done -> still incomplete until 3rd finishes
+        asg_ids = [a["id"] for a in split_data["making_assignments"]]
+        for aid in asg_ids[:2]:
+            r = self.api.post(
+                reverse(
+                    "v1:making-assignment-status", kwargs={"assignment_id": aid}
+                ),
+                {"status": "completed"},
+                format="json",
+            )
+            assert r.status_code == status.HTTP_200_OK
+            assert r.json()["is_production_completed"] is False
+
+        # Mark 3rd split done -> job completes & becomes ready for dispatch
+        final_r = self.api.post(
+            reverse(
+                "v1:making-assignment-status", kwargs={"assignment_id": asg_ids[2]}
+            ),
+            {"status": "completed"},
+            format="json",
+        )
+        assert final_r.status_code == status.HTTP_200_OK
+        assert final_r.json()["is_production_completed"] is True
+        assert final_r.json()["is_ready_for_dispatch"] is True
+
+

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, SearchInput } from "@/components/ui/input";
-import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -27,6 +26,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 import type { ClientRecord } from "@/types/clients";
@@ -39,8 +42,6 @@ export function ClientsListPage(): React.ReactElement {
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [archiveFilter, setArchiveFilter] = React.useState<"active" | "all" | "archived">("active");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
 
   // Create client dialog state
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
@@ -56,17 +57,33 @@ export function ClientsListPage(): React.ReactElement {
   const [newClientName, setNewClientName] = React.useState("");
   const [createError, setCreateError] = React.useState<string | null>(null);
 
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["clients", "list", { search: searchQuery, archiveFilter, page, pageSize }],
-    queryFn: () =>
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["clients", "list", { search: searchQuery, archiveFilter }],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       clientService.listClients({
         search: searchQuery.trim() || undefined,
         include_archived: archiveFilter === "all" ? true : undefined,
-        is_archived: archiveFilter === "archived" ? true : archiveFilter === "active" ? false : undefined,
-        page,
-        page_size: pageSize,
+        is_archived:
+          archiveFilter === "archived" ? true : archiveFilter === "active" ? false : undefined,
+        page: pageParam,
+        page_size: 25,
       }),
+    getNextPageParam: getNextPaginatedPage,
   });
+
+  const clients = React.useMemo(
+    () => data?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [data],
+  );
+  const totalCount = data?.pages[0]?.count ?? clients.length;
 
   const createMutation = useMutation({
     mutationFn: (name: string) => clientService.createClient({ name }),
@@ -113,14 +130,6 @@ export function ClientsListPage(): React.ReactElement {
       });
     },
   });
-
-  React.useEffect(() => {
-    if (!data || data.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [data, page, pageSize]);
 
   const handleCreateSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -169,11 +178,9 @@ export function ClientsListPage(): React.ReactElement {
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  setPage(1);
                 }}
                 onClear={() => {
                   setSearchQuery("");
-                  setPage(1);
                 }}
                 aria-label="Search clients by name"
                 className="bg-white"
@@ -187,7 +194,6 @@ export function ClientsListPage(): React.ReactElement {
                   type="button"
                   onClick={() => {
                     setArchiveFilter(mode);
-                    setPage(1);
                   }}
                   className={`rounded-md px-3 py-1 text-[13px] font-medium transition-all ${
                     archiveFilter === mode
@@ -217,7 +223,7 @@ export function ClientsListPage(): React.ReactElement {
             </p>
           ) : (
             <>
-              {data.results.length === 0 ? (
+              {clients.length === 0 ? (
                 <div className="px-4 py-12 text-center">
                   <Building2 className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">No matching clients found</p>
@@ -245,6 +251,15 @@ export function ClientsListPage(): React.ReactElement {
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalCount}
+                      loadedCount={clients.length}
+                    />
+                  }
                 >
                   <TableHeader>
                     <TableRow>
@@ -257,7 +272,7 @@ export function ClientsListPage(): React.ReactElement {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {data.results.map((client) => (
+                    {clients.map((client) => (
                     <TableRow key={client.id}>
                       <TableCell className="px-5">
                         <Link
@@ -323,19 +338,6 @@ export function ClientsListPage(): React.ReactElement {
                   </TableBody>
                 </Table>
               )}
-
-              {data.count > 0 ? (
-                <Pagination
-                  totalCount={data.count}
-                  page={page}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                  onPageSizeChange={(next) => {
-                    setPageSize(next);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
             </>
           )}
         </CardContent>

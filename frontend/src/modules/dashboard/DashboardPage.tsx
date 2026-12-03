@@ -31,8 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrentBusinessDate } from "@/lib/utils";
-import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
+import { formatCurrentBusinessDate, getOrderStageBadgeVariant } from "@/lib/utils";
 
 function getTimeGreeting(): string {
   try {
@@ -366,7 +365,7 @@ export function DashboardPage(): React.ReactElement {
                       <TableHead className="px-3 sm:px-4">Order #</TableHead>
                       <TableHead className="px-2.5 sm:px-3">Client</TableHead>
                       <TableHead className="px-2.5 text-right sm:px-3">Qty</TableHead>
-                      <TableHead className="hidden px-3 md:table-cell">Status</TableHead>
+                      <TableHead className="hidden px-3 md:table-cell">Stage</TableHead>
                       <TableHead className="px-3 text-right sm:px-4">Action</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -391,8 +390,8 @@ export function DashboardPage(): React.ReactElement {
                           {order.total_ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
                         <TableCell className="hidden px-3 whitespace-nowrap md:table-cell">
-                          <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
-                            {order.status_label}
+                          <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                            {order.stage_label || order.status_label}
                           </Badge>
                         </TableCell>
                         <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
@@ -581,9 +580,12 @@ export function DashboardPage(): React.ReactElement {
                               <span className="font-semibold text-blue-600 tabular-nums">
                                 {ord.order_number}
                               </span>
-                              <span className="truncate text-[11.5px] text-slate-500">
-                                {ord.status_label}
-                              </span>
+                              <Badge
+                                variant={getOrderStageBadgeVariant(ord.stage_key, ord.status)}
+                                className="h-4 px-1.5 py-0 text-[10px]"
+                              >
+                                {ord.stage_label || ord.status_label}
+                              </Badge>
                             </div>
                             <div className="flex items-center gap-2.5 text-[11.5px] text-slate-600 tabular-nums">
                               {ord.id_card_remaining_quantity > 0 ? (

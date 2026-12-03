@@ -1,12 +1,15 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Shield } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { authService } from "@/services/authService";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -21,22 +24,27 @@ import { formatDateTimeIST } from "@/lib/utils";
 export function UsersPage(): React.ReactElement {
   const { user } = useAuth();
   const isOwnerAdmin = Boolean(user?.is_owner_admin);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
 
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["auth", "users", page, pageSize],
-    queryFn: () => authService.listUsers({ page, page_size: pageSize }),
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["auth", "users"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => authService.listUsers({ page: pageParam, page_size: 25 }),
+    getNextPageParam: getNextPaginatedPage,
     enabled: isOwnerAdmin,
   });
 
-  React.useEffect(() => {
-    if (!data || data.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [data, page, pageSize]);
+  const accounts = React.useMemo(
+    () => data?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [data],
+  );
+  const totalCount = data?.pages[0]?.count ?? accounts.length;
 
   return (
     <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
@@ -73,6 +81,15 @@ export function UsersPage(): React.ReactElement {
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalCount}
+                      loadedCount={accounts.length}
+                    />
+                  }
                 >
                   <TableHeader>
                     <TableRow>
@@ -85,7 +102,7 @@ export function UsersPage(): React.ReactElement {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {data.results.map((account) => (
+                    {accounts.map((account) => (
                       <TableRow key={account.id}>
                         <TableCell className="px-5 font-medium text-slate-900">
                           {account.full_name}
@@ -110,18 +127,6 @@ export function UsersPage(): React.ReactElement {
                     ))}
                   </TableBody>
                 </Table>
-                {data.count > 0 ? (
-                  <Pagination
-                    page={page}
-                    pageSize={pageSize}
-                    totalCount={data.count}
-                    onPageChange={setPage}
-                    onPageSizeChange={(newSize) => {
-                      setPageSize(newSize);
-                      setPage(1);
-                    }}
-                  />
-                ) : null}
               </>
             )}
           </CardContent>

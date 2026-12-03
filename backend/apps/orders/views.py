@@ -61,6 +61,8 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .prefetch_related(
             "items",
             "items__production_job",
+            "items__production_job__making_labourer",
+            "items__production_job__making_assignments__labourer",
             Prefetch(
                 "items__replacement_items",
                 queryset=OrderItem.objects.select_related("order"),
@@ -87,8 +89,10 @@ def build_order_detail_queryset() -> QuerySet[Order]:
             "holder_option",
             "hook_option",
             "production_job",
+            "production_job__making_labourer",
         ).prefetch_related(
             "accessories",
+            "production_job__making_assignments__labourer",
             Prefetch(
                 "replacement_items",
                 queryset=OrderItem.objects.select_related("order").order_by("-created_at"),

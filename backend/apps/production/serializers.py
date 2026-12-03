@@ -7,10 +7,38 @@ from apps.catalog.serializers import CatalogOptionSerializer
 from apps.orders.models import OrderItem
 
 from .models import (
+    MakingAssignment,
     PrintingRun,
     ProductionJob,
     ProductionStatusHistory,
 )
+
+
+class MakingAssignmentSerializer(serializers.ModelSerializer):
+    location_label = serializers.CharField(source="get_location_display", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    labourer_name = serializers.CharField(source="labourer.name", read_only=True, default="")
+    labourer_contact = serializers.CharField(
+        source="labourer.contact_number", read_only=True, default=""
+    )
+
+    class Meta:
+        model = MakingAssignment
+        fields = [
+            "id",
+            "location",
+            "location_label",
+            "labourer",
+            "labourer_name",
+            "labourer_contact",
+            "quantity",
+            "status",
+            "status_label",
+            "notes",
+            "assigned_at",
+            "completed_at",
+        ]
+        read_only_fields = fields
 
 
 class PrintingRunSerializer(serializers.ModelSerializer):
@@ -195,6 +223,13 @@ class ProductionJobSummarySerializer(serializers.ModelSerializer):
     making_status_label = serializers.CharField(
         source="get_making_status_display", read_only=True
     )
+    making_labourer_name = serializers.CharField(
+        source="making_labourer.name", read_only=True, default=""
+    )
+    making_labourer_contact = serializers.CharField(
+        source="making_labourer.contact_number", read_only=True, default=""
+    )
+    making_assignments = MakingAssignmentSerializer(many=True, read_only=True)
     required_quantity = serializers.IntegerField(read_only=True)
     production_quantity_available = serializers.IntegerField(read_only=True)
     quantity_completed = serializers.IntegerField(read_only=True)
@@ -218,8 +253,13 @@ class ProductionJobSummarySerializer(serializers.ModelSerializer):
             "making_location_label",
             "making_status",
             "making_status_label",
+            "making_labourer",
+            "making_labourer_name",
+            "making_labourer_contact",
+            "making_assigned_at",
             "making_notes",
             "making_completed_at",
+            "making_assignments",
             "is_production_completed",
             "is_ready_for_dispatch",
             "batch_capacity",
@@ -264,6 +304,13 @@ class ProductionJobListSerializer(serializers.ModelSerializer):
     making_status_label = serializers.CharField(
         source="get_making_status_display", read_only=True
     )
+    making_labourer_name = serializers.CharField(
+        source="making_labourer.name", read_only=True, default=""
+    )
+    making_labourer_contact = serializers.CharField(
+        source="making_labourer.contact_number", read_only=True, default=""
+    )
+    making_assignments = MakingAssignmentSerializer(many=True, read_only=True)
     design_responsible_username = serializers.CharField(
         source="design_responsible.username", read_only=True, default=""
     )
@@ -325,8 +372,13 @@ class ProductionJobListSerializer(serializers.ModelSerializer):
             "making_location_label",
             "making_status",
             "making_status_label",
+            "making_labourer",
+            "making_labourer_name",
+            "making_labourer_contact",
+            "making_assigned_at",
             "making_notes",
             "making_completed_at",
+            "making_assignments",
             "is_production_completed",
             "production_completed_at",
             "is_ready_for_dispatch",
@@ -372,7 +424,12 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
         """Return workflow step timeline metadata without an unused Design step."""
         is_printing_done = obj.printing_status == "completed"
         is_making_done = obj.making_status == "completed" or obj.is_production_completed
-        loc_label = obj.get_making_location_display() if obj.making_location else "Office / Labour"
+        if obj.making_location == "by_labour" and obj.making_labourer_id:
+            loc_label = f"Labour: {obj.making_labourer.name}"
+        elif obj.making_location:
+            loc_label = obj.get_making_location_display()
+        else:
+            loc_label = "Office / Labour"
         making_status_text = (
             f"{loc_label} · Done"
             if is_making_done

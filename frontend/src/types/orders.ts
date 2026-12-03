@@ -197,6 +197,16 @@ export interface OrderListSummaryItem {
   available_surplus_quantity?: number;
 }
 
+export type OrderStageKey =
+  | "draft"
+  | "in_queue"
+  | "in_printing"
+  | "in_making"
+  | "ready_to_dispatch"
+  | "partial_dispatch"
+  | "completed"
+  | "cancelled";
+
 export interface OrderListItem {
   id: string;
   order_number: string;
@@ -210,6 +220,8 @@ export interface OrderListItem {
   expected_completion_date: string | null;
   status: OrderStatus;
   status_label: string;
+  stage_key?: OrderStageKey;
+  stage_label?: string;
   item_count: number;
   total_ordered_quantity: number;
   total_dispatched_quantity: number;
@@ -235,6 +247,8 @@ export interface OrderDetailRecord {
   expected_completion_date: string | null;
   status: OrderStatus;
   status_label: string;
+  stage_key?: OrderStageKey;
+  stage_label?: string;
   allowed_transitions: OrderStatus[];
   notes: string;
   cancel_reason: string;
@@ -330,6 +344,8 @@ export interface PendingOrderEntry {
   order_date: string;
   status: OrderStatus;
   status_label: string;
+  stage_key?: OrderStageKey;
+  stage_label?: string;
   total_remaining_quantity: number;
   id_card_remaining_quantity: number;
   lanyard_remaining_quantity: number;

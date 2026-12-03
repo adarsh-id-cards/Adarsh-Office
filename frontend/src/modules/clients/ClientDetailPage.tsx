@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -27,27 +26,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
-import type { OrderListItem, OrderStatus } from "@/types/orders";
-
-function getStatusBadgeVariant(
-  status: OrderStatus,
-): "default" | "neutral" | "success" | "warning" | "destructive" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "confirmed":
-    case "in_progress":
-      return "default";
-    case "partially_completed":
-      return "warning";
-    case "cancelled":
-      return "destructive";
-    default:
-      return "neutral";
-  }
-}
+import { formatDateTimeIST, formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
+import type { OrderListItem } from "@/types/orders";
 
 export function ClientDetailPage(): React.ReactElement {
   const { clientId } = useParams<{ clientId: string }>();
@@ -55,8 +40,6 @@ export function ClientDetailPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
   const [renameError, setRenameError] = React.useState<string | null>(null);
@@ -75,23 +58,20 @@ export function ClientDetailPage(): React.ReactElement {
     data: ordersData,
     isLoading: isOrdersLoading,
     isError: isOrdersError,
-  } = useQuery({
-    queryKey: ["clients", "orders", clientId, page, pageSize],
-    queryFn: () =>
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["clients", "orders", clientId],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       clientService.listClientOrders(clientId!, {
-        page,
-        page_size: pageSize,
+        page: pageParam,
+        page_size: 25,
       }),
+    getNextPageParam: getNextPaginatedPage,
     enabled: Boolean(clientId),
   });
-
-  React.useEffect(() => {
-    if (!ordersData || ordersData.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(ordersData.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [ordersData, page, pageSize]);
 
   const updateMutation = useMutation({
     mutationFn: (payload: { name?: string; is_archived?: boolean; archive_reason?: string }) =>
@@ -147,7 +127,11 @@ export function ClientDetailPage(): React.ReactElement {
     );
   }
 
-  const orders: OrderListItem[] = ordersData?.results || [];
+  const orders: OrderListItem[] = React.useMemo(
+    () => ordersData?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [ordersData],
+  );
+  const totalOrdersCount = ordersData?.pages[0]?.count ?? orders.length;
 
   return (
     <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
@@ -275,13 +259,22 @@ export function ClientDetailPage(): React.ReactElement {
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalOrdersCount}
+                      loadedCount={orders.length}
+                    />
+                  }
                 >
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-5">Order #</TableHead>
                       <TableHead className="px-3">Order Date</TableHead>
                       <TableHead className="px-3">Items Summary</TableHead>
-                      <TableHead className="px-3">Status</TableHead>
+                      <TableHead className="px-3">Stage</TableHead>
                       <TableHead className="px-5 text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -323,8 +316,8 @@ export function ClientDetailPage(): React.ReactElement {
                         </div>
                       </TableCell>
                       <TableCell className="px-3 whitespace-nowrap">
-                        <Badge dot variant={getStatusBadgeVariant(order.status)}>
-                          {order.status_label}
+                        <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                          {order.stage_label || order.status_label}
                         </Badge>
                       </TableCell>
                       <TableCell className="px-5 text-right whitespace-nowrap">
@@ -340,19 +333,6 @@ export function ClientDetailPage(): React.ReactElement {
                   </TableBody>
                 </Table>
               )}
-
-              {(ordersData.count ?? 0) > 0 ? (
-                <Pagination
-                  totalCount={ordersData.count}
-                  page={page}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                  onPageSizeChange={(next) => {
-                    setPageSize(next);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
             </>
           )}
         </CardContent>

@@ -24,12 +24,12 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
 
-    // 2. Verify Redesigned Dashboard & Primary Sidebar (ONLY Clients and Orders)
+    // 2. Verify Redesigned Dashboard & Primary Sidebar (Clients, Orders, Labour)
     const primaryNav = page.getByLabel("Primary Sidebar Navigation");
     await expect(primaryNav.getByRole("link", { name: /^Dashboard$/i })).toBeVisible();
     await expect(primaryNav.getByRole("link", { name: /^Clients$/i })).toBeVisible();
     await expect(primaryNav.getByRole("link", { name: /^Orders$/i })).toBeVisible();
-    await expect(primaryNav.getByRole("link", { name: /^Labour$/i })).toHaveCount(0);
+    await expect(primaryNav.getByRole("link", { name: /^Labour$/i })).toBeVisible();
     await expect(primaryNav.getByRole("link", { name: /^Stock$/i })).toHaveCount(0);
     await expect(primaryNav.getByRole("link", { name: /^Production$/i })).toHaveCount(0);
     await expect(primaryNav.getByRole("link", { name: /^Machines$/i })).toHaveCount(0);
@@ -50,6 +50,7 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
       "/dashboard",
       "/clients",
       "/orders",
+      "/labour",
       "/production",
       "/system/settings",
       "/system/users",

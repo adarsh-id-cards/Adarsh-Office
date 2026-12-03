@@ -1,13 +1,16 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Activity, RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -31,22 +34,29 @@ function formatAuditAction(action: string): string {
 export function ActivityLogsPage(): React.ReactElement {
   const { hasPermission } = useAuth();
   const canViewAuditLogs = hasPermission("audit_logs.view");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["system", "audit-logs", page, pageSize],
-    queryFn: () => systemService.getAuditLogs({ page, page_size: pageSize }),
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["system", "audit-logs"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => systemService.getAuditLogs({ page: pageParam, page_size: 25 }),
+    getNextPageParam: getNextPaginatedPage,
     enabled: canViewAuditLogs,
   });
 
-  React.useEffect(() => {
-    if (!data || data.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [data, page, pageSize]);
+  const logs = React.useMemo(
+    () => data?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [data],
+  );
+  const totalCount = data?.pages[0]?.count ?? logs.length;
 
   if (!canViewAuditLogs) {
     return (
@@ -91,7 +101,7 @@ export function ActivityLogsPage(): React.ReactElement {
             </CardTitle>
             {data ? (
               <span className="text-xs font-medium text-slate-500 tabular-nums">
-                {data.count.toLocaleString("en-IN")} entries
+                {totalCount.toLocaleString("en-IN")} entries
               </span>
             ) : null}
           </div>
@@ -105,15 +115,24 @@ export function ActivityLogsPage(): React.ReactElement {
             <p className="p-5 text-xs text-red-600">Unable to load audit logs.</p>
           ) : (
             <>
-              {data.results.length === 0 ? (
+              {logs.length === 0 ? (
                 <p className="py-10 text-center text-xs text-slate-500">
-                  No audit events found on this page.
+                  No audit events found.
                 </p>
               ) : (
                 <Table
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalCount}
+                      loadedCount={logs.length}
+                    />
+                  }
                 >
                   <TableHeader>
                     <TableRow>
@@ -126,7 +145,7 @@ export function ActivityLogsPage(): React.ReactElement {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {data.results.map((item) => (
+                    {logs.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="px-5 whitespace-nowrap text-xs text-slate-500 tabular-nums">
                           {formatDateTimeIST(item.created_at)}
@@ -161,18 +180,6 @@ export function ActivityLogsPage(): React.ReactElement {
                   </TableBody>
                 </Table>
               )}
-              {data.count > 0 ? (
-                <Pagination
-                  page={page}
-                  pageSize={pageSize}
-                  totalCount={data.count}
-                  onPageChange={setPage}
-                  onPageSizeChange={(newSize) => {
-                    setPageSize(newSize);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
             </>
           )}
         </CardContent>

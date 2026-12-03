@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
   FileSpreadsheet,
@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DatePicker } from "@/components/ui/date-picker";
 import { SearchInput } from "@/components/ui/input";
-import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -22,8 +21,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatShortDate } from "@/lib/utils";
+import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
 import type { OrderStatus } from "@/types/orders";
 
 export function getOrderStatusBadgeVariant(
@@ -51,33 +54,34 @@ export function OrdersListPage(): React.ReactElement {
   const [statusFilter, setStatusFilter] = React.useState<OrderStatus | "">("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
 
-  const { data, isLoading, isError } = useQuery({
-    queryKey: [
-      "orders",
-      "list",
-      { search, statusFilter, dateFrom, dateTo, page, pageSize },
-    ],
-    queryFn: () =>
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["orders", "list", { search, statusFilter, dateFrom, dateTo }],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       orderService.listOrders({
         search: search.trim() || undefined,
         status: statusFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
-        page,
-        page_size: pageSize,
+        page: pageParam,
+        page_size: 25,
       }),
+    getNextPageParam: getNextPaginatedPage,
   });
 
-  React.useEffect(() => {
-    if (!data || data.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(data.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [data, page, pageSize]);
+  const orders = React.useMemo(
+    () => data?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [data],
+  );
+  const totalCount = data?.pages[0]?.count ?? orders.length;
 
   return (
     <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
@@ -105,11 +109,9 @@ export function OrdersListPage(): React.ReactElement {
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
-                  setPage(1);
                 }}
                 onClear={() => {
                   setSearch("");
-                  setPage(1);
                 }}
                 aria-label="Search orders"
                 className="bg-white"
@@ -121,7 +123,6 @@ export function OrdersListPage(): React.ReactElement {
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value as OrderStatus | "");
-                  setPage(1);
                 }}
                 aria-label="Filter by order status"
               >
@@ -141,7 +142,6 @@ export function OrdersListPage(): React.ReactElement {
                   value={dateFrom}
                   onChange={(v) => {
                     setDateFrom(v);
-                    setPage(1);
                   }}
                   placeholder="From date"
                   ariaLabel="Order date from"
@@ -153,7 +153,6 @@ export function OrdersListPage(): React.ReactElement {
                   value={dateTo}
                   onChange={(v) => {
                     setDateTo(v);
-                    setPage(1);
                   }}
                   placeholder="To date"
                   ariaLabel="Order date to"
@@ -175,7 +174,7 @@ export function OrdersListPage(): React.ReactElement {
             </p>
           ) : (
             <>
-              {data.results.length === 0 ? (
+              {orders.length === 0 ? (
                 <div className="px-4 py-12 text-center">
                   <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">No orders found</p>
@@ -194,6 +193,15 @@ export function OrdersListPage(): React.ReactElement {
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalCount}
+                      loadedCount={orders.length}
+                    />
+                  }
                 >
                 <TableHeader>
                   <TableRow>
@@ -203,12 +211,12 @@ export function OrdersListPage(): React.ReactElement {
                     <TableHead className="px-2.5">Items</TableHead>
                     <TableHead className="px-2.5 text-right">Qty</TableHead>
                     <TableHead className="px-2.5 text-right">Shipped</TableHead>
-                    <TableHead className="px-2.5">Status</TableHead>
+                    <TableHead className="px-2.5">Stage</TableHead>
                     <TableHead className="px-4 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.results.map((order) => (
+                  {orders.map((order) => (
                     <TableRow key={order.id}>
                       <TableCell className="px-4 whitespace-nowrap">
                         <Link
@@ -266,8 +274,8 @@ export function OrdersListPage(): React.ReactElement {
                         {order.total_dispatched_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="px-2.5 whitespace-nowrap">
-                        <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
-                          {order.status_label}
+                        <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                          {order.stage_label || order.status_label}
                         </Badge>
                       </TableCell>
                       <TableCell className="px-4 text-right whitespace-nowrap">
@@ -283,19 +291,6 @@ export function OrdersListPage(): React.ReactElement {
                 </TableBody>
               </Table>
               )}
-
-              {data.count > 0 ? (
-                <Pagination
-                  totalCount={data.count}
-                  page={page}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                  onPageSizeChange={(next) => {
-                    setPageSize(next);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
             </>
           )}
         </CardContent>

@@ -9,6 +9,8 @@ import { ClientDetailPage } from "@/modules/clients/ClientDetailPage";
 import { OrdersListPage } from "@/modules/orders/OrdersListPage";
 import { OrderCreatePage } from "@/modules/orders/OrderCreatePage";
 import { OrderDetailPage } from "@/modules/orders/OrderDetailPage";
+import { LabourPage } from "@/modules/labour/LabourPage";
+import { LabourerDetailPage } from "@/modules/labour/LabourerDetailPage";
 import { ProductionDashboardPage } from "@/modules/production/ProductionDashboardPage";
 import { ProductionJobDetailPage } from "@/modules/production/ProductionJobDetailPage";
 import { UsersPage } from "@/modules/system/UsersPage";
@@ -34,6 +36,10 @@ export function AppRouter(): React.ReactElement {
           <Route path="/orders/new" element={<OrderCreatePage />} />
           <Route path="/orders/replacements/new" element={<Navigate to="/orders/new" replace />} />
           <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+
+          {/* Primary Module C: Labour */}
+          <Route path="/labour" element={<LabourPage />} />
+          <Route path="/labour/:labourerId" element={<LabourerDetailPage />} />
 
           {/* Direct Production Permalinks */}
           <Route path="/production" element={<ProductionDashboardPage />} />

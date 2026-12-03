@@ -7,12 +7,17 @@ export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
   embedded?: boolean;
   stickyHeader?: boolean;
   wrapperClassName?: string;
+  footer?: React.ReactNode;
 }
 
 export const Table = React.forwardRef<HTMLTableElement, TableProps>(
-  ({ className, embedded = false, stickyHeader = false, wrapperClassName, ...props }, ref) => (
+  (
+    { className, embedded = false, stickyHeader = false, wrapperClassName, footer, ...props },
+    ref,
+  ) => (
     <TableStickyContext.Provider value={stickyHeader}>
       <div
+        data-table-scroll-container="true"
         className={cn(
           "relative w-full overflow-x-auto bg-white",
           embedded
@@ -22,6 +27,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
         )}
       >
         <table ref={ref} className={cn("w-full caption-bottom text-[13px]", className)} {...props} />
+        {footer}
       </div>
     </TableStickyContext.Provider>
   ),

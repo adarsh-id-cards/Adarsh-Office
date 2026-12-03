@@ -453,6 +453,20 @@ class LinkedOrderSummarySerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_stage_key(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_key"]
+
+    def get_stage_label(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_label"]
+
     def get_total_ordered_quantity(self, obj: Order) -> int:
         return sum(item.ordered_quantity for item in obj.items.all())
 
@@ -477,6 +491,8 @@ class OrderListSerializer(serializers.ModelSerializer):
     total_dispatched_quantity = serializers.IntegerField(read_only=True, default=0)
     replacement_orders_count = serializers.IntegerField(read_only=True, default=0)
     items_summary = serializers.SerializerMethodField()
+    stage_key = serializers.SerializerMethodField()
+    stage_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -493,6 +509,8 @@ class OrderListSerializer(serializers.ModelSerializer):
             "expected_completion_date",
             "status",
             "status_label",
+            "stage_key",
+            "stage_label",
             "item_count",
             "total_ordered_quantity",
             "total_dispatched_quantity",
@@ -504,6 +522,20 @@ class OrderListSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_stage_key(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_key"]
+
+    def get_stage_label(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_label"]
 
     def get_items_summary(self, obj: Order) -> list[dict[str, Any]]:
         return [
@@ -552,6 +584,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     total_remaining_quantity = serializers.SerializerMethodField()
     total_replacement_quantity = serializers.SerializerMethodField()
     production_progress = serializers.SerializerMethodField()
+    stage_key = serializers.SerializerMethodField()
+    stage_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -569,6 +603,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "expected_completion_date",
             "status",
             "status_label",
+            "stage_key",
+            "stage_label",
             "allowed_transitions",
             "notes",
             "cancel_reason",
@@ -589,6 +625,20 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_stage_key(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_key"]
+
+    def get_stage_label(self, obj: Order) -> str:
+        from apps.orders.services import compute_order_stage
+
+        if not hasattr(obj, "_cached_stage"):
+            obj._cached_stage = compute_order_stage(obj)
+        return obj._cached_stage["stage_label"]
 
     def get_total_ordered_quantity(self, obj: Order) -> int:
         return sum(item.ordered_quantity for item in obj.items.all())

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
   CreditCard,
@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DatePicker } from "@/components/ui/date-picker";
 import { SearchInput } from "@/components/ui/input";
-import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -29,6 +28,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate } from "@/lib/utils";
 import type { ItemCategory } from "@/types/orders";
@@ -146,8 +149,6 @@ export function ProductionDashboardPage(): React.ReactElement {
   const [activeBucket, setActiveBucket] = React.useState("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(20);
 
   const { data: overview, isError: isOverviewError } = useQuery({
     queryKey: ["production", "overview"],
@@ -159,7 +160,14 @@ export function ProductionDashboardPage(): React.ReactElement {
     queryFn: () => catalogService.getCatalogOverview(),
   });
 
-  const { data: queueData, isLoading, isError } = useQuery({
+  const {
+    data: queueData,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
     queryKey: [
       "production",
       "queue",
@@ -171,11 +179,10 @@ export function ProductionDashboardPage(): React.ReactElement {
         activeBucket,
         dateFrom,
         dateTo,
-        page,
-        pageSize,
       },
     ],
-    queryFn: () =>
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       productionService.listQueue({
         search: search.trim() || undefined,
         category: categoryFilter || undefined,
@@ -184,22 +191,20 @@ export function ProductionDashboardPage(): React.ReactElement {
         bucket: activeBucket || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
-        page,
-        page_size: pageSize,
+        page: pageParam,
+        page_size: 25,
       }),
+    getNextPageParam: getNextPaginatedPage,
   });
 
-  React.useEffect(() => {
-    if (!queueData || queueData.count === 0) return;
-    const maxPage = Math.max(1, Math.ceil(queueData.count / pageSize));
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [queueData, page, pageSize]);
+  const jobs = React.useMemo(
+    () => queueData?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [queueData],
+  );
+  const totalJobsCount = queueData?.pages[0]?.count ?? jobs.length;
 
   const handleBucketToggle = (bucketKey: string) => {
     setActiveBucket((prev) => (prev === bucketKey ? "" : bucketKey));
-    setPage(1);
   };
 
   return (
@@ -214,7 +219,6 @@ export function ProductionDashboardPage(): React.ReactElement {
               size="sm"
               onClick={() => {
                 setActiveBucket("");
-                setPage(1);
               }}
             >
               Clear Overview Filter
@@ -275,11 +279,9 @@ export function ProductionDashboardPage(): React.ReactElement {
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
-                    setPage(1);
                   }}
                   onClear={() => {
                     setSearch("");
-                    setPage(1);
                   }}
                   aria-label="Search production queue"
                   className="bg-white"
@@ -291,7 +293,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                   value={dateFrom}
                   onChange={(v) => {
                     setDateFrom(v);
-                    setPage(1);
                   }}
                   placeholder="From date"
                   ariaLabel="Date from"
@@ -303,7 +304,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                   value={dateTo}
                   onChange={(v) => {
                     setDateTo(v);
-                    setPage(1);
                   }}
                   placeholder="To date"
                   ariaLabel="Date to"
@@ -322,7 +322,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                     if (nextCat === "id_card") {
                       setLanyardSizeFilter("");
                     }
-                    setPage(1);
                   }}
                   aria-label="Filter by item category"
                 >
@@ -338,7 +337,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                   disabled={categoryFilter === "id_card"}
                   onChange={(e) => {
                     setLanyardSizeFilter(e.target.value);
-                    setPage(1);
                   }}
                   aria-label="Filter by lanyard size"
                 >
@@ -358,7 +356,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                   value={stageFilter}
                   onChange={(e) => {
                     setStageFilter(e.target.value);
-                    setPage(1);
                   }}
                   aria-label="Filter by production stage"
                 >
@@ -386,7 +383,7 @@ export function ProductionDashboardPage(): React.ReactElement {
             </p>
           ) : (
             <>
-              {queueData.results.length === 0 ? (
+              {jobs.length === 0 ? (
                 <div className="px-4 py-12 text-center">
                   <Printer className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">
@@ -401,6 +398,15 @@ export function ProductionDashboardPage(): React.ReactElement {
                   embedded
                   stickyHeader
                   wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+                  footer={
+                    <InfiniteScrollSentinel
+                      hasNextPage={Boolean(hasNextPage)}
+                      isFetchingNextPage={isFetchingNextPage}
+                      onLoadMore={() => void fetchNextPage()}
+                      totalCount={totalJobsCount}
+                      loadedCount={jobs.length}
+                    />
+                  }
                 >
                 <TableHeader>
                   <TableRow>
@@ -415,7 +421,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {queueData.results.map((job) => {
+                  {jobs.map((job) => {
                     const isCard = job.item.category === "id_card";
                     return (
                       <TableRow key={job.id}>
@@ -551,19 +557,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                 </TableBody>
               </Table>
               )}
-
-              {queueData.count > 0 ? (
-                <Pagination
-                  totalCount={queueData.count}
-                  page={page}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                  onPageSizeChange={(next) => {
-                    setPageSize(next);
-                    setPage(1);
-                  }}
-                />
-              ) : null}
             </>
           )}
         </CardContent>

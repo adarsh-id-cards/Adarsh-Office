@@ -17,8 +17,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { FormField } from "@/components/forms/FormField";
-import { formatShortDate } from "@/lib/utils";
-import { getOrderStatusBadgeVariant } from "@/modules/orders/OrdersListPage";
+import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
 import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
 import type { OrderItemRecord } from "@/types/orders";
 
@@ -200,8 +199,8 @@ export function OrderDetailPage(): React.ReactElement {
             <h1 className="text-2xl font-semibold tracking-[-0.02em] text-slate-900 tabular-nums">
               {order.order_number}
             </h1>
-            <Badge dot variant={getOrderStatusBadgeVariant(order.status)}>
-              {order.status_label}
+            <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+              {order.stage_label || order.status_label}
             </Badge>
           </div>
 

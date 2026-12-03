@@ -30,6 +30,8 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "orders.manage",
         "production.view",
         "production.manage",
+        "labour.view",
+        "labour.manage",
         "settings.view",
         "settings.manage",
         "users.view",
@@ -44,6 +46,8 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "orders.manage",
         "production.view",
         "production.manage",
+        "labour.view",
+        "labour.manage",
     ],
 }
 

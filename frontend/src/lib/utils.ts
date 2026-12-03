@@ -59,3 +59,49 @@ export function formatCurrentBusinessDate(date: Date = new Date()): string {
     timeZone: "Asia/Kolkata",
   }).format(date);
 }
+
+export function formatElapsedDuration(
+  startIso: string | null | undefined,
+  endIso?: string | null,
+): string {
+  if (!startIso) return "—";
+  const startMs = new Date(startIso).getTime();
+  const endMs = endIso ? new Date(endIso).getTime() : Date.now();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return "—";
+  const diffMins = Math.max(0, Math.floor((endMs - startMs) / 60_000));
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins}m`;
+  const hours = Math.floor(diffMins / 60);
+  const mins = diffMins % 60;
+  if (hours < 24) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+export function getOrderStageBadgeVariant(
+  stageKey: string | undefined,
+  fallbackStatus?: string,
+): "default" | "neutral" | "success" | "warning" | "destructive" {
+  switch (stageKey) {
+    case "completed":
+    case "ready_to_dispatch":
+      return "success";
+    case "in_printing":
+    case "in_making":
+      return "default";
+    case "partial_dispatch":
+      return "warning";
+    case "cancelled":
+      return "destructive";
+    case "in_queue":
+    case "draft":
+      return "neutral";
+    default:
+      if (fallbackStatus === "completed") return "success";
+      if (fallbackStatus === "cancelled") return "destructive";
+      if (fallbackStatus === "partially_completed") return "warning";
+      if (fallbackStatus === "confirmed" || fallbackStatus === "in_progress") return "default";
+      return "neutral";
+  }
+}

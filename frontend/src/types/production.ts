@@ -38,6 +38,21 @@ export type MakingLocation = "" | "in_office" | "by_labour";
 
 export type MakingStatus = "not_started" | "in_progress" | "completed";
 
+export interface MakingAssignmentRecord {
+  id: string;
+  location: "in_office" | "by_labour";
+  location_label: string;
+  labourer: string | null;
+  labourer_name: string;
+  labourer_contact: string;
+  quantity: number;
+  status: MakingStatus;
+  status_label: string;
+  notes: string;
+  assigned_at: string;
+  completed_at: string | null;
+}
+
 export interface ProductionOverviewCounts {
   total_active_jobs: number;
   awaiting_design: number;
@@ -64,8 +79,13 @@ export interface ProductionJobSummary {
   making_location_label?: string;
   making_status?: MakingStatus;
   making_status_label?: string;
+  making_labourer?: string | null;
+  making_labourer_name?: string;
+  making_labourer_contact?: string;
+  making_assigned_at?: string | null;
   making_notes?: string;
   making_completed_at?: string | null;
+  making_assignments?: MakingAssignmentRecord[];
   is_production_completed: boolean;
   is_ready_for_dispatch: boolean;
   batch_capacity: number;
@@ -223,8 +243,13 @@ export interface ProductionJobListItem {
   making_location_label?: string;
   making_status?: MakingStatus;
   making_status_label?: string;
+  making_labourer?: string | null;
+  making_labourer_name?: string;
+  making_labourer_contact?: string;
+  making_assigned_at?: string | null;
   making_notes?: string;
   making_completed_at?: string | null;
+  making_assignments?: MakingAssignmentRecord[];
   is_production_completed: boolean;
   production_completed_at: string | null;
   is_ready_for_dispatch: boolean;

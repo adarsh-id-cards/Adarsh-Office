@@ -1,18 +1,23 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Building2,
   Calculator,
   CheckCircle2,
   Clock,
+  HardHat,
   History,
   Lock,
   PackageCheck,
   Plus,
   Printer,
+  RotateCcw,
   Sliders,
   Wrench,
 } from "lucide-react";
+import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
@@ -22,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -72,6 +78,7 @@ export function OrderItemProductionPanel({
 
   // Step 2: Making (In Office vs By Labour) state
   const [makingLocation, setMakingLocation] = React.useState<MakingLocation>("");
+  const [makingLabourerId, setMakingLabourerId] = React.useState<string>("");
   const [makingNotes, setMakingNotes] = React.useState("");
   const [makingQty, setMakingQty] = React.useState(0);
 
@@ -85,6 +92,12 @@ export function OrderItemProductionPanel({
     enabled: Boolean(jobId),
   });
 
+  const { data: activeLabourersData } = useQuery({
+    queryKey: ["labourers", "active-for-panel"],
+    queryFn: () => labourService.listLabourers({ is_active: true }),
+    enabled: makingLocation === "by_labour",
+  });
+
   React.useEffect(() => {
     if (!job) return;
     onJobLoaded?.(job.item.item_name);
@@ -92,6 +105,7 @@ export function OrderItemProductionPanel({
     if (prevJobIdRef.current !== job.id) {
       prevJobIdRef.current = job.id;
       setMakingLocation(job.making_location || "");
+      setMakingLabourerId(job.making_labourer || "");
       setMakingNotes(job.making_notes || "");
       setRunNotes("");
       setActionError(null);
@@ -128,6 +142,8 @@ export function OrderItemProductionPanel({
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["production"] });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+    void queryClient.invalidateQueries({ queryKey: ["labour"] });
   };
 
   const handleMutationError = (err: unknown) => {
@@ -221,13 +237,23 @@ export function OrderItemProductionPanel({
     mutationFn: (payload: {
       making_location?: MakingLocation;
       making_status?: "not_started" | "in_progress" | "completed";
-    }) =>
-      productionService.updateMaking(jobId, {
-        making_location: payload.making_location ?? makingLocation,
+      making_labourer?: string | null;
+    }) => {
+      const targetLoc = payload.making_location ?? makingLocation;
+      const targetLabourer =
+        payload.making_labourer !== undefined
+          ? payload.making_labourer
+          : targetLoc === "by_labour"
+            ? makingLabourerId || null
+            : null;
+      return productionService.updateMaking(jobId, {
+        making_location: targetLoc,
         making_status: payload.making_status,
+        making_labourer: targetLabourer,
         making_notes: makingNotes,
         completed_quantity: job?.item.category === "lanyard" ? makingQty : undefined,
-      }),
+      });
+    },
     onSuccess: (_data, vars) => {
       setActionError(null);
       invalidateAll();
@@ -236,10 +262,38 @@ export function OrderItemProductionPanel({
           vars.making_status === "completed"
             ? "Making Completed — Ready for Dispatch"
             : vars.making_status === "in_progress"
-              ? "Making Started"
-              : "Making Mode Updated",
+              ? "Making Marked In Progress"
+              : vars.making_status === "not_started"
+                ? "Making Marked Not Done"
+                : "Making Assignment Updated",
         variant: "success",
       });
+    },
+    onError: handleMutationError,
+  });
+
+  const resetPrintingMutation = useMutation({
+    mutationFn: () => productionService.updatePrintingStatus(jobId, "not_started"),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateAll();
+      addToast({ title: "Printing Marked Not Done", variant: "success" });
+    },
+    onError: handleMutationError,
+  });
+
+  const toggleSplitAssignmentMutation = useMutation({
+    mutationFn: ({
+      assignmentId,
+      status,
+    }: {
+      assignmentId: string;
+      status: "in_progress" | "completed";
+    }) => productionService.updateMakingAssignmentStatus(assignmentId, status),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateAll();
+      addToast({ title: "Split Making Status Updated", variant: "success" });
     },
     onError: handleMutationError,
   });
@@ -373,6 +427,19 @@ export function OrderItemProductionPanel({
                   data-testid="panel-send-to-print-btn"
                 >
                   Mark Sent to Print
+                </Button>
+              ) : null}
+              {job.printing_status !== "not_started" &&
+              !job.is_production_completed &&
+              job.item.dispatched_quantity === 0 ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => resetPrintingMutation.mutate()}
+                  disabled={!canManageProduction || resetPrintingMutation.isPending}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Mark Not Printed
                 </Button>
               ) : null}
               <Badge variant={getPrintingBadgeVariant(job.printing_status)}>
@@ -641,32 +708,125 @@ export function OrderItemProductionPanel({
                       : "neutral"
                 }
               >
-                {job.making_location_label && job.making_location
-                  ? `${job.making_location_label} · ${job.making_status_label || "Not Started"}`
-                  : job.making_status_label || "Not Started"}
+                {(job.making_assignments?.length ?? 0) > 1
+                  ? `Split (${job.making_assignments!.length} workers)`
+                  : job.making_location === "by_labour" && job.making_labourer_name
+                    ? `Labour: ${job.making_labourer_name} · ${job.making_status_label || "Not Started"}`
+                    : job.making_location_label && job.making_location
+                      ? `${job.making_location_label} · ${job.making_status_label || "Not Started"}`
+                      : job.making_status_label || "Not Started"}
               </Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {!job.is_production_completed ? (
+            {(job.making_assignments?.length ?? 0) > 1 ? (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500">
+                  Divided across {job.making_assignments!.length} workers. Mark each person Done as
+                  they finish, or edit the split from the Making column above.
+                </p>
+                <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {job.making_assignments!.map((asg) => {
+                    const asgDone = asg.status === "completed";
+                    return (
+                      <div
+                        key={asg.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          {asg.location === "by_labour" && asg.labourer ? (
+                            <Link
+                              to={`/labour/${asg.labourer}`}
+                              className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                            >
+                              <HardHat className="h-3.5 w-3.5 text-amber-600" />
+                              {asg.labourer_name}
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 font-semibold text-blue-800">
+                              <Building2 className="h-3.5 w-3.5 text-blue-600" />
+                              In Office
+                            </span>
+                          )}
+                          <Badge variant="neutral" className="font-mono">
+                            {asg.quantity.toLocaleString("en-IN")} pcs
+                          </Badge>
+                          {asg.notes ? (
+                            <span className="text-slate-500">&middot; {asg.notes}</span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={asgDone ? "success" : "default"}>
+                            {asg.status_label}
+                          </Badge>
+                          {canManageProduction && job.item.dispatched_quantity === 0 ? (
+                            asgDone ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                disabled={toggleSplitAssignmentMutation.isPending}
+                                onClick={() =>
+                                  toggleSplitAssignmentMutation.mutate({
+                                    assignmentId: asg.id,
+                                    status: "in_progress",
+                                  })
+                                }
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Undo
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                className="h-7 px-2.5 text-xs"
+                                disabled={
+                                  toggleSplitAssignmentMutation.isPending || !isPrintingDone
+                                }
+                                onClick={() =>
+                                  toggleSplitAssignmentMutation.mutate({
+                                    assignmentId: asg.id,
+                                    status: "completed",
+                                  })
+                                }
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                Done
+                              </Button>
+                            )
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : !job.is_production_completed ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-slate-600">Making Place:</span>
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => {
                       setMakingLocation("in_office");
-                      updateMakingMutation.mutate({ making_location: "in_office" });
+                      setMakingLabourerId("");
+                      updateMakingMutation.mutate({
+                        making_location: "in_office",
+                        making_labourer: null,
+                      });
                     }}
                     disabled={!canManageProduction || updateMakingMutation.isPending}
                     className={cn(
-                      "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      "flex items-center gap-2.5 rounded-lg border p-2.5 text-left text-xs font-semibold transition-colors",
                       makingLocation === "in_office"
-                        ? "border-blue-600 bg-blue-600 text-white"
+                        ? "border-blue-600 bg-blue-50 text-blue-900 ring-1 ring-blue-600"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
                     )}
                   >
-                    In Office
+                    <Building2 className="h-4 w-4 text-blue-600" />
+                    <div>
+                      <p>In Office</p>
+                      <p className="text-[11px] font-normal text-slate-500">Made by office team</p>
+                    </div>
                   </button>
                   <button
                     type="button"
@@ -676,15 +836,58 @@ export function OrderItemProductionPanel({
                     }}
                     disabled={!canManageProduction || updateMakingMutation.isPending}
                     className={cn(
-                      "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      "flex items-center gap-2.5 rounded-lg border p-2.5 text-left text-xs font-semibold transition-colors",
                       makingLocation === "by_labour"
-                        ? "border-blue-600 bg-blue-600 text-white"
+                        ? "border-amber-600 bg-amber-50 text-amber-950 ring-1 ring-amber-600"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
                     )}
                   >
-                    By Labour
+                    <HardHat className="h-4 w-4 text-amber-600" />
+                    <div>
+                      <p>By Labour</p>
+                      <p className="text-[11px] font-normal text-slate-500">
+                        Assign to a labourer from directory
+                      </p>
+                    </div>
                   </button>
                 </div>
+
+                {makingLocation === "by_labour" ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label
+                        htmlFor="panel-making-labourer-select"
+                        className="text-xs font-semibold text-slate-800"
+                      >
+                        Assign Labourer
+                      </label>
+                      <Link to="/labour" className="text-[11px] font-medium text-blue-700 hover:underline">
+                        Manage Labourers
+                      </Link>
+                    </div>
+                    <Select
+                      id="panel-making-labourer-select"
+                      value={makingLabourerId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setMakingLabourerId(nextId);
+                        updateMakingMutation.mutate({
+                          making_location: "by_labour",
+                          making_labourer: nextId || null,
+                        });
+                      }}
+                    >
+                      <option value="">Select a labourer...</option>
+                      {(activeLabourersData?.results || []).map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                          {l.contact_number ? ` (${l.contact_number})` : ""} —{" "}
+                          {l.active_jobs_count > 0 ? `${l.active_jobs_count} active` : "Free"}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ) : null}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   {isLanyard ? (
@@ -708,14 +911,14 @@ export function OrderItemProductionPanel({
 
                   <FormField
                     id="making-notes-input"
-                    label="Worker / Labour Name or Notes (Optional)"
+                    label="Making Notes (Optional)"
                     className={!isLanyard ? "sm:col-span-2" : ""}
                   >
                     <Input
                       id="making-notes-input"
                       value={makingNotes}
                       onChange={(e) => setMakingNotes(e.target.value)}
-                      placeholder="e.g. Office team or Ramesh Labour"
+                      placeholder="e.g. Instructions or batch remarks"
                     />
                   </FormField>
                 </div>
@@ -766,22 +969,46 @@ export function OrderItemProductionPanel({
                 </div>
               </div>
             ) : (
-              <div className="grid gap-3 rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-xs sm:grid-cols-3">
-                <div>
-                  <span className="text-slate-500">Completed By:</span>{" "}
-                  <strong className="text-slate-900">
-                    {job.making_location === "by_labour" ? "By Labour" : "In Office"}
-                  </strong>
-                  {job.making_notes ? ` (${job.making_notes})` : ""}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span className="text-slate-500">Completed By:</span>{" "}
+                    <strong className="text-slate-900">
+                      {job.making_location === "by_labour"
+                        ? job.making_labourer_name
+                          ? `Labour (${job.making_labourer_name})`
+                          : "By Labour"
+                        : "In Office"}
+                    </strong>
+                    {job.making_notes ? ` — ${job.making_notes}` : ""}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Completed At:</span>{" "}
+                    <strong>
+                      {formatDateTimeIST(job.making_completed_at || job.production_completed_at)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Status:</span>{" "}
+                    <strong className="text-emerald-700">Done &amp; Ready for Dispatch</strong>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-500">Completed At:</span>{" "}
-                  <strong>{formatDateTimeIST(job.making_completed_at || job.production_completed_at)}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500">Status:</span>{" "}
-                  <strong className="text-emerald-700">Done &amp; Ready for Dispatch</strong>
-                </div>
+                {job.item.dispatched_quantity === 0 && canManageProduction ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      updateMakingMutation.mutate({
+                        making_location: (job.making_location || "in_office") as MakingLocation,
+                        making_status: "in_progress",
+                      })
+                    }
+                    disabled={updateMakingMutation.isPending}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Mark Not Done
+                  </Button>
+                ) : null}
               </div>
             )}
           </CardContent>

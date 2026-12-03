@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/app/providers/AuthProvider";
 import { AppRouter } from "@/app/router/AppRouter";
 import { authService } from "@/services/authService";
+import { labourService } from "@/services/labourService";
 import { systemService } from "@/services/systemService";
 import { clientService } from "@/services/clientService";
 import { orderService } from "@/services/orderService";
@@ -80,6 +81,20 @@ vi.mock("@/services/productionService", () => ({
     completeIdCardProduction: vi.fn(),
     completeAssembly: vi.fn(),
     updateMaking: vi.fn(),
+    updatePrintingStatus: vi.fn(),
+    setMakingAssignments: vi.fn(),
+    updateMakingAssignmentStatus: vi.fn(),
+  },
+}));
+
+vi.mock("@/services/labourService", () => ({
+  labourService: {
+    listLabourers: vi.fn().mockResolvedValue({ count: 0, results: [] }),
+    createLabourer: vi.fn(),
+    getLabourer: vi.fn(),
+    updateLabourer: vi.fn(),
+    getLabourerJobs: vi.fn(),
+    listAssignments: vi.fn().mockResolvedValue({ count: 0, results: [] }),
   },
 }));
 
@@ -480,17 +495,20 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
 
     vi.mocked(productionService.createPrintingRun).mockResolvedValueOnce({} as never);
     vi.mocked(productionService.updateMaking).mockResolvedValueOnce({} as never);
+    vi.mocked(productionService.updatePrintingStatus).mockResolvedValueOnce({} as never);
 
     // Part A: Sent to print (not_started) -> clicks Send to Print
     const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <OrderItemWorkflowTable
-          order={mockOrder}
-          expandedItemLines={{}}
-          onToggleItemExpansion={vi.fn()}
-          onOpenDispatchModal={vi.fn()}
-        />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <OrderItemWorkflowTable
+            order={mockOrder}
+            expandedItemLines={{}}
+            onToggleItemExpansion={vi.fn()}
+            onOpenDispatchModal={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
 
     const sendBtn = screen.getByTestId("send-to-print-btn-1");
@@ -524,14 +542,16 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     };
 
     rerender(
-      <QueryClientProvider client={queryClient}>
-        <OrderItemWorkflowTable
-          order={printedReadyOrder}
-          expandedItemLines={{}}
-          onToggleItemExpansion={vi.fn()}
-          onOpenDispatchModal={vi.fn()}
-        />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <OrderItemWorkflowTable
+            order={printedReadyOrder}
+            expandedItemLines={{}}
+            onToggleItemExpansion={vi.fn()}
+            onOpenDispatchModal={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
 
     await user.click(screen.getByTestId("making-done-btn-1"));
@@ -540,6 +560,155 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
         making_location: "in_office",
         making_status: "completed",
       });
+    });
+
+    // Part C: Undo Done on Making and Undo on Printing
+    const doneOrder = {
+      ...printedReadyOrder,
+      items: [
+        {
+          ...printedReadyOrder.items[0]!,
+          production_job: {
+            ...printedReadyOrder.items[0]!.production_job!,
+            making_status: "completed" as const,
+            making_status_label: "Done",
+            is_production_completed: true,
+            is_ready_for_dispatch: true,
+          },
+        },
+      ],
+    };
+
+    vi.mocked(productionService.updateMaking).mockResolvedValueOnce({} as never);
+    rerender(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <OrderItemWorkflowTable
+            order={doneOrder}
+            expandedItemLines={{}}
+            onToggleItemExpansion={vi.fn()}
+            onOpenDispatchModal={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByTestId("making-undo-btn-1"));
+    await waitFor(() => {
+      expect(productionService.updateMaking).toHaveBeenCalledWith("job-1", {
+        making_location: "in_office",
+        making_status: "in_progress",
+      });
+    });
+
+    // Part D: Assign specific labourer via Labour modal
+    vi.mocked(labourService.listLabourers).mockResolvedValueOnce({
+      count: 1,
+      results: [
+        {
+          id: "lab-1",
+          name: "Ramesh Kumar",
+          contact_number: "9876543210",
+          is_active: true,
+          is_archived: false,
+          joined_date: "2026-12-01",
+          notes: "Lanyards",
+          active_jobs_count: 1,
+          completed_jobs_count: 2,
+          active_pieces_count: 500,
+          created_at: "2026-12-01T10:00:00Z",
+          updated_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+    });
+    vi.mocked(productionService.updateMaking).mockResolvedValueOnce({} as never);
+
+    const unassignedOrder = {
+      ...printedReadyOrder,
+      items: [
+        {
+          ...printedReadyOrder.items[0]!,
+          production_job: {
+            ...printedReadyOrder.items[0]!.production_job!,
+            making_location: "" as const,
+          },
+        },
+      ],
+    };
+    rerender(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <OrderItemWorkflowTable
+            order={unassignedOrder}
+            expandedItemLines={{}}
+            onToggleItemExpansion={vi.fn()}
+            onOpenDispatchModal={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByTestId("making-labour-btn-1"));
+    const labOption = await screen.findByTestId("select-labourer-lab-1");
+    await user.click(labOption);
+    await user.click(screen.getByTestId("confirm-making-assign-btn"));
+
+    await waitFor(() => {
+      expect(productionService.updateMaking).toHaveBeenCalledWith("job-1", {
+        making_location: "by_labour",
+        making_labourer: "lab-1",
+        making_status: "in_progress",
+        making_notes: "",
+      });
+    });
+
+    // Part E: Divide across 2 labourers using Split Mode
+    vi.mocked(labourService.listLabourers).mockResolvedValue({
+      count: 2,
+      results: [
+        {
+          id: "lab-1",
+          name: "Ramesh Kumar",
+          contact_number: "9876543210",
+          is_active: true,
+          is_archived: false,
+          joined_date: "2026-12-01",
+          notes: "",
+          active_jobs_count: 0,
+          completed_jobs_count: 0,
+          active_pieces_count: 0,
+          created_at: "2026-12-01T10:00:00Z",
+          updated_at: "2026-12-01T10:00:00Z",
+        },
+        {
+          id: "lab-2",
+          name: "Suresh Patel",
+          contact_number: "9988776655",
+          is_active: true,
+          is_archived: false,
+          joined_date: "2026-12-01",
+          notes: "",
+          active_jobs_count: 0,
+          completed_jobs_count: 0,
+          active_pieces_count: 0,
+          created_at: "2026-12-01T10:00:00Z",
+          updated_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+    });
+    vi.mocked(productionService.setMakingAssignments).mockResolvedValueOnce({} as never);
+
+    await user.click(screen.getByTestId("making-labour-btn-1"));
+    await user.click(screen.getByTestId("making-split-mode-btn"));
+    await user.selectOptions(screen.getByTestId("split-labourer-select-0"), "lab-1");
+    await user.selectOptions(screen.getByTestId("split-labourer-select-1"), "lab-2");
+    await user.click(screen.getByTestId("confirm-split-assign-btn"));
+
+    await waitFor(() => {
+      expect(productionService.setMakingAssignments).toHaveBeenCalledWith("job-1", [
+        { id: undefined, location: "by_labour", labourer: "lab-1", quantity: 50, status: undefined, notes: "" },
+        { id: undefined, location: "by_labour", labourer: "lab-2", quantity: 50, status: undefined, notes: "" },
+      ]);
     });
   });
 });

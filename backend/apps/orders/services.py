@@ -672,10 +672,82 @@ def sync_order_status_after_item_dispatch(
         )
 
 
+def compute_order_stage(order: Order) -> dict[str, str]:
+    """Derive a human-friendly operational stage from an order and its item production jobs."""
+    if order.status == OrderStatus.CANCELLED:
+        return {"stage_key": "cancelled", "stage_label": "Cancelled"}
+    if order.status == OrderStatus.DRAFT:
+        return {"stage_key": "draft", "stage_label": "Draft"}
+
+    items = list(order.items.all())
+    if not items:
+        return {"stage_key": "in_queue", "stage_label": "In Queue"}
+
+    if all(it.dispatched_quantity >= it.ordered_quantity for it in items):
+        return {"stage_key": "completed", "stage_label": "Completed"}
+
+    any_dispatched = any(it.dispatched_quantity > 0 for it in items)
+    all_making_done = True
+    any_making_stage = False
+    any_printing_active = False
+
+    for it in items:
+        job = getattr(it, "production_job", None)
+        is_carried_only = (
+            job is not None
+            and job.required_quantity == 0
+            and it.allocated_from_surplus_quantity > 0
+        )
+        is_printing_done = is_carried_only or (
+            job is not None
+            and (
+                job.printing_status == "completed"
+                or (job.required_quantity > 0 and job.successful_printed_quantity >= job.required_quantity)
+            )
+        )
+        is_printing_active = (
+            job is not None
+            and not is_printing_done
+            and job.printing_status in {"in_progress", "partially_printed"}
+        )
+        is_making_done = job is not None and (
+            job.making_status == "completed"
+            or job.is_production_completed
+            or job.is_ready_for_dispatch
+        )
+        is_making_active = job is not None and not is_making_done and (
+            job.making_status == "in_progress" or is_printing_done
+        )
+
+        if not is_making_done:
+            all_making_done = False
+        if is_making_active or is_making_done:
+            any_making_stage = True
+        if is_printing_active:
+            any_printing_active = True
+
+    if all_making_done:
+        if any_dispatched:
+            return {"stage_key": "partial_dispatch", "stage_label": "Partial Dispatch"}
+        return {"stage_key": "ready_to_dispatch", "stage_label": "Ready to Dispatch"}
+
+    if any_dispatched:
+        return {"stage_key": "partial_dispatch", "stage_label": "Partial Dispatch"}
+
+    if any_making_stage:
+        return {"stage_key": "in_making", "stage_label": "At Making"}
+
+    if any_printing_active:
+        return {"stage_key": "in_printing", "stage_label": "In Printing"}
+
+    return {"stage_key": "in_queue", "stage_label": "In Queue"}
+
+
 def get_pending_remaining_by_client_summary() -> dict[str, Any]:
     """Aggregate all active unfulfilled order quantities by client and order, highest remaining first."""
     pending_items = (
         OrderItem.objects.select_related("order", "order__client")
+        .prefetch_related("order__items__production_job")
         .exclude(order__status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
         .filter(ordered_quantity__gt=F("dispatched_quantity"))
         .order_by("-order__order_date", "-order__created_at", "line_number")
@@ -729,6 +801,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         orders_map: dict[str, dict[str, Any]] = client_entry["orders_map"]
         order_entry = orders_map.get(order_id)
         if order_entry is None:
+            stage = compute_order_stage(order)
             order_entry = {
                 "id": order_id,
                 "order_number": order.order_number,
@@ -737,6 +810,8 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
                 "order_date": order.order_date.isoformat(),
                 "status": order.status,
                 "status_label": order.get_status_display(),
+                "stage_key": stage["stage_key"],
+                "stage_label": stage["stage_label"],
                 "total_remaining_quantity": 0,
                 "id_card_remaining_quantity": 0,
                 "lanyard_remaining_quantity": 0,

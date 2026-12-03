@@ -197,11 +197,22 @@ export const productionService = {
     });
   },
 
+  async updatePrintingStatus(
+    jobId: string,
+    printing_status: "not_started" | "in_progress" | "completed",
+  ): Promise<ProductionJobDetailRecord> {
+    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/printing/status/`, {
+      method: "POST",
+      body: { printing_status },
+    });
+  },
+
   async updateMaking(
     jobId: string,
     payload: {
       making_location?: MakingLocation;
       making_status?: MakingStatus;
+      making_labourer?: string | null;
       making_notes?: string;
       completed_quantity?: number;
     },
@@ -210,5 +221,38 @@ export const productionService = {
       method: "POST",
       body: payload,
     });
+  },
+
+  async setMakingAssignments(
+    jobId: string,
+    assignments: Array<{
+      id?: string;
+      location: "in_office" | "by_labour";
+      labourer?: string | null;
+      quantity: number;
+      status?: MakingStatus;
+      notes?: string;
+    }>,
+  ): Promise<ProductionJobDetailRecord> {
+    return apiRequest<ProductionJobDetailRecord>(
+      `/production/jobs/${jobId}/making/assignments/`,
+      {
+        method: "POST",
+        body: { assignments },
+      },
+    );
+  },
+
+  async updateMakingAssignmentStatus(
+    assignmentId: string,
+    status: MakingStatus,
+  ): Promise<ProductionJobDetailRecord> {
+    return apiRequest<ProductionJobDetailRecord>(
+      `/production/making-assignments/${assignmentId}/status/`,
+      {
+        method: "POST",
+        body: { status },
+      },
+    );
   },
 };

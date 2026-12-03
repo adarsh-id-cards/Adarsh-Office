@@ -44,6 +44,7 @@ from apps.orders.models import OrderItem, OrderStatus
 from .models import (
     AssemblyStatus,
     DesignStatus,
+    MakingAssignment,
     PrintingRun,
     PrintingStatus,
     ProductionJob,
@@ -65,10 +66,13 @@ from .services import (
     ensure_production_job_for_item,
     mark_lanyard_assembly_ready,
     override_lanyard_printing_plan,
+    set_making_assignments,
     start_design,
     start_lanyard_assembly,
     submit_design_for_review,
     update_making_stage,
+    update_printing_status_quick,
+    update_single_making_assignment_status,
 )
 
 
@@ -96,11 +100,13 @@ def build_production_job_queryset() -> QuerySet[ProductionJob]:
             "printing_responsible",
             "assembly_responsible",
             "plan_overridden_by",
+            "making_labourer",
         )
         .prefetch_related(
             "order_item__accessories",
             "printing_runs",
             "history",
+            "making_assignments__labourer",
         )
         .exclude(order_item__order__status=OrderStatus.CANCELLED)
     )
@@ -584,8 +590,29 @@ class JobCompleteProductionAPIView(APIView):
         return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
 
 
+class JobPrintingStatusAPIView(APIView):
+    """Quick-toggle Printing status (`POST /api/v1/production/jobs/{id}/printing/status/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "production.manage"
+
+    def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        job = get_object_or_404(build_production_job_queryset(), pk=pk)
+        raw_status = request.data.get("printing_status")
+        if raw_status is None:
+            raise DRFValidationError({"printing_status": "'printing_status' is required."})
+        update_printing_status_quick(
+            job=job,
+            printing_status=str(raw_status),
+            actor=request.user,
+            request=request,
+        )
+        refreshed = build_production_job_queryset().get(pk=job.pk)
+        return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+
 class JobMakingUpdateAPIView(APIView):
-    """Update Making mode (In Office vs By Labour) & status (`POST /api/v1/production/jobs/{id}/making/`)."""
+    """Update Making mode (In Office vs By Labour), labourer, & status (`POST /api/v1/production/jobs/{id}/making/`)."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
     required_permission = "production.manage"
@@ -600,14 +627,58 @@ class JobMakingUpdateAPIView(APIView):
         raw_loc = request.data.get("making_location")
         raw_status = request.data.get("making_status")
         raw_notes = request.data.get("making_notes")
-        update_making_stage(
+        kwargs_making: dict[str, Any] = {
+            "job": job,
+            "making_location": str(raw_loc) if raw_loc is not None else None,
+            "making_status": str(raw_status) if raw_status is not None else None,
+            "making_notes": str(raw_notes) if raw_notes is not None else None,
+            "completed_quantity": comp_qty,
+            "actor": request.user,
+            "request": request,
+        }
+        if "making_labourer" in request.data:
+            kwargs_making["making_labourer_id"] = request.data.get("making_labourer")
+
+        update_making_stage(**kwargs_making)
+        refreshed = build_production_job_queryset().get(pk=job.pk)
+        return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+
+class JobMakingAssignmentsAPIView(APIView):
+    """Split / assign Making across 1, 2, 3+ labourers or Office (`POST /api/v1/production/jobs/{id}/making/assignments/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "production.manage"
+
+    def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        job = get_object_or_404(build_production_job_queryset(), pk=pk)
+        raw_assignments = request.data.get("assignments")
+        set_making_assignments(
             job=job,
-            making_location=str(raw_loc) if raw_loc is not None else None,
-            making_status=str(raw_status) if raw_status is not None else None,
-            making_notes=str(raw_notes) if raw_notes is not None else None,
-            completed_quantity=comp_qty,
+            assignments_data=raw_assignments,
             actor=request.user,
             request=request,
         )
         refreshed = build_production_job_queryset().get(pk=job.pk)
+        return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+
+class MakingAssignmentStatusAPIView(APIView):
+    """Toggle Done / Not Done for an individual split MakingAssignment (`POST /api/v1/production/making-assignments/{assignment_id}/status/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "production.manage"
+
+    def post(self, request: Request, assignment_id: str, *args, **kwargs) -> Response:
+        assignment = get_object_or_404(MakingAssignment, pk=assignment_id)
+        raw_status = request.data.get("status")
+        if raw_status is None:
+            raise DRFValidationError({"status": "'status' is required."})
+        updated = update_single_making_assignment_status(
+            assignment=assignment,
+            target_status=str(raw_status),
+            actor=request.user,
+            request=request,
+        )
+        refreshed = build_production_job_queryset().get(pk=updated.production_job_id)
         return Response(ProductionJobDetailSerializer(refreshed).data, status=status.HTTP_200_OK)

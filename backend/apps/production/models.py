@@ -311,6 +311,15 @@ class ProductionJob(TimeStampedUUIDModel):
         db_index=True,
         help_text="Status of the making/finishing step (not_started, in_progress, completed).",
     )
+    making_labourer = models.ForeignKey(
+        "labour.Labourer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="making_jobs",
+        help_text="Specific labourer assigned when making_location is 'by_labour'.",
+    )
+    making_assigned_at = models.DateTimeField(null=True, blank=True)
     making_notes = models.CharField(
         max_length=255,
         blank=True,
@@ -591,3 +600,57 @@ class ProductionStatusHistory(TimeStampedUUIDModel):
 
     def __str__(self) -> str:
         return f"[{self.stage}] {self.previous_status or 'init'} -> {self.new_status}"
+
+
+class MakingAssignment(TimeStampedUUIDModel):
+    """Per-assignee split record for Making (supports 1, 2, 3+ labourers and/or In Office)."""
+
+    production_job = models.ForeignKey(
+        ProductionJob,
+        on_delete=models.CASCADE,
+        related_name="making_assignments",
+    )
+    location = models.CharField(
+        max_length=24,
+        choices=[
+            (MakingLocation.IN_OFFICE, "In Office"),
+            (MakingLocation.BY_LABOUR, "By Labour"),
+        ],
+        default=MakingLocation.IN_OFFICE,
+        db_index=True,
+    )
+    labourer = models.ForeignKey(
+        "labour.Labourer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="making_assignments",
+    )
+    quantity = models.PositiveIntegerField(
+        help_text="Quantity assigned to this worker or office team.",
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=MakingStatus.choices,
+        default=MakingStatus.NOT_STARTED,
+        db_index=True,
+    )
+    notes = models.CharField(max_length=255, blank=True, default="")
+    assigned_at = models.DateTimeField(default=timezone.now)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "pro_office_making_assignments"
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="ck_making_assignment_qty_positive",
+            ),
+        ]
+        verbose_name = "Making Assignment"
+        verbose_name_plural = "Making Assignments"
+
+    def __str__(self) -> str:
+        who = self.labourer.name if self.labourer_id else self.get_location_display()
+        return f"{who} ({self.quantity} pcs) — {self.get_status_display()}"

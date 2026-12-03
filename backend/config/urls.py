@@ -15,6 +15,7 @@ api_v1_patterns = [
     path("order-items/", include("apps.orders.item_urls")),
     path("production/", include("apps.production.urls")),
     path("printing-runs/", include("apps.production.printing_run_urls")),
+    path("labourers/", include("apps.labour.urls")),
 ]
 
 urlpatterns = [

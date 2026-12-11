@@ -775,4 +775,53 @@ class TestProductionManagement:
         )
         assert del_res.status_code == status.HTTP_204_NO_CONTENT
 
+    def test_lanyard_assembly_ready_and_start_do_not_crash_or_prematurely_complete_making(self) -> None:
+        order = self._create_multi_item_order()
+        lanyard_job_id = order["items"][2]["production_job"]["id"]
+
+        # Complete printing so assembly endpoints are eligible
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": lanyard_job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+        # Assign to office in_progress
+        self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": lanyard_job_id}),
+            {"making_location": "in_office", "making_status": "in_progress"},
+            format="json",
+        )
+
+        # Marking assembly ready must NOT raise NameError or mark making_assignments completed
+        ready_res = self.api.post(
+            reverse("v1:production-assembly-ready", kwargs={"pk": lanyard_job_id}),
+            {"planned_assembly_quantity": 1000},
+            format="json",
+        )
+        assert ready_res.status_code == status.HTTP_200_OK
+        assert all(a["status"] != "completed" for a in ready_res.json()["making_assignments"])
+
+        # Starting assembly must NOT mark making_assignments completed
+        start_res = self.api.post(
+            reverse("v1:production-assembly-start", kwargs={"pk": lanyard_job_id}),
+            {"completed_assembly_quantity": 250},
+            format="json",
+        )
+        assert start_res.status_code == status.HTTP_200_OK
+        assert all(a["status"] != "completed" for a in start_res.json()["making_assignments"])
+
+        # Overview includes aggregated making counters
+        ov = self.api.get(reverse("v1:production-overview"))
+        assert ov.status_code == status.HTTP_200_OK
+        assert "in_making" in ov.json()
+        assert "making_in_progress" in ov.json()
+
+        # Non-dict JSON body returns 400 (not 500)
+        bad = self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": lanyard_job_id}),
+            ["bad"],
+            format="json",
+        )
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
 

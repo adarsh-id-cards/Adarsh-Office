@@ -1138,3 +1138,73 @@ class TestOrdersAndReplacements:
         assert "Jointer (16 mm)" not in cf_names
         assert "Carabiner Metal Hook" not in cf_names
         assert self.holder_soft.name not in cf_names
+
+    def test_continuation_excluded_from_replacements_and_cancel_hardening(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        orig = self.api.post(
+            order_url,
+            {
+                "client_name": "Replacement Guard School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 100,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    }
+                ],
+            },
+            format="json",
+        ).json()
+        orig_id = orig["id"]
+        orig_item_id = orig["items"][0]["id"]
+
+        # Create a continuation order (order_type=original, original_order=orig_id)
+        cont = self.api.post(
+            order_url,
+            {
+                "client_id": orig["client"],
+                "original_order": orig_id,
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 20,
+                        "original_item": orig_item_id,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert cont.status_code == status.HTTP_201_CREATED
+
+        # Continuation order must NOT pollute /orders/{id}/replacements/ or replacement metrics
+        reps = self.api.get(reverse("v1:order-replacements", kwargs={"pk": orig_id}))
+        assert reps.status_code == status.HTTP_200_OK
+        assert reps.json() == []
+        detail = self.api.get(reverse("v1:order-detail", kwargs={"pk": orig_id})).json()
+        assert detail["total_replacement_quantity"] == 0
+        assert detail["items"][0]["replacement_quantity"] == 0
+
+        # Cancel with null reason or non-dict payload rejected with 400 (never 500 or "None")
+        cancel_url = reverse("v1:order-cancel", kwargs={"pk": orig_id})
+        assert self.api.post(cancel_url, {"reason": None}, format="json").status_code == status.HTTP_400_BAD_REQUEST
+        assert self.api.post(cancel_url, ["invalid"], format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+        # Partial dispatch blocks order cancellation
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": orig_item_id}),
+            {"dispatched_quantity": 10},
+            format="json",
+        )
+        blocked_cancel = self.api.post(
+            cancel_url,
+            {"reason": "Attempt cancel after dispatch"},
+            format="json",
+        )
+        assert blocked_cancel.status_code == status.HTTP_400_BAD_REQUEST

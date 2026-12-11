@@ -514,6 +514,7 @@ def transition_order_status(
     request: HttpRequest | None = None,
 ) -> Order:
     """Execute a controlled order lifecycle transition with history and audit logging."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
     clean_reason = (reason or "").strip()
 
     if order.status == target_status:
@@ -529,10 +530,20 @@ def transition_order_status(
             }
         )
 
-    if target_status == OrderStatus.CANCELLED and not clean_reason:
-        raise DRFValidationError(
-            {"reason": "A cancellation reason is required when cancelling an order."}
-        )
+    if target_status == OrderStatus.CANCELLED:
+        if not clean_reason:
+            raise DRFValidationError(
+                {"reason": "A cancellation reason is required when cancelling an order."}
+            )
+        order_items = list(order.items.select_related("production_job").all())
+        if any(it.dispatched_quantity > 0 for it in order_items):
+            raise DRFValidationError(
+                {"status": "Cannot cancel an order that already has dispatched items."}
+            )
+        if any(it.carried_out_surplus_quantity > 0 for it in order_items):
+            raise DRFValidationError(
+                {"status": "Cannot cancel an order whose leftover stock is allocated to a continuation order."}
+            )
 
     previous_status = order.status
     auth_actor = actor if getattr(actor, "is_authenticated", False) else None
@@ -558,6 +569,14 @@ def transition_order_status(
         order.items.exclude(status=OrderItemStatus.CANCELLED).update(
             status=item_status_map[target_status]
         )
+
+    if target_status == OrderStatus.CANCELLED:
+        from apps.labour.models import LabourMaterialTransaction, MaterialTransactionType
+
+        LabourMaterialTransaction.objects.filter(
+            production_job__order_item__order=order,
+            transaction_type=MaterialTransactionType.USED,
+        ).delete()
 
     OrderStatusHistory.objects.create(
         order=order,
@@ -601,7 +620,7 @@ def sync_order_status_after_item_dispatch(
     actor: Any = None,
 ) -> None:
     """Synchronize item status and parent order lifecycle status when dispatched_quantity changes."""
-    order = item.order
+    order = Order.objects.select_for_update().get(pk=item.order_id)
     if order.status in {OrderStatus.DRAFT, OrderStatus.CANCELLED}:
         return
 

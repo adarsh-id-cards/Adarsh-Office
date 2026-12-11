@@ -33,6 +33,23 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_permissions(self, obj: User) -> list[str]:
+        role_overrides = self.context.get("role_overrides")
+        if role_overrides is not None:
+            if not obj.is_active:
+                return []
+            from .models import MODULE_PERMISSION_CODES, ROLE_DEFAULT_PERMISSIONS
+
+            if obj.is_superuser:
+                return sorted(
+                    set(MODULE_PERMISSION_CODES) | set(ROLE_DEFAULT_PERMISSIONS.get(obj.role, []))
+                )
+            effective = set(ROLE_DEFAULT_PERMISSIONS.get(obj.role, []))
+            for code, is_granted in role_overrides.get(obj.role, []):
+                if is_granted:
+                    effective.add(code)
+                else:
+                    effective.discard(code)
+            return sorted(effective)
         return obj.get_effective_permissions()
 
 

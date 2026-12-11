@@ -16,7 +16,7 @@ from apps.accounts.permissions import HasModulePermission
 from apps.audit_logs.services import record_audit_log
 from apps.clients.models import Client
 
-from .models import Order, OrderItem, OrderStatus, OrderStatusHistory
+from .models import Order, OrderItem, OrderStatus, OrderStatusHistory, OrderType
 from .serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
@@ -71,10 +71,10 @@ def build_order_list_queryset() -> QuerySet[Order]:
             "updated_by",
         )
         .prefetch_related(
-            "items",
-            "items__production_job",
-            "items__production_job__making_labourer",
-            "items__production_job__making_assignments__labourer",
+            Prefetch(
+                "items",
+                queryset=OrderItem.objects.select_related("order", "production_job"),
+            ),
             Prefetch(
                 "items__replacement_items",
                 queryset=OrderItem.objects.select_related("order"),
@@ -84,7 +84,12 @@ def build_order_list_queryset() -> QuerySet[Order]:
             item_count=Count("items", distinct=True),
             total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),
             total_dispatched_quantity=Coalesce(Subquery(dispatched_subquery), Value(0)),
-            replacement_orders_count=Count("replacement_orders", distinct=True),
+            replacement_orders_count=Count(
+                "replacement_orders",
+                filter=Q(replacement_orders__order_type=OrderType.REPLACEMENT)
+                & ~Q(replacement_orders__status=OrderStatus.CANCELLED),
+                distinct=True,
+            ),
         )
     )
 
@@ -113,7 +118,9 @@ def build_order_detail_queryset() -> QuerySet[Order]:
     )
     replacement_orders_prefetch = Prefetch(
         "replacement_orders",
-        queryset=Order.objects.prefetch_related("items").order_by("-order_date", "-created_at"),
+        queryset=Order.objects.prefetch_related("items", "items__production_job").order_by(
+            "-order_date", "-created_at"
+        ),
     )
     return Order.objects.select_related(
         "client",
@@ -279,8 +286,11 @@ class OrderConfirmAPIView(APIView):
     required_permission = "orders.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Request payload must be a JSON object."})
         order = get_object_or_404(Order, pk=pk)
-        reason = str(request.data.get("reason", "Order confirmed.")).strip()
+        raw_reason = request.data.get("reason")
+        reason = str(raw_reason).strip() if raw_reason is not None else "Order confirmed."
         transition_order_status(
             order=order,
             target_status=OrderStatus.CONFIRMED,
@@ -299,8 +309,11 @@ class OrderCancelAPIView(APIView):
     required_permission = "orders.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Request payload must be a JSON object."})
         order = get_object_or_404(Order, pk=pk)
-        reason = str(request.data.get("reason", "")).strip()
+        raw_reason = request.data.get("reason")
+        reason = str(raw_reason).strip() if raw_reason is not None else ""
         transition_order_status(
             order=order,
             target_status=OrderStatus.CANCELLED,
@@ -319,9 +332,13 @@ class OrderStatusTransitionAPIView(APIView):
     required_permission = "orders.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Request payload must be a JSON object."})
         order = get_object_or_404(Order, pk=pk)
-        target_status = str(request.data.get("status", "")).strip()
-        reason = str(request.data.get("reason", "")).strip()
+        raw_status = request.data.get("status")
+        raw_reason = request.data.get("reason")
+        target_status = str(raw_status).strip() if raw_status is not None else ""
+        reason = str(raw_reason).strip() if raw_reason is not None else ""
         transition_order_status(
             order=order,
             target_status=target_status,
@@ -361,7 +378,7 @@ class OrderReplacementsListCreateAPIView(APIView):
         original_order = get_object_or_404(Order, pk=pk)
         replacements = (
             build_order_list_queryset()
-            .filter(original_order=original_order)
+            .filter(original_order=original_order, order_type=OrderType.REPLACEMENT)
             .order_by("-order_date", "-created_at")
         )
         return Response(OrderListSerializer(replacements, many=True).data)
@@ -413,11 +430,21 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
         "lanyard_size_option",
         "holder_option",
         "hook_option",
-    ).prefetch_related("accessories", "replacement_items__order")
+        "production_job",
+        "production_job__making_labourer",
+    ).prefetch_related(
+        "accessories",
+        "replacement_items__order",
+        "production_job__making_assignments__labourer",
+    )
 
     @transaction.atomic
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
-        item: OrderItem = self.get_object()
+        item = get_object_or_404(
+            OrderItem.objects.select_for_update().select_related("order"),
+            pk=self.kwargs["pk"],
+        )
+        Order.objects.select_for_update().filter(pk=item.order_id).first()
         serializer = self.get_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

@@ -310,8 +310,9 @@ def sync_material_consumption_for_job(job: ProductionJob, actor: Any = None) -> 
     auth_actor = actor if getattr(actor, "is_authenticated", False) else None
     now = timezone.now()
 
-    # Pre-fetch current net balances per labourer across all non-current-job transactions
-    labourer_ids = {a.labourer_id for a in completed_assignments if a.labourer_id}
+    # Lock involved labourers in deterministic PK order to prevent concurrent balance races
+    labourer_ids = sorted({a.labourer_id for a in completed_assignments if a.labourer_id})
+    list(Labourer.objects.select_for_update().filter(pk__in=labourer_ids).order_by("pk"))
     balances_by_lab: dict[Any, dict[tuple[str, str], Decimal]] = defaultdict(
         lambda: defaultdict(Decimal)
     )

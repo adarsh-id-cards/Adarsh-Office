@@ -786,7 +786,8 @@ def complete_printing_run(
     request: HttpRequest | None = None,
 ) -> PrintingRun:
     """Complete an in-progress PrintingRun and lock it as an immutable historical record."""
-    job = run.production_job
+    run = PrintingRun.objects.select_for_update().select_related("production_job__order_item__order").get(pk=run.pk)
+    job = ProductionJob.objects.select_for_update().select_related("order_item__order").get(pk=run.production_job_id)
     _ensure_order_eligible_for_production(job)
 
     if run.status == PrintingRunStatus.COMPLETED:

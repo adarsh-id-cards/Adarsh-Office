@@ -2,7 +2,7 @@
 import uuid
 from typing import Any
 
-from django.db.models import Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import generics, permissions, status
@@ -11,33 +11,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-
-def _is_valid_uuid(value: str) -> bool:
-    try:
-        uuid.UUID(value)
-        return True
-    except (ValueError, TypeError):
-        return False
-
-
-def _parse_int_field(
-    raw: Any,
-    field_name: str,
-    *,
-    required: bool = False,
-    default: int | None = None,
-) -> int | None:
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
-        if required:
-            raise DRFValidationError({field_name: f"'{field_name}' is required and must be an integer."})
-        return default
-    if isinstance(raw, bool):
-        raise DRFValidationError({field_name: f"'{field_name}' must be an integer."})
-    try:
-        return int(raw)
-    except (ValueError, TypeError) as exc:
-        raise DRFValidationError({field_name: f"'{field_name}' must be a valid integer."}) from exc
-
 from apps.accounts.permissions import HasModulePermission
 from apps.orders.models import OrderItem, OrderStatus
 
@@ -45,6 +18,7 @@ from .models import (
     AssemblyStatus,
     DesignStatus,
     MakingAssignment,
+    MakingStatus,
     PrintingRun,
     PrintingStatus,
     ProductionJob,
@@ -76,11 +50,46 @@ from .services import (
 )
 
 
+def _is_valid_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def _require_dict_payload(request: Request) -> dict[str, Any]:
+    if not isinstance(request.data, dict):
+        raise DRFValidationError({"detail": "Request payload must be a JSON object."})
+    return request.data
+
+
+def _parse_int_field(
+    raw: Any,
+    field_name: str,
+    *,
+    required: bool = False,
+    default: int | None = None,
+) -> int | None:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if required:
+            raise DRFValidationError({field_name: f"'{field_name}' is required and must be an integer."})
+        return default
+    if isinstance(raw, bool):
+        raise DRFValidationError({field_name: f"'{field_name}' must be an integer."})
+    try:
+        return int(raw)
+    except (ValueError, TypeError) as exc:
+        raise DRFValidationError({field_name: f"'{field_name}' must be a valid integer."}) from exc
+
+
 def ensure_jobs_for_active_order_items() -> None:
     """Ensure every non-cancelled OrderItem has an initialized ProductionJob."""
-    missing_items = OrderItem.objects.select_related(
-        "order", "lanyard_size_option"
-    ).filter(production_job__isnull=True)
+    missing_items = (
+        OrderItem.objects.select_related("order", "lanyard_size_option")
+        .filter(production_job__isnull=True)
+        .exclude(order__status=OrderStatus.CANCELLED)
+    )
     for item in missing_items:
         ensure_production_job_for_item(item)
 
@@ -104,6 +113,10 @@ def build_production_job_queryset() -> QuerySet[ProductionJob]:
         )
         .prefetch_related(
             "order_item__accessories",
+            Prefetch(
+                "order_item__replacement_items",
+                queryset=OrderItem.objects.select_related("order"),
+            ),
             "printing_runs",
             "history",
             "making_assignments__labourer",
@@ -239,39 +252,56 @@ class ProductionOverviewAPIView(APIView):
             order_item__order__status__in=[OrderStatus.CANCELLED, OrderStatus.DRAFT]
         )
 
-        return Response(
-            {
-                "total_active_jobs": base_qs.count(),
-                "awaiting_design": base_qs.filter(design_status=DesignStatus.NOT_STARTED).count(),
-                "under_design": base_qs.filter(
+        counts = base_qs.aggregate(
+            total_active_jobs=Count("id"),
+            awaiting_design=Count("id", filter=Q(design_status=DesignStatus.NOT_STARTED)),
+            under_design=Count(
+                "id",
+                filter=Q(
                     design_status__in=[
                         DesignStatus.IN_PROGRESS,
                         DesignStatus.REVIEW_REQUIRED,
                         DesignStatus.APPROVED,
                     ]
-                ).count(),
-                "awaiting_printing": base_qs.filter(
-                    printing_status=PrintingStatus.NOT_STARTED,
-                ).count(),
-                "currently_printing": base_qs.filter(
+                ),
+            ),
+            awaiting_printing=Count("id", filter=Q(printing_status=PrintingStatus.NOT_STARTED)),
+            currently_printing=Count(
+                "id",
+                filter=Q(
                     printing_status__in=[
                         PrintingStatus.IN_PROGRESS,
                         PrintingStatus.PARTIALLY_PRINTED,
                     ]
-                ).count(),
-                "lanyards_ready_for_assembly": base_qs.filter(
+                ),
+            ),
+            lanyards_ready_for_assembly=Count(
+                "id",
+                filter=Q(
                     order_item__category="lanyard",
                     assembly_status__in=[
                         AssemblyStatus.READY_FOR_ASSEMBLY,
                         AssemblyStatus.IN_PROGRESS,
                         AssemblyStatus.PARTIALLY_COMPLETED,
                     ],
-                ).count(),
-                "incomplete_production": base_qs.filter(is_production_completed=False).count(),
-                "ready_for_dispatch": base_qs.filter(is_ready_for_dispatch=True).count(),
-            },
-            status=status.HTTP_200_OK,
+                ),
+            ),
+            in_making=Count(
+                "id",
+                filter=Q(
+                    printing_status=PrintingStatus.COMPLETED,
+                    is_production_completed=False,
+                ),
+            ),
+            making_in_progress=Count(
+                "id",
+                filter=Q(making_status=MakingStatus.IN_PROGRESS, is_production_completed=False),
+            ),
+            incomplete_production=Count("id", filter=Q(is_production_completed=False)),
+            ready_for_dispatch=Count("id", filter=Q(is_ready_for_dispatch=True)),
         )
+
+        return Response(counts, status=status.HTTP_200_OK)
 
 
 class ProductionJobListAPIView(generics.ListAPIView):
@@ -304,11 +334,12 @@ class DesignStartAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         start_design(
             job=job,
-            notes=str(request.data.get("notes", "")),
-            design_reference=str(request.data.get("design_reference", "")),
+            notes=str(data.get("notes") or ""),
+            design_reference=str(data.get("design_reference") or ""),
             actor=request.user,
             request=request,
         )
@@ -323,11 +354,12 @@ class DesignReviewAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         submit_design_for_review(
             job=job,
-            notes=str(request.data.get("notes", "")),
-            design_reference=str(request.data.get("design_reference", "")),
+            notes=str(data.get("notes") or ""),
+            design_reference=str(data.get("design_reference") or ""),
             actor=request.user,
             request=request,
         )
@@ -342,11 +374,12 @@ class DesignApproveAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         approve_design(
             job=job,
-            notes=str(request.data.get("notes", "")),
-            design_reference=str(request.data.get("design_reference", "")),
+            notes=str(data.get("notes") or ""),
+            design_reference=str(data.get("design_reference") or ""),
             actor=request.user,
             request=request,
         )
@@ -361,11 +394,12 @@ class DesignCompleteAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         complete_design(
             job=job,
-            notes=str(request.data.get("notes", "")),
-            design_reference=str(request.data.get("design_reference", "")),
+            notes=str(data.get("notes") or ""),
+            design_reference=str(data.get("design_reference") or ""),
             actor=request.user,
             request=request,
         )
@@ -380,18 +414,19 @@ class PrintingPlanOverrideAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         planned_batches = _parse_int_field(
-            request.data.get("planned_batches"),
+            data.get("planned_batches"),
             "planned_batches",
             required=True,
         )
         planned_qty = _parse_int_field(
-            request.data.get("planned_printing_quantity"),
+            data.get("planned_printing_quantity"),
             "planned_printing_quantity",
             required=False,
         )
-        override_reason = str(request.data.get("override_reason") or "")
+        override_reason = str(data.get("override_reason") or "")
 
         override_lanyard_printing_plan(
             job=job,
@@ -501,16 +536,17 @@ class JobAssemblyReadyAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         planned_qty = _parse_int_field(
-            request.data.get("planned_assembly_quantity"),
+            data.get("planned_assembly_quantity"),
             "planned_assembly_quantity",
             required=False,
         )
         mark_lanyard_assembly_ready(
             job=job,
             planned_assembly_quantity=planned_qty,
-            notes=str(request.data.get("notes") or ""),
+            notes=str(data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -525,16 +561,17 @@ class JobAssemblyStartAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         comp_qty = _parse_int_field(
-            request.data.get("completed_assembly_quantity"),
+            data.get("completed_assembly_quantity"),
             "completed_assembly_quantity",
             required=False,
         )
         start_lanyard_assembly(
             job=job,
             completed_assembly_quantity=comp_qty,
-            notes=str(request.data.get("notes") or ""),
+            notes=str(data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -549,16 +586,17 @@ class JobAssemblyCompleteAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         comp_qty = _parse_int_field(
-            request.data.get("completed_assembly_quantity"),
+            data.get("completed_assembly_quantity"),
             "completed_assembly_quantity",
             required=False,
         )
         complete_lanyard_assembly(
             job=job,
             completed_assembly_quantity=comp_qty,
-            notes=str(request.data.get("notes") or ""),
+            notes=str(data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -573,16 +611,17 @@ class JobCompleteProductionAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         packing_qty = _parse_int_field(
-            request.data.get("ready_for_packing_quantity"),
+            data.get("ready_for_packing_quantity"),
             "ready_for_packing_quantity",
             required=False,
         )
         complete_id_card_production(
             job=job,
             ready_for_packing_quantity=packing_qty,
-            notes=str(request.data.get("notes") or ""),
+            notes=str(data.get("notes") or ""),
             actor=request.user,
             request=request,
         )
@@ -597,8 +636,9 @@ class JobPrintingStatusAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_status = request.data.get("printing_status")
+        raw_status = data.get("printing_status")
         if raw_status is None:
             raise DRFValidationError({"printing_status": "'printing_status' is required."})
         update_printing_status_quick(
@@ -618,15 +658,16 @@ class JobMakingUpdateAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
         comp_qty = _parse_int_field(
-            request.data.get("completed_quantity"),
+            data.get("completed_quantity"),
             "completed_quantity",
             required=False,
         )
-        raw_loc = request.data.get("making_location")
-        raw_status = request.data.get("making_status")
-        raw_notes = request.data.get("making_notes")
+        raw_loc = data.get("making_location")
+        raw_status = data.get("making_status")
+        raw_notes = data.get("making_notes")
         kwargs_making: dict[str, Any] = {
             "job": job,
             "making_location": str(raw_loc) if raw_loc is not None else None,
@@ -636,8 +677,8 @@ class JobMakingUpdateAPIView(APIView):
             "actor": request.user,
             "request": request,
         }
-        if "making_labourer" in request.data:
-            kwargs_making["making_labourer_id"] = request.data.get("making_labourer")
+        if "making_labourer" in data:
+            kwargs_making["making_labourer_id"] = data.get("making_labourer")
 
         update_making_stage(**kwargs_making)
         refreshed = build_production_job_queryset().get(pk=job.pk)
@@ -651,8 +692,9 @@ class JobMakingAssignmentsAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         job = get_object_or_404(build_production_job_queryset(), pk=pk)
-        raw_assignments = request.data.get("assignments")
+        raw_assignments = data.get("assignments")
         set_making_assignments(
             job=job,
             assignments_data=raw_assignments,
@@ -670,8 +712,9 @@ class MakingAssignmentStatusAPIView(APIView):
     required_permission = "production.manage"
 
     def post(self, request: Request, assignment_id: str, *args, **kwargs) -> Response:
+        data = _require_dict_payload(request)
         assignment = get_object_or_404(MakingAssignment, pk=assignment_id)
-        raw_status = request.data.get("status")
+        raw_status = data.get("status")
         if raw_status is None:
             raise DRFValidationError({"status": "'status' is required."})
         updated = update_single_making_assignment_status(

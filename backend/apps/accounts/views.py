@@ -158,3 +158,16 @@ class UserListAPIView(generics.ListAPIView):
     permission_classes = [IsActiveAuthenticated, HasModulePermission]
     required_permission = "users.view"
     queryset = User.objects.all().order_by("full_name", "username")
+
+    def get_serializer_context(self) -> dict:
+        context = super().get_serializer_context()
+        from collections import defaultdict
+        from .models import RolePermission
+
+        overrides_by_role: dict[str, list[tuple[str, bool]]] = defaultdict(list)
+        for role, code, is_granted in RolePermission.objects.values_list(
+            "role", "permission_code", "is_granted"
+        ):
+            overrides_by_role[role].append((code, is_granted))
+        context["role_overrides"] = dict(overrides_by_role)
+        return context

@@ -170,11 +170,16 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
     def _active_replacements(self, obj: OrderItem) -> list[OrderItem]:
         prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("replacement_items")
         if prefetched is not None:
-            return [item for item in prefetched if item.order.status != OrderStatus.CANCELLED]
+            return [
+                item
+                for item in prefetched
+                if item.order.order_type == OrderType.REPLACEMENT
+                and item.order.status != OrderStatus.CANCELLED
+            ]
         return list(
-            obj.replacement_items.select_related("order").exclude(
-                order__status=OrderStatus.CANCELLED
-            )
+            obj.replacement_items.select_related("order")
+            .filter(order__order_type=OrderType.REPLACEMENT)
+            .exclude(order__status=OrderStatus.CANCELLED)
         )
 
     def get_production_required_quantity(self, obj: OrderItem) -> int:
@@ -200,9 +205,13 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
             return []
         prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("replacement_items")
         items = (
-            list(prefetched)
+            [item for item in prefetched if item.order.order_type == OrderType.REPLACEMENT]
             if prefetched is not None
-            else list(obj.replacement_items.select_related("order").all())
+            else list(
+                obj.replacement_items.select_related("order").filter(
+                    order__order_type=OrderType.REPLACEMENT
+                )
+            )
         )
         return OrderItemReplacementSummarySerializer(items, many=True).data
 
@@ -633,7 +642,10 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             return sum(item.ordered_quantity for item in obj.items.all())
         total = 0
         for rep_order in obj.replacement_orders.all():
-            if rep_order.status != OrderStatus.CANCELLED:
+            if (
+                rep_order.order_type == OrderType.REPLACEMENT
+                and rep_order.status != OrderStatus.CANCELLED
+            ):
                 total += sum(item.ordered_quantity for item in rep_order.items.all())
         return total
 

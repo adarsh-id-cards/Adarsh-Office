@@ -208,6 +208,11 @@ def filter_production_jobs_queryset(
                 AssemblyStatus.PARTIALLY_COMPLETED,
             ],
         )
+    elif bucket == "in_making":
+        queryset = queryset.filter(
+            printing_status=PrintingStatus.COMPLETED,
+            is_production_completed=False,
+        )
     elif bucket == "incomplete_production":
         queryset = queryset.filter(is_production_completed=False)
     elif bucket == "ready_for_dispatch":

@@ -60,6 +60,8 @@ export interface ProductionOverviewCounts {
   awaiting_printing: number;
   currently_printing: number;
   lanyards_ready_for_assembly: number;
+  in_making?: number;
+  making_in_progress?: number;
   incomplete_production: number;
   ready_for_dispatch: number;
 }

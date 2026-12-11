@@ -272,8 +272,9 @@ describe("Phase 3 Production Management Dashboard & Lanyard Batch Calculator", (
       ).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Awaiting Design")).toBeInTheDocument();
-    expect(screen.getByText("Lanyards Ready for Assembly")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting Printing")).toBeInTheDocument();
+    expect(screen.getByText("In Making")).toBeInTheDocument();
+    expect(screen.getByText("Ready for Dispatch")).toBeInTheDocument();
     expect(await screen.findByText("School Lanyards 16mm")).toBeInTheDocument();
     expect(screen.getByText("ORD-1001")).toBeInTheDocument();
   });

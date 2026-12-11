@@ -6,11 +6,12 @@ import {
   CreditCard,
   Layers,
   PackageCheck,
-  Palette,
   Printer,
   Ribbon,
+  RotateCcw,
   Wrench,
 } from "lucide-react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { productionService } from "@/services/productionService";
 import { catalogService } from "@/services/catalogService";
 import { Badge } from "@/components/ui/badge";
@@ -98,18 +99,6 @@ interface OverviewBucketCard {
 
 const OVERVIEW_BUCKETS: OverviewBucketCard[] = [
   {
-    key: "awaiting_design",
-    label: "Awaiting Design",
-    countKey: "awaiting_design",
-    icon: Palette,
-  },
-  {
-    key: "under_design",
-    label: "Under Design",
-    countKey: "under_design",
-    icon: Palette,
-  },
-  {
     key: "awaiting_printing",
     label: "Awaiting Printing",
     countKey: "awaiting_printing",
@@ -122,9 +111,9 @@ const OVERVIEW_BUCKETS: OverviewBucketCard[] = [
     icon: Printer,
   },
   {
-    key: "lanyards_ready_for_assembly",
-    label: "Lanyards Ready for Assembly",
-    countKey: "lanyards_ready_for_assembly",
+    key: "in_making",
+    label: "In Making",
+    countKey: "in_making",
     icon: Wrench,
   },
   {
@@ -143,12 +132,27 @@ const OVERVIEW_BUCKETS: OverviewBucketCard[] = [
 
 export function ProductionDashboardPage(): React.ReactElement {
   const [search, setSearch] = React.useState("");
+  const debouncedSearch = useDebouncedValue(search, 220);
   const [categoryFilter, setCategoryFilter] = React.useState<ItemCategory | "">("");
   const [lanyardSizeFilter, setLanyardSizeFilter] = React.useState("");
   const [stageFilter, setStageFilter] = React.useState("");
   const [activeBucket, setActiveBucket] = React.useState("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
+
+  const hasFilters = Boolean(
+    search.trim() || categoryFilter || lanyardSizeFilter || stageFilter || activeBucket || dateFrom || dateTo,
+  );
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setCategoryFilter("");
+    setLanyardSizeFilter("");
+    setStageFilter("");
+    setActiveBucket("");
+    setDateFrom("");
+    setDateTo("");
+  };
 
   const { data: overview, isError: isOverviewError } = useQuery({
     queryKey: ["production", "overview"],
@@ -164,6 +168,7 @@ export function ProductionDashboardPage(): React.ReactElement {
     data: queueData,
     isLoading,
     isError,
+    refetch,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
@@ -172,7 +177,7 @@ export function ProductionDashboardPage(): React.ReactElement {
       "production",
       "queue",
       {
-        search,
+        search: debouncedSearch,
         categoryFilter,
         lanyardSizeFilter,
         stageFilter,
@@ -184,7 +189,7 @@ export function ProductionDashboardPage(): React.ReactElement {
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       productionService.listQueue({
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         category: categoryFilter || undefined,
         lanyard_size: lanyardSizeFilter || undefined,
         stage: stageFilter || undefined,
@@ -211,17 +216,12 @@ export function ProductionDashboardPage(): React.ReactElement {
     <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       <PageHeader
         title="Production Management"
-        subtitle="Design, printing, assembly, and dispatch stages."
+        subtitle="Printing, making (office / labour), and dispatch readiness."
         actions={
-          activeBucket ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setActiveBucket("");
-              }}
-            >
-              Clear Overview Filter
+          hasFilters ? (
+            <Button variant="outline" size="sm" onClick={clearAllFilters}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Clear Filters
             </Button>
           ) : undefined
         }
@@ -233,11 +233,11 @@ export function ProductionDashboardPage(): React.ReactElement {
           Unable to load live production summary counters.
         </div>
       ) : null}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {OVERVIEW_BUCKETS.map((b) => {
           const Icon = b.icon;
           const isSelected = activeBucket === b.key;
-          const countVal = overview ? overview[b.countKey] : 0;
+          const countVal = overview ? (overview[b.countKey] ?? 0) : 0;
 
           return (
             <button
@@ -360,12 +360,11 @@ export function ProductionDashboardPage(): React.ReactElement {
                   aria-label="Filter by production stage"
                 >
                   <option value="">All Workflow Stages</option>
-                  <option value="design">Stage: Design</option>
                   <option value="printing">Stage: Printing</option>
-                  <option value="assembly">Stage: Assembly (Lanyard)</option>
+                  <option value="assembly">Stage: Making</option>
                   <option value="production_completed">Stage: Production Completed</option>
                   <option value="ready_for_dispatch">Stage: Ready for Dispatch</option>
-                  <option value="dispatch">Stage: Dispatch (Lanyard)</option>
+                  <option value="dispatch">Stage: Dispatch</option>
                 </Select>
               </div>
             </div>
@@ -378,9 +377,12 @@ export function ProductionDashboardPage(): React.ReactElement {
               <Spinner label="Loading production queue..." />
             </div>
           ) : isError || !queueData ? (
-            <p className="py-10 text-center text-sm text-red-600">
-              Unable to load production queue. Please refresh.
-            </p>
+            <div className="py-10 text-center">
+              <p className="text-sm text-red-600">Unable to load production queue.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
           ) : (
             <>
               {jobs.length === 0 ? (
@@ -413,10 +415,9 @@ export function ProductionDashboardPage(): React.ReactElement {
                     <TableHead className="px-5">Order &amp; Client</TableHead>
                     <TableHead className="px-3">Item &amp; Specs</TableHead>
                     <TableHead className="px-3 text-right">Required Qty</TableHead>
-                    <TableHead className="px-3">1. Design</TableHead>
-                    <TableHead className="px-3">2. Printing</TableHead>
-                    <TableHead className="px-3">3. Assembly</TableHead>
-                    <TableHead className="px-3">Dispatch Readiness</TableHead>
+                    <TableHead className="px-3">1. Printing</TableHead>
+                    <TableHead className="px-3">2. Making</TableHead>
+                    <TableHead className="px-3">3. Dispatch Readiness</TableHead>
                     <TableHead className="px-5 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -491,12 +492,6 @@ export function ProductionDashboardPage(): React.ReactElement {
                         </TableCell>
 
                         <TableCell className="px-3 whitespace-nowrap">
-                          <Badge dot variant={getDesignBadgeVariant(job.design_status)}>
-                            {job.design_status_label}
-                          </Badge>
-                        </TableCell>
-
-                        <TableCell className="px-3 whitespace-nowrap">
                           <Badge dot variant={getPrintingBadgeVariant(job.printing_status)}>
                             {job.printing_status_label}
                           </Badge>
@@ -512,21 +507,27 @@ export function ProductionDashboardPage(): React.ReactElement {
                         </TableCell>
 
                         <TableCell className="px-3 whitespace-nowrap">
-                          {isCard ? (
-                            <span className="text-xs text-slate-400">N/A</span>
-                          ) : (
-                            <div>
-                              <Badge dot variant={getAssemblyBadgeVariant(job.assembly_status)}>
-                                {job.assembly_status_label}
-                              </Badge>
-                              {job.completed_assembly_quantity > 0 ? (
-                                <div className="mt-1 text-xs text-slate-500 tabular-nums">
-                                  {job.completed_assembly_quantity.toLocaleString("en-IN")} /{" "}
-                                  {job.required_quantity.toLocaleString("en-IN")}
-                                </div>
-                              ) : null}
-                            </div>
-                          )}
+                          <Badge
+                            dot
+                            variant={
+                              job.making_status === "completed"
+                                ? "success"
+                                : job.making_status === "in_progress"
+                                  ? "info"
+                                  : "neutral"
+                            }
+                          >
+                            {job.making_status_label || "Not Started"}
+                          </Badge>
+                          <div className="mt-1 text-xs text-slate-500">
+                            {job.making_assignments && job.making_assignments.length > 1
+                              ? `Split (${job.making_assignments.length} workers)`
+                              : job.making_location === "by_labour"
+                                ? job.making_labourer_name || "By Labour"
+                                : job.making_location === "in_office"
+                                  ? "In Office"
+                                  : "Unassigned"}
+                          </div>
                         </TableCell>
 
                         <TableCell className="px-3 whitespace-nowrap">
@@ -545,7 +546,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                         <TableCell className="px-5 text-right whitespace-nowrap">
                           <Link
                             to={`/production/jobs/${job.id}`}
-                            className="inline-flex h-7 items-center rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                            className="inline-flex h-7 items-center rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
                             data-testid={`manage-job-${job.id}`}
                           >
                             Manage

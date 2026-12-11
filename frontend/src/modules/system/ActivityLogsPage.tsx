@@ -1,11 +1,14 @@
 import * as React from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { SearchInput } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
@@ -34,6 +37,12 @@ export function ActivityLogsPage(): React.ReactElement {
   const { hasPermission } = useAuth();
   const canViewAuditLogs = hasPermission("audit_logs.view");
 
+  const [moduleFilter, setModuleFilter] = React.useState("");
+  const [actionQuery, setActionQuery] = React.useState("");
+  const debouncedAction = useDebouncedValue(actionQuery, 220);
+
+  const hasFilters = Boolean(moduleFilter || actionQuery.trim());
+
   const {
     data,
     isLoading,
@@ -44,9 +53,15 @@ export function ActivityLogsPage(): React.ReactElement {
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["system", "audit-logs"],
+    queryKey: ["system", "audit-logs", { module: moduleFilter, action: debouncedAction }],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => systemService.getAuditLogs({ page: pageParam, page_size: 25 }),
+    queryFn: ({ pageParam }) =>
+      systemService.getAuditLogs({
+        module: moduleFilter || undefined,
+        action: debouncedAction.trim() || undefined,
+        page: pageParam,
+        page_size: 25,
+      }),
     getNextPageParam: getNextPaginatedPage,
     enabled: canViewAuditLogs,
   });
@@ -73,16 +88,56 @@ export function ActivityLogsPage(): React.ReactElement {
     <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
-          <div className="flex items-center justify-end">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void refetch()}
-              disabled={isFetching}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:w-72">
+              <SearchInput
+                value={actionQuery}
+                onChange={(e) => setActionQuery(e.target.value)}
+                onClear={() => setActionQuery("")}
+                placeholder="Filter by event code (e.g. LOGIN, CREATED)..."
+                aria-label="Filter audit logs by event"
+                className="bg-white"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="w-[148px]">
+                <Select
+                  value={moduleFilter}
+                  onChange={(e) => setModuleFilter(e.target.value)}
+                  aria-label="Filter audit logs by module"
+                >
+                  <option value="">All Modules</option>
+                  <option value="accounts">Accounts</option>
+                  <option value="clients">Clients</option>
+                  <option value="orders">Orders</option>
+                  <option value="production">Production</option>
+                  <option value="labour">Labour</option>
+                </Select>
+              </div>
+              {hasFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setModuleFilter("");
+                    setActionQuery("");
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Clear
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void refetch()}
+                disabled={isFetching}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
@@ -91,7 +146,12 @@ export function ActivityLogsPage(): React.ReactElement {
               <Spinner label="Loading audit trail..." />
             </div>
           ) : isError || !data ? (
-            <p className="p-5 text-xs text-red-600">Unable to load audit logs.</p>
+            <div className="py-10 text-center">
+              <p className="text-sm text-red-600">Unable to load audit logs.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
           ) : (
             <>
               {logs.length === 0 ? (

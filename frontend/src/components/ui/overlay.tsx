@@ -1,8 +1,9 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type OverlaySize = "sm" | "md" | "lg" | "xl";
+export type OverlaySize = "sm" | "md" | "lg" | "xl" | "2xl";
 
 export interface OverlaySurfaceProps {
   open: boolean;
@@ -23,6 +24,7 @@ const MODAL_WIDTH: Record<OverlaySize, string> = {
   md: "max-w-lg",
   lg: "max-w-2xl",
   xl: "max-w-4xl",
+  "2xl": "max-w-5xl",
 };
 
 const DRAWER_WIDTH: Record<OverlaySize, string> = {
@@ -30,6 +32,7 @@ const DRAWER_WIDTH: Record<OverlaySize, string> = {
   md: "sm:max-w-lg",
   lg: "sm:max-w-2xl",
   xl: "sm:max-w-3xl",
+  "2xl": "sm:max-w-4xl",
 };
 
 let activeOverlayCount = 0;
@@ -126,10 +129,10 @@ export function OverlaySurface({
 
   const isDrawer = variant === "drawer";
 
-  return (
+  const overlayNode = (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex bg-slate-900/45 backdrop-blur-[1px]",
+        "fixed inset-0 z-50 m-0 flex bg-slate-900/45 backdrop-blur-[1px]",
         isDrawer ? "justify-end" : "items-center justify-center p-4",
       )}
       role="dialog"
@@ -148,30 +151,30 @@ export function OverlaySurface({
           "relative flex w-full flex-col bg-white focus:outline-none",
           isDrawer
             ? cn(
-                "h-full border-l border-slate-200 shadow-2xl animate-in slide-in-from-right-4 duration-200",
+                "h-dvh max-h-dvh border-l border-slate-200 shadow-2xl",
                 DRAWER_WIDTH[size],
               )
             : cn(
-                "max-h-[90vh] rounded-[12px] border border-slate-200 shadow-lg",
+                "max-h-[90vh] rounded-[6px] border border-slate-200 shadow-lg",
                 MODAL_WIDTH[size],
               ),
           className,
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold leading-snug text-slate-900">
+            <h2 id={titleId} className="text-[15px] font-semibold leading-snug text-slate-900">
               {title}
             </h2>
             {description ? (
-              <p className="mt-1 text-[13px] leading-normal text-slate-500">{description}</p>
+              <p className="mt-0.5 text-[12.5px] leading-normal text-slate-500">{description}</p>
             ) : null}
           </div>
           <button
             type="button"
             disabled={preventClose}
             onClick={() => !preventClose && onOpenChange(false)}
-            className="shrink-0 rounded-[6px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
+            className="shrink-0 rounded-[4px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
             aria-label={closeLabel || (isDrawer ? "Close drawer" : "Close dialog")}
           >
             <X className="h-4 w-4" />
@@ -179,11 +182,17 @@ export function OverlaySurface({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
         {footer ? (
-          <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+          <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3">
             {footer}
           </div>
         ) : null}
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") {
+    return overlayNode;
+  }
+
+  return createPortal(overlayNode, document.body);
 }

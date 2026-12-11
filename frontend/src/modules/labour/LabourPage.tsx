@@ -36,7 +36,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import { PageHeader } from "@/components/shared/PageHeader";
 import type { LabourerActiveJobSummary, LabourerRecord } from "@/types/labour";
 
 function getJobStageLabel(job: { printing_status: string; making_status: string }): {
@@ -66,7 +65,6 @@ export function LabourPage(): React.ReactElement {
   const [editingLabourer, setEditingLabourer] = React.useState<LabourerRecord | null>(null);
   const [name, setName] = React.useState("");
   const [contactNumber, setContactNumber] = React.useState("");
-  const [notes, setNotes] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
 
   // Confirm remove modal state
@@ -96,7 +94,6 @@ export function LabourPage(): React.ReactElement {
     setEditingLabourer(null);
     setName("");
     setContactNumber("");
-    setNotes("");
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -105,7 +102,6 @@ export function LabourPage(): React.ReactElement {
     setEditingLabourer(lab);
     setName(lab.name);
     setContactNumber(lab.contact_number || "");
-    setNotes(lab.notes || "");
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -116,14 +112,12 @@ export function LabourPage(): React.ReactElement {
         return labourService.updateLabourer(editingLabourer.id, {
           name: name.trim(),
           contact_number: contactNumber.trim(),
-          notes: notes.trim(),
         });
       }
       return labourService.createLabourer({
         name: name.trim(),
         contact_number: contactNumber.trim(),
         is_active: true,
-        notes: notes.trim(),
       });
     },
     onSuccess: async (saved) => {
@@ -132,7 +126,6 @@ export function LabourPage(): React.ReactElement {
       setEditingLabourer(null);
       setName("");
       setContactNumber("");
-      setNotes("");
       setFormError(null);
       await queryClient.cancelQueries({ queryKey: ["labourers"] });
       queryClient.setQueriesData<{ count: number; results: LabourerRecord[] }>(
@@ -197,32 +190,29 @@ export function LabourPage(): React.ReactElement {
   const labourers = labourersData?.results || [];
 
   return (
-    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      <PageHeader
-        title="Labour"
-        subtitle="Manage labourers and track orders, materials, and time assigned from Orders."
-        actions={
-          <Button onClick={openCreateDialog} data-testid="add-labourer-btn">
-            <Plus className="h-4 w-4" />
-            Add Labourer
-          </Button>
-        }
-      />
-
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 border-b border-slate-100 pb-3">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-              <HardHat className="h-4 w-4 text-amber-600" />
-              <span>Labourers ({labourers.length})</span>
+        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Left: Search */}
+            <div className="w-full sm:w-72 lg:w-80">
+              <SearchInput
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch("")}
+                placeholder="Search labourer..."
+                aria-label="Search labourers"
+                className="bg-white"
+              />
             </div>
-            <SearchInput
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch("")}
-              placeholder="Search labourer..."
-              className="w-56"
-            />
+
+            {/* Right: Add Labourer */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Button onClick={openCreateDialog} data-testid="add-labourer-btn">
+                <Plus className="h-4 w-4" />
+                Add Labourer
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -335,7 +325,7 @@ export function LabourPage(): React.ReactElement {
                                           markAssignmentDoneMutation.mutate(aj.assignment_id)
                                         }
                                         disabled={markAssignmentDoneMutation.isPending}
-                                        className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                        className="inline-flex items-center gap-0.5 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
                                       >
                                         <Check className="h-3 w-3" />
                                         Done
@@ -477,8 +467,7 @@ export function LabourPage(): React.ReactElement {
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
         title={editingLabourer ? `Edit ${editingLabourer.name}` : "Add New Labourer"}
-        description="Save labourer details so they appear when assigning Making work from Orders."
-        size="md"
+        size="sm"
       >
         <form
           onSubmit={(e) => {
@@ -489,7 +478,7 @@ export function LabourPage(): React.ReactElement {
           className="space-y-4"
         >
           {formError ? (
-            <div className="flex items-start gap-2 rounded-[8px] border border-red-200 bg-red-50 p-2.5 text-[13px] text-red-700">
+            <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-[13px] text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -505,7 +494,7 @@ export function LabourPage(): React.ReactElement {
             />
           </FormField>
 
-          <FormField id="labourer-contact" label="Phone Number (Optional)">
+          <FormField id="labourer-contact" label="Phone Number">
             <Input
               id="labourer-contact"
               value={contactNumber}
@@ -514,16 +503,7 @@ export function LabourPage(): React.ReactElement {
             />
           </FormField>
 
-          <FormField id="labourer-notes" label="Notes / Specialty (Optional)">
-            <Input
-              id="labourer-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Lanyard fitting & punching"
-            />
-          </FormField>
-
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button type="button" variant="outline" onClick={() => setIsFormOpen(false)}>
               Cancel
             </Button>

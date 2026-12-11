@@ -12,10 +12,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          "flex h-9 w-full rounded-[8px] border bg-white px-3 py-1.5 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-75",
+          "flex h-9 w-full rounded-[4px] border bg-white px-3 py-1.5 text-[13px] text-slate-900 transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-75",
           hasError
-            ? "border-red-500 focus-visible:ring-red-500"
-            : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600 focus-visible:ring-blue-600",
+            ? "border-red-500 focus-visible:ring-red-500/30"
+            : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600 focus-visible:ring-blue-600/20",
           className,
         )}
         ref={ref}
@@ -35,7 +35,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
     const hasValue = typeof value === "string" ? value.length > 0 : Boolean(value);
     return (
       <div className="relative w-full">
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <Input
           ref={ref}
           type="search"
@@ -47,7 +47,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
           <button
             type="button"
             onClick={onClear}
-            className="absolute right-2 top-2 rounded-[6px] p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[3px] p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Clear search"
           >
             <X className="h-3.5 w-3.5" />

@@ -31,7 +31,7 @@ export function SidebarNav(): React.ReactElement {
               to={item.path}
               onClick={() => setMobileSidebarOpen(false)}
               className={cn(
-                "group flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
                 active
                   ? "bg-blue-50/90 font-semibold text-blue-700"
                   : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
@@ -54,22 +54,22 @@ export function SidebarNav(): React.ReactElement {
   const renderNavContent = () => (
     <div className="flex h-full flex-col border-r border-slate-200/80 bg-white">
       {/* Brand Header */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-100 px-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm">
-            <CreditCard className="h-4 w-4" />
+      <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm">
+            <CreditCard className="h-3.5 w-3.5" />
           </div>
-          <div>
-            <p className="text-[13.5px] font-bold leading-tight tracking-tight text-slate-900">
+          <div className="min-w-0">
+            <p className="truncate text-[12.5px] font-bold leading-tight tracking-tight text-slate-900">
               PRO OFFICE
             </p>
-            <p className="text-[11px] font-medium text-slate-500">{envConfig.companyName}</p>
+            <p className="truncate text-[10.5px] font-medium text-slate-500">{envConfig.companyName}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(false)}
-          className="rounded-[6px] p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 lg:hidden"
+          className="rounded-[4px] p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 lg:hidden"
           aria-label="Close navigation menu"
         >
           <X className="h-4 w-4" />
@@ -78,12 +78,12 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Primary Workflow Navigation */}
       <nav
-        className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3.5"
         aria-label="Primary Sidebar Navigation"
       >
         {primarySections.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
               {section.title === "TODAY" ? "Home" : "Workspace"}
             </p>
             {renderSectionItems(section.items)}
@@ -93,8 +93,8 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Compact Secondary Navigation: Administration */}
       {adminSection ? (
-        <div className="border-t border-slate-100 bg-slate-50/40 px-3 py-3.5">
-          <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="border-t border-slate-100 bg-slate-50/40 px-2.5 py-3">
+          <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
             Administration
           </p>
           {renderSectionItems(adminSection.items)}
@@ -105,7 +105,7 @@ export function SidebarNav(): React.ReactElement {
 
   return (
     <>
-      <aside className="hidden w-[232px] shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden w-[168px] shrink-0 lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
         <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">

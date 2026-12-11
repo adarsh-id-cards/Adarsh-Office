@@ -1,11 +1,10 @@
 import * as React from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Bell,
   Building2,
-  ChevronRight,
   FileSpreadsheet,
   KeyRound,
   LogOut,
@@ -14,7 +13,6 @@ import {
   Settings,
   Shield,
 } from "lucide-react";
-import { findNavigationItemByPath } from "@/app/router/navigationConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { clientService } from "@/services/clientService";
@@ -25,17 +23,7 @@ import { Input } from "@/components/ui/input";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
 import { getOrderStageBadgeVariant } from "@/lib/utils";
 
-function resolveBreadcrumbTitle(pathname: string, fallback: string): string {
-  if (pathname === "/orders/new") return "New Order";
-  if (pathname === "/orders/replacements/new") return "Replacement Order";
-  if (pathname.startsWith("/orders/")) return "Order Workspace";
-  if (pathname.startsWith("/production")) return "Production";
-  if (pathname.startsWith("/clients/")) return "Client Profile";
-  return fallback;
-}
-
 export function TopHeader(): React.ReactElement {
-  const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { toggleMobileSidebar, addToast } = useUiShellStore();
@@ -50,15 +38,6 @@ export function TopHeader(): React.ReactElement {
   const menuRef = React.useRef<HTMLDivElement>(null);
   const notifRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLDivElement>(null);
-
-  const activeNav = findNavigationItemByPath(location.pathname);
-  const pageTitle = resolveBreadcrumbTitle(location.pathname, activeNav?.label || "Dashboard");
-  const sectionTitle =
-    activeNav?.section === "ADMINISTRATION"
-      ? "Administration"
-      : activeNav?.section === "OPERATIONS"
-        ? activeNav.label
-        : "Home";
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchText.trim()), 220);
@@ -129,43 +108,20 @@ export function TopHeader(): React.ReactElement {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-6">
-        {/* Left: Mobile Menu + Breadcrumbs */}
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-5">
+        {/* Left: Mobile Menu + Global Search */}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
             onClick={toggleMobileSidebar}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
             aria-label="Open navigation menu"
           >
             <Menu className="h-4 w-4" />
           </button>
 
-          <div className="min-w-0">
-            <nav
-              aria-label="Breadcrumb"
-              className="hidden items-center gap-1 text-xs text-slate-500 sm:flex"
-            >
-              <span>Pro Office</span>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-              <span>{sectionTitle}</span>
-              {pageTitle !== sectionTitle ? (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                  <span className="truncate font-medium text-slate-700">{pageTitle}</span>
-                </>
-              ) : null}
-            </nav>
-            <h2 className="truncate text-sm font-semibold text-slate-900 sm:hidden">
-              {pageTitle}
-            </h2>
-          </div>
-        </div>
-
-        {/* Right: Global Search + Operational Alerts + Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="relative hidden md:block md:w-64 lg:w-80" ref={searchRef}>
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <div className="relative hidden w-full max-w-sm md:block" ref={searchRef}>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               type="search"
               value={searchText}
@@ -180,7 +136,7 @@ export function TopHeader(): React.ReactElement {
               data-testid="global-search-input"
             />
             {isSearchOpen && debouncedSearch.length >= 2 ? (
-              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-2 shadow-lg">
+              <div className="absolute left-0 mt-1.5 w-96 max-w-[calc(100vw-2rem)] rounded-[6px] border border-slate-200 bg-white p-2 shadow-lg">
                 {isSearchFetching && totalSearchHits === 0 ? (
                   <p className="px-3 py-4 text-center text-[13px] text-slate-500">
                     Searching orders &amp; clients...
@@ -194,10 +150,10 @@ export function TopHeader(): React.ReactElement {
                     No matching orders or clients.
                   </p>
                 ) : (
-                  <div className="space-y-2 text-[13.5px]">
+                  <div className="space-y-2 text-[13px]">
                     {orderHits.length > 0 ? (
                       <div>
-                        <p className="px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                           Orders
                         </p>
                         {orderHits.map((o) => (
@@ -205,7 +161,7 @@ export function TopHeader(): React.ReactElement {
                             key={o.id}
                             to={`/orders/${o.id}`}
                             onClick={() => setIsSearchOpen(false)}
-                            className="flex items-center justify-between rounded-[6px] px-2.5 py-1.5 hover:bg-slate-100"
+                            className="flex items-center justify-between rounded-[4px] px-2.5 py-1.5 hover:bg-slate-100"
                           >
                             <span className="flex items-center gap-2 truncate font-medium text-slate-900">
                               <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-600" />
@@ -226,7 +182,7 @@ export function TopHeader(): React.ReactElement {
 
                     {clientHits.length > 0 ? (
                       <div>
-                        <p className="px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                           Clients
                         </p>
                         {clientHits.map((c) => (
@@ -234,7 +190,7 @@ export function TopHeader(): React.ReactElement {
                             key={c.id}
                             to={`/clients/${c.id}`}
                             onClick={() => setIsSearchOpen(false)}
-                            className="flex items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-slate-900 hover:bg-slate-100"
+                            className="flex items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-slate-900 hover:bg-slate-100"
                           >
                             <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
                             <span className="truncate font-medium">{c.name}</span>
@@ -247,25 +203,28 @@ export function TopHeader(): React.ReactElement {
               </div>
             ) : null}
           </div>
+        </div>
 
+        {/* Right: Operational Alerts + Profile */}
+        <div className="flex items-center gap-2.5">
           <div className="relative" ref={notifRef}>
             <button
               type="button"
               onClick={() => setIsNotifOpen((prev) => !prev)}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               aria-label="Operational alerts"
               data-testid="notifications-trigger"
             >
               <Bell className="h-4 w-4" />
               {alerts.length > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-700 px-1 text-[11px] font-bold text-white">
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-[3px] bg-blue-700 px-1 text-[11px] font-bold text-white">
                   {alerts.length}
                 </span>
               ) : null}
             </button>
 
             {isNotifOpen ? (
-              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-2.5 shadow-lg">
+              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[6px] border border-slate-200 bg-white p-2.5 shadow-lg">
                 <p className="border-b border-slate-100 px-2 pb-2 text-[13px] font-semibold text-slate-900">
                   Attention Items ({alerts.length})
                 </p>
@@ -280,7 +239,7 @@ export function TopHeader(): React.ReactElement {
                         key={al.id}
                         to={al.to}
                         onClick={() => setIsNotifOpen(false)}
-                        className="flex items-start gap-2.5 rounded-[8px] px-2.5 py-2 text-[13px] hover:bg-slate-50"
+                        className="flex items-start gap-2.5 rounded-[4px] px-2.5 py-2 text-[13px] hover:bg-slate-50"
                       >
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                         <div className="min-w-0">
@@ -300,27 +259,27 @@ export function TopHeader(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
-                className="flex h-9 items-center gap-2.5 rounded-[8px] border border-slate-200 bg-white px-2.5 text-left text-[13px] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="flex h-9 items-center gap-2.5 rounded-[4px] border border-slate-200 bg-white px-2.5 text-left text-[13px] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
                 data-testid="user-profile-menu-trigger"
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">
+                <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-blue-100 text-xs font-semibold text-blue-800">
                   {user.full_name.charAt(0).toUpperCase()}
                 </div>
                 <div className="hidden sm:block">
                   <p className="font-semibold leading-tight text-slate-900">{user.full_name}</p>
-                  <p className="text-[11.5px] leading-tight text-slate-500">{user.role_label}</p>
+                  <p className="text-[11px] leading-tight text-slate-500">{user.role_label}</p>
                 </div>
               </button>
 
               {isMenuOpen ? (
                 <div
-                  className="absolute right-0 mt-1.5 w-64 rounded-[12px] border border-slate-200 bg-white p-1.5 shadow-lg"
+                  className="absolute right-0 mt-1.5 w-60 rounded-[6px] border border-slate-200 bg-white p-1.5 shadow-lg"
                   role="menu"
                 >
-                  <div className="border-b border-slate-100 px-3 py-2.5">
-                    <p className="text-[13.5px] font-semibold text-slate-900">{user.full_name}</p>
+                  <div className="border-b border-slate-100 px-3 py-2">
+                    <p className="text-[13px] font-semibold text-slate-900">{user.full_name}</p>
                     <p className="truncate text-xs text-slate-500">{user.email}</p>
                     <div className="mt-2">
                       <Badge variant={user.is_owner_admin ? "default" : "neutral"}>
@@ -338,10 +297,10 @@ export function TopHeader(): React.ReactElement {
                         setIsMenuOpen(false);
                         navigate("/system/settings");
                       }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-[13.5px] text-slate-700 hover:bg-slate-100"
+                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-100"
                     >
                       <Settings className="h-4 w-4 text-slate-500" />
-                      Administration &amp; Settings
+                      Settings
                     </button>
 
                     <button
@@ -351,7 +310,7 @@ export function TopHeader(): React.ReactElement {
                         setIsMenuOpen(false);
                         setIsPasswordDialogOpen(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-[13.5px] text-slate-700 hover:bg-slate-100"
+                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-100"
                     >
                       <KeyRound className="h-4 w-4 text-slate-500" />
                       Change Password

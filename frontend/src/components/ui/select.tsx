@@ -240,12 +240,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className={cn(
-            "group flex w-full items-center justify-between rounded-[8px] border bg-white px-3 text-left font-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 select-none",
-            compact ? "h-8 text-[13px]" : "h-9 text-[13.5px]",
+            "group flex w-full items-center justify-between rounded-[4px] border bg-white px-3 text-left font-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 select-none",
+            compact ? "h-8 text-[12.5px]" : "h-9 text-[13px]",
             hasError
               ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/20"
               : isOpen
-                ? "border-blue-600 ring-2 ring-blue-600/20"
+                ? "border-blue-600 ring-1 ring-blue-600/20"
                 : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600",
             className,
           )}
@@ -267,7 +267,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <div
             role="listbox"
             tabIndex={-1}
-            className="absolute left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-[10px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95"
+            className="absolute left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95"
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;
@@ -287,7 +287,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                     onClick={() => !opt.disabled && handleSelectOption(opt.value)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                     className={cn(
-                      "flex cursor-pointer items-center justify-between rounded-[6px] px-2.5 py-2 text-[13.5px] transition-colors select-none",
+                      "flex cursor-pointer items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[13px] transition-colors select-none",
                       isSelected
                         ? "bg-blue-50 font-medium text-blue-700"
                         : isHighlighted

@@ -228,7 +228,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     renderWithRouter(["/dashboard"]);
 
     await waitFor(() => {
-      expect(screen.getByText(/Good (morning|afternoon|evening), Adarsh Administrator/i)).toBeInTheDocument();
+      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
     });
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
@@ -265,17 +265,18 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     renderWithRouter(["/system/settings"]);
 
     expect(await screen.findByText(/System Healthy/i)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Users & Roles$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Activity Logs$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Users$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Logs$/i })).not.toBeInTheDocument();
   });
 
-  it("routes /orders/new and renders multi-item order creation form", async () => {
+  it("routes /orders/new and renders separate ID Card and Lanyard forms", async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
 
     renderWithRouter(["/orders/new"]);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Create New Order/i })).toBeInTheDocument();
+      expect(screen.getByTestId("id-card-form-section")).toBeInTheDocument();
+      expect(screen.getByTestId("lanyard-form-section")).toBeInTheDocument();
     });
     expect(screen.getByTestId("submit-create-order-btn")).toBeInTheDocument();
   });
@@ -302,7 +303,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
         username: "admin",
         password: "StrongPassword123!",
       });
-      expect(screen.getByText(/Good (morning|afternoon|evening), Adarsh Administrator/i)).toBeInTheDocument();
+      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
     });
   });
 
@@ -329,7 +330,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     renderWithRouter(["/system/activity-logs"]);
 
     await waitFor(() => {
-      expect(screen.getByText(/Good (morning|afternoon|evening), Adarsh Administrator/i)).toBeInTheDocument();
+      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
     });
     expect(systemService.getAuditLogs).not.toHaveBeenCalled();
 

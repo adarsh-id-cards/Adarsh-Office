@@ -32,6 +32,7 @@ import {
 } from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatDateTimeIST, formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
+import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import type { OrderListItem } from "@/types/orders";
 
 export function ClientDetailPage(): React.ReactElement {
@@ -41,6 +42,7 @@ export function ClientDetailPage(): React.ReactElement {
   const addToast = useUiShellStore((state) => state.addToast);
 
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
+  const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
   const [renameError, setRenameError] = React.useState<string | null>(null);
 
@@ -100,6 +102,12 @@ export function ClientDetailPage(): React.ReactElement {
     },
   });
 
+  const orders: OrderListItem[] = React.useMemo(
+    () => ordersData?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [ordersData],
+  );
+  const totalOrdersCount = ordersData?.pages[0]?.count ?? orders.length;
+
   if (isClientLoading) {
     return (
       <div className="py-12 text-center">
@@ -126,12 +134,6 @@ export function ClientDetailPage(): React.ReactElement {
       </Card>
     );
   }
-
-  const orders: OrderListItem[] = React.useMemo(
-    () => ordersData?.pages.flatMap((p) => p?.results ?? []) ?? [],
-    [ordersData],
-  );
-  const totalOrdersCount = ordersData?.pages[0]?.count ?? orders.length;
 
   return (
     <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
@@ -184,7 +186,7 @@ export function ClientDetailPage(): React.ReactElement {
             </Button>
 
             {!client.is_archived ? (
-              <Button onClick={() => navigate(`/orders/new?clientId=${client.id}`)}>
+              <Button onClick={() => setIsNewOrderOpen(true)}>
                 <FilePlus2 className="h-4 w-4" />
                 New Order
               </Button>
@@ -354,7 +356,6 @@ export function ClientDetailPage(): React.ReactElement {
           }
         }}
         title="Rename Client"
-        description="Update the display name for this client."
         size="sm"
       >
         <form
@@ -370,7 +371,7 @@ export function ClientDetailPage(): React.ReactElement {
           className="space-y-4"
         >
           {renameError ? (
-            <div className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
+            <div className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
               {renameError}
             </div>
           ) : null}
@@ -381,7 +382,7 @@ export function ClientDetailPage(): React.ReactElement {
               onChange={(e) => setRenameValue(e.target.value)}
             />
           </FormField>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button variant="outline" onClick={() => setIsRenameOpen(false)}>
               Cancel
             </Button>
@@ -391,6 +392,12 @@ export function ClientDetailPage(): React.ReactElement {
           </div>
         </form>
       </Drawer>
+
+      <CreateOrderDrawer
+        open={isNewOrderOpen}
+        onOpenChange={setIsNewOrderOpen}
+        preselectedClientId={client.id}
+      />
     </div>
   );
 }

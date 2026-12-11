@@ -1,16 +1,15 @@
 import * as React from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Activity, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -60,11 +59,7 @@ export function ActivityLogsPage(): React.ReactElement {
 
   if (!canViewAuditLogs) {
     return (
-      <div className="space-y-5">
-        <PageHeader
-          title="System Activity & Audit Logs"
-          description="Authentication and order audit trail."
-        />
+      <div className="space-y-4">
         <Card>
           <CardContent className="py-10 text-center text-sm text-slate-600">
             You do not have permission to view system audit logs.
@@ -75,35 +70,19 @@ export function ActivityLogsPage(): React.ReactElement {
   }
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      <PageHeader
-        title="System Activity & Audit Logs"
-        description="Authentication and order audit trail."
-        actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </Button>
-        }
-      />
-
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 px-5 py-3.5">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-blue-600" />
-              Recent Audit Events
-            </CardTitle>
-            {data ? (
-              <span className="text-xs font-medium text-slate-500 tabular-nums">
-                {totalCount.toLocaleString("en-IN")} entries
-              </span>
-            ) : null}
+        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+          <div className="flex items-center justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">

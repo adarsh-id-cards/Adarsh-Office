@@ -82,8 +82,7 @@ test.describe("Pro Office Client & Order Core Workspace Verification", () => {
     await page.goto("/orders");
     await page.getByTestId("create-order-button").click();
     await page.getByLabel(/Client Name/i).fill(clientName);
-    await page.locator("#item-name-0").fill("Custom Student Cards");
-    await page.locator("#item-qty-0").fill("150");
+    await page.getByTestId("card-qty-input").fill("150");
     await page.getByTestId("submit-create-order-btn").click();
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/);
     await expect(page.getByText("150").first()).toBeVisible();

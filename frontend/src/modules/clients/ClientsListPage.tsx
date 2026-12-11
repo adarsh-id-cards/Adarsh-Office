@@ -1,11 +1,10 @@
 import * as React from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
   Building2,
-  FilePlus2,
   Plus,
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
@@ -30,12 +29,11 @@ import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
+import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import type { ClientRecord } from "@/types/clients";
 
 export function ClientsListPage(): React.ReactElement {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
@@ -43,8 +41,9 @@ export function ClientsListPage(): React.ReactElement {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [archiveFilter, setArchiveFilter] = React.useState<"active" | "all" | "archived">("active");
 
-  // Create client dialog state
+  // Create client drawer state
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
+  const [orderDrawerClientId, setOrderDrawerClientId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (searchParams.get("action") === "new") {
@@ -143,36 +142,13 @@ export function ClientsListPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      <PageHeader
-        title="Clients"
-        subtitle="Client accounts and order totals"
-        actions={
-          <>
-            <Button variant="outline" onClick={() => navigate("/orders/new")}>
-              <FilePlus2 className="h-4 w-4" />
-              New Order
-            </Button>
-            <Button
-              onClick={() => {
-                setNewClientName("");
-                setCreateError(null);
-                setIsCreateOpen(true);
-              }}
-              data-testid="open-create-client-dialog"
-            >
-              <Plus className="h-4 w-4" />
-              Add Client
-            </Button>
-          </>
-        }
-      />
-
-      {/* Search & Status Filters + Directory Table */}
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
+      {/* Unified Toolbar + Directory Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="w-full sm:max-w-sm">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {/* Left: Search */}
+            <div className="w-full sm:w-72 lg:w-80">
               <SearchInput
                 placeholder="Search by client name..."
                 value={searchQuery}
@@ -187,27 +163,42 @@ export function ClientsListPage(): React.ReactElement {
               />
             </div>
 
-            <div className="inline-flex items-center self-start rounded-lg bg-slate-100 p-0.5 sm:self-auto">
-              {(["active", "all", "archived"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => {
-                    setArchiveFilter(mode);
-                  }}
-                  className={`rounded-md px-3 py-1 text-[13px] font-medium transition-all ${
-                    archiveFilter === mode
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {mode === "active"
-                    ? "Active Clients"
-                    : mode === "all"
-                      ? "All Clients"
-                      : "Archived"}
-                </button>
-              ))}
+            {/* Right: Filter Tabs + Add Client */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex h-9 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
+                {(["active", "all", "archived"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setArchiveFilter(mode);
+                    }}
+                    className={`inline-flex h-full items-center justify-center rounded-[3px] px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap ${
+                      archiveFilter === mode
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {mode === "active"
+                      ? "Active Clients"
+                      : mode === "all"
+                        ? "All Clients"
+                        : "Archived"}
+                  </button>
+                ))}
+              </div>
+
+              <Button
+                onClick={() => {
+                  setNewClientName("");
+                  setCreateError(null);
+                  setIsCreateOpen(true);
+                }}
+                data-testid="open-create-client-dialog"
+              >
+                <Plus className="h-4 w-4" />
+                Add Client
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -300,17 +291,18 @@ export function ClientsListPage(): React.ReactElement {
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <Link
                             to={`/clients/${client.id}`}
-                            className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                            className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                           >
                             Profile
                           </Link>
                           {!client.is_archived ? (
-                            <Link
-                              to={`/orders/new?clientId=${client.id}`}
-                              className="inline-flex h-7 items-center rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                            <button
+                              type="button"
+                              onClick={() => setOrderDrawerClientId(client.id)}
+                              className="inline-flex h-7 items-center rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
                             >
                               + Order
-                            </Link>
+                            </button>
                           ) : null}
                           <button
                             type="button"
@@ -321,7 +313,7 @@ export function ClientsListPage(): React.ReactElement {
                                 archive: !client.is_archived,
                               })
                             }
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
                             title={client.is_archived ? "Restore Client" : "Archive Client"}
                             aria-label={client.is_archived ? `Restore ${client.name}` : `Archive ${client.name}`}
                           >
@@ -353,35 +345,29 @@ export function ClientsListPage(): React.ReactElement {
           }
         }}
         title="Add New Client"
-        description="Duplicates across case and spacing are blocked."
         size="sm"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4" noValidate>
           {createError ? (
             <div
-              className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700"
+              className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700"
               role="alert"
             >
               {createError}
             </div>
           ) : null}
 
-          <FormField
-            id="new-client-name"
-            label="Client Name"
-            required
-            hint="e.g. ABC Public School, St. Xavier College, Metro Corporate Services"
-          >
+          <FormField id="new-client-name" label="Client Name" required>
             <Input
               id="new-client-name"
               value={newClientName}
               onChange={(e) => setNewClientName(e.target.value)}
-              placeholder="Enter client name"
+              placeholder="e.g. ABC Public School"
               autoFocus
             />
           </FormField>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button
               variant="outline"
               onClick={() => setIsCreateOpen(false)}
@@ -395,6 +381,14 @@ export function ClientsListPage(): React.ReactElement {
           </div>
         </form>
       </Drawer>
+
+      <CreateOrderDrawer
+        open={Boolean(orderDrawerClientId)}
+        onOpenChange={(open) => {
+          if (!open) setOrderDrawerClientId(null);
+        }}
+        preselectedClientId={orderDrawerClientId}
+      />
     </div>
   );
 }

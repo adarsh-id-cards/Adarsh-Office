@@ -305,7 +305,7 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     });
   });
 
-  it("supports inline client creation, multiple ID card & lanyard items, and dynamic form fields", async () => {
+  it("supports inline client creation, separate ID Card and Lanyard forms, and full-set or single-type orders", async () => {
     vi.mocked(orderService.createOrder).mockResolvedValue(mockCreatedOrder);
     vi.mocked(orderService.getOrder).mockResolvedValue(mockCreatedOrder);
 
@@ -313,7 +313,8 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     renderPage("/orders/new");
 
     await waitFor(() => {
-      expect(screen.getByText("Create New Order")).toBeInTheDocument();
+      expect(screen.getByTestId("id-card-form-section")).toBeInTheDocument();
+      expect(screen.getByTestId("lanyard-form-section")).toBeInTheDocument();
     });
 
     // Type a new client name and verify inline auto-create option appears
@@ -324,16 +325,13 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
       await screen.findByText(/New Client Will Be Created/i),
     ).toBeInTheDocument();
 
-    // Add a second ID card item and a Lanyard item
-    await user.click(screen.getByTestId("add-card-item-btn"));
-    await user.click(screen.getByTestId("add-lanyard-item-btn"));
+    // Fill both ID Card and Lanyard quantities -> creates 2-item order in DB
+    await user.type(screen.getByTestId("card-qty-input"), "1000");
+    await user.type(screen.getByTestId("lanyard-qty-input"), "1000");
 
-    expect(screen.getByText("Step 2 — Order Items (3)")).toBeInTheDocument();
-
-    // Verify Lanyard specific fields (Lanyard Size, Hook Decision, Attachment Responsibility) rendered
-    expect(screen.getByLabelText(/Lanyard Size \(Catalog\)/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Hook Decision/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Attachment Responsibility/i)).toBeInTheDocument();
+    // Verify Lanyard specific fields (Lanyard Size, Hook) rendered
+    expect(screen.getByLabelText(/Lanyard Size/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Hook$/i)).toBeInTheDocument();
 
     // Submit the order
     await user.click(screen.getByTestId("submit-create-order-btn"));
@@ -343,18 +341,19 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     });
     const callArg = vi.mocked(orderService.createOrder).mock.calls[0]?.[0];
     expect(callArg?.client_name).toBe("ABC Public School");
-    expect(callArg?.items.length).toBe(3);
+    expect(callArg?.items.length).toBe(2);
+    expect(callArg?.items.map((it) => it.category)).toEqual(["id_card", "lanyard"]);
 
     // Transitions to OrderDetailPage showing ORD-1001
     expect(await screen.findByText("ORD-1001")).toBeInTheDocument();
   });
 
-  it("validates missing client name before submitting order creation", async () => {
+  it("validates missing client name and empty quantities before submitting order creation", async () => {
     const user = userEvent.setup();
     renderPage("/orders/new");
 
     await waitFor(() => {
-      expect(screen.getByText("Create New Order")).toBeInTheDocument();
+      expect(screen.getByTestId("id-card-form-section")).toBeInTheDocument();
     });
 
     await user.click(screen.getByTestId("submit-create-order-btn"));
@@ -365,6 +364,27 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
       ),
     ).toBeInTheDocument();
     expect(orderService.createOrder).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/Client Name/i), "Solo Lanyards School");
+    await user.click(screen.getByTestId("submit-create-order-btn"));
+    expect(
+      await screen.findByText(/Enter a quantity for ID Card, Lanyard, or both/i),
+    ).toBeInTheDocument();
+    expect(orderService.createOrder).not.toHaveBeenCalled();
+
+    // Fill only Lanyard quantity -> creates lanyard-only 1-item order
+    vi.mocked(orderService.createOrder).mockResolvedValueOnce(mockCreatedOrder);
+    vi.mocked(orderService.getOrder).mockResolvedValueOnce(mockCreatedOrder);
+    await user.type(screen.getByTestId("lanyard-qty-input"), "250");
+    await user.click(screen.getByTestId("submit-create-order-btn"));
+
+    await waitFor(() => {
+      expect(orderService.createOrder).toHaveBeenCalledTimes(1);
+    });
+    const soloCall = vi.mocked(orderService.createOrder).mock.calls[0]?.[0];
+    expect(soloCall?.items.length).toBe(1);
+    expect(soloCall?.items[0]?.category).toBe("lanyard");
+    expect(soloCall?.items[0]?.ordered_quantity).toBe(250);
   });
 
   it("links a new order as a continuation of a previous order and carries over remaining leftover stock", async () => {
@@ -494,12 +514,12 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     expect(await screen.findByText(/School Lanyards 16mm/i)).toBeInTheDocument();
     expect(await screen.findByText(/5 left/i)).toBeInTheDocument();
 
-    // Link line 1 to the previous order item (School Lanyards 16mm with 5 remaining)
+    // Link lanyard form to the previous order item (School Lanyards 16mm with 5 remaining)
     const linkSelect = screen.getByLabelText(/Link to ORD-1001 Item/i);
     await user.selectOptions(linkSelect, "10000000-0000-0000-0000-000000000009");
 
-    // Set Ordered Quantity = 10 -> carries 5 over, needs 5 more to build, plans 1 batch = 30
-    const qtyInput = screen.getByLabelText(/Ordered Quantity/i);
+    // Set Lanyard Quantity = 10 -> carries 5 over, needs 5 more to build, plans 1 batch = 30
+    const qtyInput = screen.getByTestId("lanyard-qty-input");
     await user.clear(qtyInput);
     await user.type(qtyInput, "10");
 

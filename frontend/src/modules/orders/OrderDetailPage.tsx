@@ -330,11 +330,10 @@ export function OrderDetailPage(): React.ReactElement {
             />
           </FormField>
 
-            <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => setEditingItem(null)}
               disabled={updateItemQtyMutation.isPending}
             >
@@ -342,7 +341,6 @@ export function OrderDetailPage(): React.ReactElement {
             </Button>
             <Button
               type="button"
-              size="sm"
               onClick={() => updateItemQtyMutation.mutate()}
               disabled={updateItemQtyMutation.isPending}
             >

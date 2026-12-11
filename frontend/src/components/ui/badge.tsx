@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium leading-tight whitespace-nowrap ring-1 ring-inset",
+  "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium leading-tight whitespace-nowrap ring-1 ring-inset",
   {
     variants: {
       variant: {
@@ -48,7 +48,7 @@ export function Badge({
     <span className={cn(badgeVariants({ variant: safeVariant }), className)} {...props}>
       {dot ? (
         <span
-          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotColors[safeVariant])}
+          className={cn("h-1.5 w-1.5 shrink-0 rounded-[2px]", dotColors[safeVariant])}
           aria-hidden="true"
         />
       ) : null}

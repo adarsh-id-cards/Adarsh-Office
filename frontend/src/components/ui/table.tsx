@@ -22,7 +22,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
           "relative w-full overflow-x-auto bg-white",
           embedded
             ? ""
-            : "rounded-xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
+            : "rounded-[6px] border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
           wrapperClassName,
         )}
       >
@@ -94,7 +94,7 @@ export const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("px-4 py-3 align-middle text-[13px] leading-snug text-slate-700", className)}
+    className={cn("px-4 py-2.5 align-middle text-[13px] leading-snug text-slate-700", className)}
     {...props}
   />
 ));

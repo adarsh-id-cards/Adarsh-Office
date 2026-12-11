@@ -70,7 +70,6 @@ export function LabourerDetailPage(): React.ReactElement {
   const [materialPrefill, setMaterialPrefill] = React.useState<MaterialPrefill | undefined>();
   const [name, setName] = React.useState("");
   const [contactNumber, setContactNumber] = React.useState("");
-  const [notes, setNotes] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
 
   const { data: labourer, isLoading, isError } = useQuery({
@@ -108,7 +107,7 @@ export function LabourerDetailPage(): React.ReactElement {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (payload: { name?: string; contact_number?: string; notes?: string }) =>
+    mutationFn: (payload: { name?: string; contact_number?: string }) =>
       labourService.updateLabourer(labourerId!, payload),
     onSuccess: () => {
       setIsEditOpen(false);
@@ -229,7 +228,6 @@ export function LabourerDetailPage(): React.ReactElement {
             onClick={() => {
               setName(labourer.name);
               setContactNumber(labourer.contact_number || "");
-              setNotes(labourer.notes || "");
               setFormError(null);
               setIsEditOpen(true);
             }}
@@ -296,14 +294,14 @@ export function LabourerDetailPage(): React.ReactElement {
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 border-b border-slate-100 pb-3">
           <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <div className="inline-flex h-9 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
               <button
                 type="button"
                 onClick={() => setActiveTab("orders")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-semibold transition-colors",
                   activeTab === "orders"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900",
                 )}
                 data-testid="labourer-tab-orders"
@@ -314,9 +312,9 @@ export function LabourerDetailPage(): React.ReactElement {
                 type="button"
                 onClick={() => setActiveTab("materials")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-semibold transition-colors",
                   activeTab === "materials"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900",
                 )}
                 data-testid="labourer-tab-materials"
@@ -326,7 +324,7 @@ export function LabourerDetailPage(): React.ReactElement {
             </div>
 
             {activeTab === "orders" ? (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <div className="inline-flex h-9 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
                 {(
                   [
                     { key: "all", label: "All" },
@@ -339,9 +337,9 @@ export function LabourerDetailPage(): React.ReactElement {
                     type="button"
                     onClick={() => setJobFilter(f.key)}
                     className={cn(
-                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-medium transition-colors",
                       jobFilter === f.key
-                        ? "bg-white text-slate-900 shadow-xs"
+                        ? "bg-white text-slate-900 shadow-sm"
                         : "text-slate-600 hover:text-slate-900",
                     )}
                   >
@@ -728,7 +726,7 @@ export function LabourerDetailPage(): React.ReactElement {
       />
 
       {/* Edit Drawer */}
-      <Drawer open={isEditOpen} onOpenChange={setIsEditOpen} title={`Edit ${labourer.name}`} size="md">
+      <Drawer open={isEditOpen} onOpenChange={setIsEditOpen} title={`Edit ${labourer.name}`} size="sm">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -736,13 +734,12 @@ export function LabourerDetailPage(): React.ReactElement {
             updateMutation.mutate({
               name: name.trim(),
               contact_number: contactNumber.trim(),
-              notes: notes.trim(),
             });
           }}
           className="space-y-4"
         >
           {formError ? (
-            <div className="flex items-start gap-2 rounded-[8px] border border-red-200 bg-red-50 p-2.5 text-[13px] text-red-700">
+            <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-[13px] text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -765,15 +762,7 @@ export function LabourerDetailPage(): React.ReactElement {
             />
           </FormField>
 
-          <FormField id="edit-labourer-notes" label="Notes">
-            <Input
-              id="edit-labourer-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </FormField>
-
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
               Cancel
             </Button>

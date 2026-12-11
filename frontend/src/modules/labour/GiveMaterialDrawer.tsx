@@ -47,7 +47,6 @@ export function GiveMaterialDrawer({
   const [customUnit, setCustomUnit] = React.useState("");
   const [quantity, setQuantity] = React.useState<string>("");
   const [selectedJobId, setSelectedJobId] = React.useState<string>("");
-  const [notes, setNotes] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
   // Pull live specification options configured on the Order Creation form
@@ -77,7 +76,6 @@ export function GiveMaterialDrawer({
     }
     setQuantity(prefill?.quantity && prefill.quantity > 0 ? String(prefill.quantity) : "");
     setSelectedJobId("");
-    setNotes(prefill?.notes || "");
   }, [open, prefill, labourer?.id]);
 
   const effectiveUnit =
@@ -179,7 +177,7 @@ export function GiveMaterialDrawer({
         unit: effectiveUnit,
         quantity: parsedQty,
         transaction_type: transactionType,
-        notes: notes.trim(),
+        notes: "",
         production_job: selectedJobId || null,
       });
     },
@@ -214,7 +212,6 @@ export function GiveMaterialDrawer({
       open={open}
       onOpenChange={onOpenChange}
       title={`Raw Material Record — ${labourer.name}`}
-      description="Pick any item from Order Configuration options, pending job needs, or enter a custom material."
       size="md"
     >
       <form
@@ -226,22 +223,22 @@ export function GiveMaterialDrawer({
         className="space-y-4"
       >
         {error ? (
-          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+          <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         ) : null}
 
         {/* Transaction Type Switcher */}
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-1">
+        <div className="grid h-9 grid-cols-2 gap-1 rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
           <button
             type="button"
             onClick={() => setTransactionType("given")}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all",
+              "inline-flex h-full items-center justify-center gap-1.5 rounded-[3px] px-3 text-xs font-semibold transition-colors",
               transactionType === "given"
-                ? "bg-blue-600 text-white shadow-xs"
-                : "text-slate-600 hover:bg-white",
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
             )}
             data-testid="material-type-given-btn"
           >
@@ -252,10 +249,10 @@ export function GiveMaterialDrawer({
             type="button"
             onClick={() => setTransactionType("returned")}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all",
+              "inline-flex h-full items-center justify-center gap-1.5 rounded-[3px] px-3 text-xs font-semibold transition-colors",
               transactionType === "returned"
-                ? "bg-slate-800 text-white shadow-xs"
-                : "text-slate-600 hover:bg-white",
+                ? "bg-slate-800 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900",
             )}
             data-testid="material-type-returned-btn"
           >
@@ -266,10 +263,10 @@ export function GiveMaterialDrawer({
 
         {/* Quick-Fill Still To Give Chips */}
         {transactionType === "given" && shortfalls.length > 0 ? (
-          <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+          <div className="space-y-1.5 rounded-[4px] border border-amber-200 bg-amber-50/60 p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-900">
               <Layers className="h-3.5 w-3.5 text-amber-700" />
-              Pending To Give (From Active Orders)
+              Pending To Give
             </p>
             <div className="flex flex-wrap gap-1.5">
               {shortfalls.map((item) => (
@@ -280,7 +277,7 @@ export function GiveMaterialDrawer({
                     applySelectedOption(item.name, item.unit);
                     setQuantity(String(item.more_to_give_quantity));
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 transition hover:border-amber-500 hover:bg-amber-50"
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 transition hover:border-amber-500 hover:bg-amber-50"
                 >
                   <span className="font-semibold text-amber-800">
                     +{item.more_to_give_quantity.toLocaleString("en-IN")} {item.unit}
@@ -294,7 +291,7 @@ export function GiveMaterialDrawer({
 
         {/* Quick-Fill Held Chips when Recording Returns */}
         {transactionType === "returned" && existingOnHand.length > 0 ? (
-          <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+          <div className="space-y-1.5 rounded-[4px] border border-slate-200 bg-slate-50/80 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
               Currently With {labourer.name}
             </p>
@@ -307,7 +304,7 @@ export function GiveMaterialDrawer({
                     applySelectedOption(item.name, item.unit);
                     setQuantity(String(item.on_hand_quantity));
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition hover:border-slate-500 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition hover:border-slate-500 hover:bg-slate-50"
                 >
                   <span className="font-semibold text-blue-700">
                     {item.on_hand_quantity.toLocaleString("en-IN")} {item.unit}
@@ -445,16 +442,7 @@ export function GiveMaterialDrawer({
           </FormField>
         ) : null}
 
-        <FormField id="material-notes-input" label="Notes (Optional)">
-          <Input
-            id="material-notes-input"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Morning batch handover, extra backup roll..."
-          />
-        </FormField>
-
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

@@ -72,7 +72,7 @@ export function LoginPage(): React.ReactElement {
     <div className="flex min-h-screen flex-col justify-center bg-[#f4f6f9] bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] px-4 py-12 sm:px-6">
       <div className="mx-auto w-full max-w-[390px]">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20">
+          <div className="flex h-11 w-11 items-center justify-center rounded-[6px] bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20">
             <CreditCard className="h-5 w-5" />
           </div>
           <h1 className="mt-3 text-[22px] font-bold tracking-tight text-slate-900">
@@ -90,7 +90,7 @@ export function LoginPage(): React.ReactElement {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               {authError ? (
                 <div
-                  className="flex items-start gap-2 rounded-[8px] border border-red-200 bg-red-50 p-3 text-[13px] text-red-700"
+                  className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-3 text-[13px] text-red-700"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />

@@ -6,7 +6,7 @@
  * - OPERATIONS (Core Working Modules): Clients, Orders
  *
  * Secondary Navigation:
- * - ADMINISTRATION: Settings & Health, Users & Roles, Activity Logs
+ * - ADMINISTRATION: Settings, Users, Logs
  */
 import {
   Activity,
@@ -61,7 +61,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
   },
   {
     id: "users",
-    label: "Users & Roles",
+    label: "Users",
     path: "/system/users",
     matchPaths: ["/system/users"],
     icon: Users,
@@ -72,7 +72,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
   },
   {
     id: "activity-logs",
-    label: "Activity Logs",
+    label: "Logs",
     path: "/system/activity-logs",
     matchPaths: ["/system/activity-logs"],
     icon: Activity,
@@ -82,7 +82,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
   },
   {
     id: "settings",
-    label: "Settings & Health",
+    label: "Settings",
     path: "/system/settings",
     matchPaths: ["/system/settings"],
     icon: Settings,

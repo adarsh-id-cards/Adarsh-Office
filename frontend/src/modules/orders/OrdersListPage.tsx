@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
@@ -25,8 +25,8 @@ import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
+import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import type { OrderStageKey } from "@/types/orders";
 
 const ORDER_STAGE_FILTER_OPTIONS: Array<{ value: OrderStageKey; label: string }> = [
@@ -41,7 +41,7 @@ const ORDER_STAGE_FILTER_OPTIONS: Array<{ value: OrderStageKey; label: string }>
 ];
 
 export function OrdersListPage(): React.ReactElement {
-  const navigate = useNavigate();
+  const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
 
   const [search, setSearch] = React.useState("");
   const [stageFilter, setStageFilter] = React.useState<OrderStageKey | "">("");
@@ -77,26 +77,13 @@ export function OrdersListPage(): React.ReactElement {
   const totalCount = data?.pages[0]?.count ?? orders.length;
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      <PageHeader
-        title="Orders"
-        subtitle="Customer orders and production tracking"
-        actions={
-          <Button
-            onClick={() => navigate("/orders/new")}
-            data-testid="create-order-button"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            New Order
-          </Button>
-        }
-      />
-
-      {/* Filters Card + Table */}
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
+      {/* Unified Toolbar Card + Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="min-w-0 lg:col-span-2">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            {/* Left: Search */}
+            <div className="w-full sm:w-72 lg:w-80">
               <SearchInput
                 placeholder="Search order #, client, or item..."
                 value={search}
@@ -111,46 +98,57 @@ export function OrdersListPage(): React.ReactElement {
               />
             </div>
 
-            <div className="min-w-0">
-              <Select
-                value={stageFilter}
-                onChange={(e) => {
-                  setStageFilter(e.target.value as OrderStageKey | "");
-                }}
-                aria-label="Filter by order stage"
-              >
-                <option value="">All Stages</option>
-                {ORDER_STAGE_FILTER_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {/* Right: Compact Stage Filter + Compact Date Range + New Order */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="w-[132px]">
+                <Select
+                  value={stageFilter}
+                  onChange={(e) => {
+                    setStageFilter(e.target.value as OrderStageKey | "");
+                  }}
+                  aria-label="Filter by order stage"
+                >
+                  <option value="">All Stages</option>
+                  {ORDER_STAGE_FILTER_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
 
-            <div className="flex min-w-0 items-center gap-1.5 sm:col-span-2 lg:col-span-2">
-              <div className="min-w-0 flex-1">
-                <DatePicker
-                  value={dateFrom}
-                  onChange={(v) => {
-                    setDateFrom(v);
-                  }}
-                  placeholder="From date"
-                  ariaLabel="Order date from"
-                />
+              <div className="flex items-center gap-1.5">
+                <div className="w-[126px]">
+                  <DatePicker
+                    value={dateFrom}
+                    onChange={(v) => {
+                      setDateFrom(v);
+                    }}
+                    placeholder="From date"
+                    ariaLabel="Order date from"
+                  />
+                </div>
+                <span className="shrink-0 text-xs text-slate-400">to</span>
+                <div className="w-[126px]">
+                  <DatePicker
+                    value={dateTo}
+                    onChange={(v) => {
+                      setDateTo(v);
+                    }}
+                    placeholder="To date"
+                    ariaLabel="Order date to"
+                    align="right"
+                  />
+                </div>
               </div>
-              <span className="shrink-0 text-[13px] text-slate-400">to</span>
-              <div className="min-w-0 flex-1">
-                <DatePicker
-                  value={dateTo}
-                  onChange={(v) => {
-                    setDateTo(v);
-                  }}
-                  placeholder="To date"
-                  ariaLabel="Order date to"
-                  align="right"
-                />
-              </div>
+
+              <Button
+                onClick={() => setIsNewOrderOpen(true)}
+                data-testid="create-order-button"
+              >
+                <FilePlus2 className="h-4 w-4" />
+                New Order
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -174,7 +172,7 @@ export function OrdersListPage(): React.ReactElement {
                     Create a new original order or adjust your search filters.
                   </p>
                   <div className="mt-4 flex justify-center gap-2">
-                    <Button size="sm" onClick={() => navigate("/orders/new")}>
+                    <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
                       <FilePlus2 className="h-3.5 w-3.5" />
                       Create First Order
                     </Button>
@@ -273,7 +271,7 @@ export function OrdersListPage(): React.ReactElement {
                       <TableCell className="px-4 text-right whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                          className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
                           Details
                         </Link>
@@ -287,6 +285,8 @@ export function OrdersListPage(): React.ReactElement {
           )}
         </CardContent>
       </Card>
+
+      <CreateOrderDrawer open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen} />
     </div>
   );
 }

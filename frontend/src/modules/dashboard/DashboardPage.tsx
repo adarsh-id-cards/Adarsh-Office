@@ -9,9 +9,7 @@ import {
   FileSpreadsheet,
   Package,
   Printer,
-  Search,
   UserPlus,
-  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { orderService } from "@/services/orderService";
@@ -20,9 +18,8 @@ import { productionService } from "@/services/productionService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { PageHeader } from "@/components/shared/PageHeader";
 import {
   Table,
   TableBody,
@@ -31,32 +28,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrentBusinessDate, getOrderStageBadgeVariant } from "@/lib/utils";
-
-function getTimeGreeting(): string {
-  try {
-    const hourStr = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      hour12: false,
-      timeZone: "Asia/Kolkata",
-    }).format(new Date());
-    const hour = Number.parseInt(hourStr, 10) % 24;
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
-  } catch {
-    const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
-  }
-}
+import { getOrderStageBadgeVariant } from "@/lib/utils";
+import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 
 export function DashboardPage(): React.ReactElement {
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const navigate = useNavigate();
-  const currentDateText = React.useMemo(() => formatCurrentBusinessDate(), []);
-  const greeting = React.useMemo(() => getTimeGreeting(), []);
+  const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
 
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
@@ -183,55 +161,24 @@ export function DashboardPage(): React.ReactElement {
   }, [pendingSummary?.clients, pendingSearch, pendingCategoryFilter]);
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      {/* Page Header */}
-      <PageHeader
-        title={`${greeting}, ${user?.full_name || "User"}`}
-        subtitle={currentDateText}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {canViewClients ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => navigate("/clients")}
-                data-testid="qa-add-client"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Clients Directory
-              </Button>
-            ) : null}
-            {canManageOrders ? (
-              <Button
-                size="sm"
-                onClick={() => navigate("/orders/new")}
-                data-testid="qa-new-order"
-              >
-                <FilePlus2 className="h-3.5 w-3.5" />
-                New Order
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
-
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       {/* 4 Primary Operational Metric Cards */}
-      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-4 sm:p-5">
+          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Active Orders
               </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-blue-50 text-blue-600">
                 <FileSpreadsheet className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-2">
               <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
                 {canViewOrders ? activeOrdersCount.toLocaleString("en-IN") : "—"}
               </div>
-              <p className="mt-1 text-xs text-slate-500 tabular-nums">
+              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
                 {canViewOrders ? `${totalOrdersCount.toLocaleString("en-IN")} total` : "Restricted"}
               </p>
             </div>
@@ -239,20 +186,20 @@ export function DashboardPage(): React.ReactElement {
         </Card>
 
         <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-4 sm:p-5">
+          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Registered Clients
               </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 text-slate-600">
                 <Building2 className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-2">
               <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
                 {canViewClients ? (clientsData?.count ?? 0).toLocaleString("en-IN") : "—"}
               </div>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-slate-500">
                 {canViewClients ? "Active accounts" : "Restricted"}
               </p>
             </div>
@@ -260,22 +207,22 @@ export function DashboardPage(): React.ReactElement {
         </Card>
 
         <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-4 sm:p-5">
+          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Jobs in Production
               </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-amber-50 text-amber-600">
                 <Printer className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-2">
               <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
                 {canViewProduction
                   ? (productionOverview?.incomplete_production ?? 0).toLocaleString("en-IN")
                   : "—"}
               </div>
-              <p className="mt-1 text-xs text-slate-500 tabular-nums">
+              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
                 {canViewProduction
                   ? `${(productionOverview?.currently_printing ?? 0).toLocaleString("en-IN")} printing`
                   : "Restricted"}
@@ -285,20 +232,20 @@ export function DashboardPage(): React.ReactElement {
         </Card>
 
         <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-4 sm:p-5">
+          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Completed Orders
               </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-emerald-50 text-emerald-600">
                 <CheckCircle2 className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-2">
               <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
                 {canViewOrders ? completedOrdersCount.toLocaleString("en-IN") : "—"}
               </div>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-slate-500">
                 {canViewOrders ? "Dispatched in full" : "Restricted"}
               </p>
             </div>
@@ -307,23 +254,34 @@ export function DashboardPage(): React.ReactElement {
       </div>
 
       {/* Main Grid: Recent Orders & Remaining in Office */}
-      <div className="grid grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
         {/* Recent Orders Table (7 cols on lg) */}
         <div className="flex min-w-0 flex-col lg:col-span-7 lg:min-h-0">
           <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-            <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3 py-3.5">
+            <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3 px-4 py-3">
               <CardTitle className="text-[15px] font-semibold text-slate-900">
                 Recent Orders
               </CardTitle>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/orders")}
-                className="h-8 text-xs"
-              >
-                View All
-                <ArrowRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
+              <div className="flex items-center gap-2">
+                {canManageOrders ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setIsNewOrderOpen(true)}
+                    data-testid="qa-new-order"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5" />
+                    New Order
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("/orders")}
+                >
+                  View All
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
               {!canViewOrders ? (
@@ -347,7 +305,7 @@ export function DashboardPage(): React.ReactElement {
                   </p>
                   {canManageOrders ? (
                     <div className="mt-4">
-                      <Button size="sm" onClick={() => navigate("/orders/new")}>
+                      <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
                         <FilePlus2 className="h-3.5 w-3.5" />
                         Create Order
                       </Button>
@@ -397,7 +355,7 @@ export function DashboardPage(): React.ReactElement {
                         <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
                           <Link
                             to={`/orders/${order.id}`}
-                            className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                           >
                             Details
                           </Link>
@@ -417,64 +375,67 @@ export function DashboardPage(): React.ReactElement {
             className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
             data-testid="pending-office-panel"
           >
-            <CardHeader className="shrink-0 space-y-3 py-3.5">
-              <div className="flex items-start justify-between gap-3">
+            <CardHeader className="shrink-0 space-y-3 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <CardTitle className="text-[15px] font-semibold text-slate-900">
-                    Remaining in Office
-                  </CardTitle>
-                  {canViewOrders && pendingSummary ? (
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 tabular-nums">
-                      <span className="font-medium text-slate-700">
-                        {pendingSummary.total_remaining_quantity.toLocaleString("en-IN")} total
-                      </span>
-                      <span className="text-slate-300">&bull;</span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                        ID {pendingSummary.total_id_card_remaining.toLocaleString("en-IN")}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
-                        Lanyards {pendingSummary.total_lanyard_remaining.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <CardTitle className="text-[15px] font-semibold text-slate-900 whitespace-nowrap">
+                      Remaining in Office
+                    </CardTitle>
+                    {canViewOrders && pendingSummary ? (
+                      <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+                        <span className="font-semibold text-slate-700">
+                          {pendingSummary.total_remaining_quantity.toLocaleString("en-IN")} total
+                        </span>
+                        <span className="text-slate-300">&bull;</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
+                          ID {pendingSummary.total_id_card_remaining.toLocaleString("en-IN")}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
+                          Lanyards {pendingSummary.total_lanyard_remaining.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigate("/clients")}
-                  className="h-8 shrink-0 text-xs"
-                  data-testid="qa-pending-clients"
-                >
-                  Clients
-                  <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {canViewClients ? (
+                    <Button
+                      size="sm"
+                      onClick={() => navigate("/clients?action=new")}
+                      data-testid="qa-add-client"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Add Client
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("/clients")}
+                    data-testid="qa-pending-clients"
+                  >
+                    Clients
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
 
               {canViewOrders ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative flex-1 min-w-0">
-                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                    <Input
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                  <div className="flex-1 min-w-0">
+                    <SearchInput
                       value={pendingSearch}
                       onChange={(e) => setPendingSearch(e.target.value)}
+                      onClear={() => setPendingSearch("")}
                       placeholder="Search client or order..."
                       aria-label="Filter remaining orders by client or order"
-                      className="h-8 border-slate-200 bg-slate-50/70 pl-8 pr-7 text-xs focus:bg-white"
+                      className="bg-slate-50/70 focus:bg-white"
                     />
-                    {pendingSearch ? (
-                      <button
-                        type="button"
-                        onClick={() => setPendingSearch("")}
-                        className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
-                        aria-label="Clear filter"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    ) : null}
                   </div>
-                  <div className="inline-flex shrink-0 items-center rounded-lg bg-slate-100 p-0.5">
+                  <div className="inline-flex h-9 shrink-0 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
                     {(
                       [
                         { id: "all", label: "All" },
@@ -486,7 +447,7 @@ export function DashboardPage(): React.ReactElement {
                         key={tab.id}
                         type="button"
                         onClick={() => setPendingCategoryFilter(tab.id)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
+                        className={`inline-flex h-full items-center justify-center rounded-[3px] px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap ${
                           pendingCategoryFilter === tab.id
                             ? "bg-white text-slate-900 shadow-sm"
                             : "text-slate-600 hover:text-slate-900"
@@ -541,7 +502,7 @@ export function DashboardPage(): React.ReactElement {
                         >
                           {client.client_name}
                         </Link>
-                        <span className="inline-flex shrink-0 items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
+                        <span className="inline-flex shrink-0 items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
                           {client.total_remaining_quantity.toLocaleString("en-IN")} left
                         </span>
                       </div>
@@ -550,7 +511,7 @@ export function DashboardPage(): React.ReactElement {
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500 tabular-nums">
                         {client.id_card_remaining_quantity > 0 ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                            <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
                             <span>ID Cards</span>
                             <span className="font-medium text-slate-700">
                               {client.id_card_remaining_quantity.toLocaleString("en-IN")}
@@ -559,7 +520,7 @@ export function DashboardPage(): React.ReactElement {
                         ) : null}
                         {client.lanyard_remaining_quantity > 0 ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
+                            <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
                             <span>Lanyards</span>
                             <span className="font-medium text-slate-700">
                               {client.lanyard_remaining_quantity.toLocaleString("en-IN")}
@@ -574,7 +535,7 @@ export function DashboardPage(): React.ReactElement {
                           <Link
                             key={ord.id}
                             to={`/orders/${ord.id}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-1 text-xs transition-colors hover:bg-slate-100/80"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] px-2 py-1 text-xs transition-colors hover:bg-slate-100/80"
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="font-semibold text-blue-600 tabular-nums">
@@ -610,6 +571,8 @@ export function DashboardPage(): React.ReactElement {
           </Card>
         </div>
       </div>
+
+      <CreateOrderDrawer open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen} />
     </div>
   );
 }

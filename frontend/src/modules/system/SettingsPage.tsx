@@ -16,7 +16,6 @@ import { systemService } from "@/services/systemService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { Spinner } from "@/components/ui/spinner";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
 import { envConfig } from "@/lib/env";
@@ -37,28 +36,17 @@ export function SettingsPage(): React.ReactElement {
   });
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Administration & Settings"
-        description="Account, access, and system health."
-        actions={
-          <Button size="sm" onClick={() => setIsPasswordDialogOpen(true)}>
-            <KeyRound className="h-3.5 w-3.5" />
-            Change Password
-          </Button>
-        }
-      />
-
+    <div className="space-y-4">
       {/* Quick Administrative Tools Strip */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3.5 sm:grid-cols-2">
         {user?.is_owner_admin ? (
           <Link
             to="/system/users"
-            className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
+            className="flex items-center gap-3 rounded-[6px] border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
           >
             <Users className="h-5 w-5 text-blue-700" />
             <div>
-              <p className="text-sm font-semibold text-slate-900">Users &amp; Roles</p>
+              <p className="text-sm font-semibold text-slate-900">Users</p>
               <p className="text-xs text-slate-500">Manage internal staff access</p>
             </div>
           </Link>
@@ -66,11 +54,11 @@ export function SettingsPage(): React.ReactElement {
         {user?.permissions.includes("audit_logs.view") ? (
           <Link
             to="/system/activity-logs"
-            className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
+            className="flex items-center gap-3 rounded-[6px] border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
           >
             <Activity className="h-5 w-5 text-blue-700" />
             <div>
-              <p className="text-sm font-semibold text-slate-900">Activity &amp; Audit Logs</p>
+              <p className="text-sm font-semibold text-slate-900">Logs</p>
               <p className="text-xs text-slate-500">Review recorded security &amp; audit events</p>
             </div>
           </Link>
@@ -99,7 +87,7 @@ export function SettingsPage(): React.ReactElement {
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <Server className="h-4 w-4 text-slate-400" />
                 <div>
@@ -114,7 +102,7 @@ export function SettingsPage(): React.ReactElement {
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <Database className="h-4 w-4 text-slate-400" />
                 <div>
@@ -127,7 +115,7 @@ export function SettingsPage(): React.ReactElement {
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 text-slate-400" />
                 <div>
@@ -143,10 +131,14 @@ export function SettingsPage(): React.ReactElement {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-sm">Signed-In Profile</CardTitle>
+            <Button size="sm" variant="outline" onClick={() => setIsPasswordDialogOpen(true)}>
+              <KeyRound className="h-3.5 w-3.5" />
+              Change Password
+            </Button>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <div className="flex justify-between border-b border-slate-100 pb-2">
@@ -174,7 +166,7 @@ export function SettingsPage(): React.ReactElement {
                 {user?.permissions.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                    className="rounded-[4px] bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
                   >
                     {perm}
                   </span>

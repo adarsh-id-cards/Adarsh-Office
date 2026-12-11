@@ -9,7 +9,6 @@ import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -47,12 +46,7 @@ export function UsersPage(): React.ReactElement {
   const totalCount = data?.pages[0]?.count ?? accounts.length;
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
-      <PageHeader
-        title="Internal Users & Roles"
-        description="Owner / Admin and Office Worker accounts."
-      />
-
+    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       {!isOwnerAdmin ? (
         <Card>
           <CardHeader>
@@ -65,9 +59,6 @@ export function UsersPage(): React.ReactElement {
         </Card>
       ) : (
         <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-          <CardHeader className="shrink-0 px-5 py-3.5">
-            <CardTitle>Registered Internal Accounts</CardTitle>
-          </CardHeader>
           <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
             {isLoading ? (
               <div className="py-10 text-center">

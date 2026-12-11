@@ -177,10 +177,10 @@ export function DatePicker({
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           className={cn(
-            "flex h-9 w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-75",
+            "flex h-9 w-full items-center justify-between gap-2 rounded-[4px] border bg-white px-3 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-75",
             hasError
               ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/20"
-              : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600 focus-visible:ring-blue-600",
+              : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600 focus-visible:ring-blue-600/20",
             clearable && value ? "pr-14" : "pr-9",
           )}
         >
@@ -196,7 +196,7 @@ export function DatePicker({
               e.stopPropagation();
               onChange("");
             }}
-            className="absolute right-8 rounded-[6px] p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-8 rounded-[3px] p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Clear date"
           >
             <X className="h-3.5 w-3.5" />
@@ -214,7 +214,7 @@ export function DatePicker({
           role="dialog"
           aria-label="Calendar date picker"
           className={cn(
-            "absolute z-50 mt-1.5 w-[280px] rounded-[12px] border border-slate-200 bg-white p-3 shadow-lg",
+            "absolute z-50 mt-1.5 w-[280px] rounded-[6px] border border-slate-200 bg-white p-3 shadow-lg",
             align === "right" ? "right-0" : "left-0",
           )}
         >
@@ -223,7 +223,7 @@ export function DatePicker({
             <button
               type="button"
               onClick={goPrevMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               aria-label="Previous month"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -234,7 +234,7 @@ export function DatePicker({
             <button
               type="button"
               onClick={goNextMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               aria-label="Next month"
             >
               <ChevronRight className="h-4 w-4" />
@@ -264,7 +264,7 @@ export function DatePicker({
                     setIsOpen(false);
                   }}
                   className={cn(
-                    "flex h-8 w-full items-center justify-center rounded-[6px] text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                    "flex h-8 w-full items-center justify-center rounded-[4px] text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
                     isSelected
                       ? "bg-blue-700 font-semibold text-white hover:bg-blue-800"
                       : isToday
@@ -288,7 +288,7 @@ export function DatePicker({
                 onChange(today);
                 setIsOpen(false);
               }}
-              className="rounded-[6px] px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
+              className="rounded-[4px] px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
             >
               Today
             </button>
@@ -299,7 +299,7 @@ export function DatePicker({
                   onChange("");
                   setIsOpen(false);
                 }}
-                className="rounded-[6px] px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                className="rounded-[4px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
               >
                 Clear
               </button>

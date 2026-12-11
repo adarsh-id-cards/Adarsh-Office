@@ -28,35 +28,27 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
-      page.getByRole("heading", { name: /Good (morning|afternoon|evening), System Administrator/i }),
+      page.getByText("Recent Orders"),
     ).toBeVisible();
 
-    // 3. Create Multi-Item Order (Student ID Cards 1,000 + Staff ID Cards 50 + Lanyards 16mm 1,000)
+    // 3. Create Order (Student ID Cards 1,000 + School Lanyards 16mm 1,000)
     await page.getByRole("link", { name: /^Orders$/i }).first().click();
     await page.getByTestId("create-order-button").click();
     await page.getByLabel(/Client Name/i).fill(uniqueSchoolName);
 
-    // Item 1: Student ID Cards — 1,000
-    await page.locator("#item-name-0").fill("Student ID Cards");
-    await page.locator("#item-qty-0").fill("1000");
+    // ID Card form: 1,000
+    await page.getByTestId("card-qty-input").fill("1000");
 
-    // Item 2: Staff ID Cards — 50
-    await page.getByTestId("add-card-item-btn").click();
-    await page.locator("#item-name-1").fill("Staff ID Cards");
-    await page.locator("#item-qty-1").fill("50");
-
-    // Item 3: Lanyards — 1,000 (16 mm)
-    await page.getByTestId("add-lanyard-item-btn").click();
-    await page.locator("#item-name-2").fill("School Lanyards 16mm");
-    await page.locator("#item-qty-2").fill("1000");
-    await page.locator("#lanyard-size-2").selectOption({ label: "16 mm" });
+    // Lanyard form: 1,000 (16 mm)
+    await page.getByTestId("lanyard-qty-input").fill("1000");
+    await page.locator("#lanyard-size").selectOption({ label: "16 mm" });
 
     await page.getByTestId("submit-create-order-btn").click();
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/);
     await expect(page.getByText("1,000").first()).toBeVisible();
 
-    // 4. Open Lanyard Production inline tab inside Order Detail (Line 3)
-    await page.getByTestId("open-production-job-3").click();
+    // 4. Open Lanyard Production inline tab inside Order Detail (Line 2)
+    await page.getByTestId("open-production-job-2").click();
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?tab=production/);
     await expect(page.getByTestId("lanyard-batch-calculator-panel")).toBeVisible();
 
@@ -124,9 +116,8 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await expect(
       page.getByRole("heading", { name: "Production Management" }),
     ).toBeVisible();
-    await expect(page.getByText("Student ID Cards").first()).toBeVisible();
-    await expect(page.getByText("Staff ID Cards").first()).toBeVisible();
-    await expect(page.getByText("School Lanyards 16mm").first()).toBeVisible();
+    await expect(page.getByText("ID Cards").first()).toBeVisible();
+    await expect(page.getByText("Lanyards").first()).toBeVisible();
 
     await page.screenshot({
       path: path.join(ARTIFACT_DIR, "phase3_production_dashboard.png"),

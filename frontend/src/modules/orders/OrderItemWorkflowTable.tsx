@@ -299,7 +299,7 @@ export function OrderItemWorkflowTable({
                 >
                   {/* # */}
                   <TableCell className="w-10 px-2 text-center">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] bg-slate-100 text-xs font-bold text-slate-700">
                       {item.line_number}
                     </span>
                   </TableCell>
@@ -365,13 +365,13 @@ export function OrderItemWorkflowTable({
                   {/* 1. PRINTING (Quick Print / 1-click Done / Undo) */}
                   <TableCell className="px-2.5 text-center whitespace-nowrap">
                     {isCarriedOnly ? (
-                      <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                      <div className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                         <Check className="h-3 w-3 stroke-[2.5]" />
                         <span>From Stock</span>
                       </div>
                     ) : isPrintingDone && job ? (
                       <div className="inline-flex items-center gap-1">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                        <span className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                           <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>
                             Printed ({job.successful_printed_quantity.toLocaleString("en-IN")})
@@ -389,7 +389,7 @@ export function OrderItemWorkflowTable({
                             disabled={updatePrintingStatusMutation.isPending}
                             title="Mark Printing Not Done"
                             data-testid={`printing-undo-btn-${item.line_number}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
                           >
                             <RotateCcw className="h-3 w-3" />
                           </button>
@@ -397,8 +397,8 @@ export function OrderItemWorkflowTable({
                       </div>
                     ) : isSentForPrint && job ? (
                       <div className="inline-flex flex-col items-center gap-1">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+                        <span className="inline-flex items-center gap-1 rounded-[4px] bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                          <span className="h-1.5 w-1.5 rounded-[2px] bg-blue-600" />
                           {job.successful_printed_quantity > 0
                             ? `${job.successful_printed_quantity}/${job.required_quantity} Printed`
                             : "In Printing"}
@@ -409,7 +409,7 @@ export function OrderItemWorkflowTable({
                             onClick={() => markPrintedMutation.mutate({ job, isLanyard })}
                             disabled={markPrintedMutation.isPending || isCancelled}
                             data-testid={`mark-printed-btn-${item.line_number}`}
-                            className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                           >
                             <Check className="h-3 w-3" />
                             <span>Mark Done</span>
@@ -424,7 +424,7 @@ export function OrderItemWorkflowTable({
                             }
                             disabled={updatePrintingStatusMutation.isPending || isCancelled}
                             title="Reset to Not Started"
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400 hover:text-slate-700"
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-400 hover:text-slate-700"
                           >
                             <RotateCcw className="h-2.5 w-2.5" />
                           </button>
@@ -437,7 +437,7 @@ export function OrderItemWorkflowTable({
                           onClick={() => sendToPrintMutation.mutate({ job, isLanyard })}
                           disabled={sendToPrintMutation.isPending || isCancelled}
                           data-testid={`send-to-print-btn-${item.line_number}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-blue-600 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
                         >
                           <Printer className="h-3 w-3" />
                           <span>Print</span>
@@ -448,7 +448,7 @@ export function OrderItemWorkflowTable({
                           disabled={markPrintedMutation.isPending || isCancelled}
                           data-testid={`mark-printed-btn-${item.line_number}`}
                           title="Mark Printing Done directly"
-                          className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50"
                         >
                           <Check className="h-3 w-3" />
                           <span>Done</span>
@@ -493,7 +493,7 @@ export function OrderItemWorkflowTable({
                                   </span>
                                   {asgDone ? (
                                     <span className="inline-flex items-center gap-0.5">
-                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700">
+                                      <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700">
                                         <Check className="h-2.5 w-2.5" />
                                         Done
                                       </span>
@@ -508,7 +508,7 @@ export function OrderItemWorkflowTable({
                                           }
                                           disabled={toggleSplitAssignmentMutation.isPending}
                                           title="Mark share Not Done"
-                                          className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-amber-50 hover:text-amber-700"
+                                          className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-slate-400 hover:bg-amber-50 hover:text-amber-700"
                                         >
                                           <RotateCcw className="h-2.5 w-2.5" />
                                         </button>
@@ -526,7 +526,7 @@ export function OrderItemWorkflowTable({
                                       disabled={
                                         toggleSplitAssignmentMutation.isPending || isCancelled
                                       }
-                                      className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                      className="inline-flex items-center gap-0.5 rounded-[3px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
                                     >
                                       <Check className="h-2.5 w-2.5" />
                                       Done
@@ -559,7 +559,7 @@ export function OrderItemWorkflowTable({
                       <div className="inline-flex flex-col items-center gap-1.5">
                         {/* Assignee / Place Selector */}
                         {!makingLoc ? (
-                          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                          <div className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 p-0.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -571,7 +571,7 @@ export function OrderItemWorkflowTable({
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
                               data-testid={`making-office-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-blue-700 hover:shadow-xs disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-blue-700 hover:shadow-xs disabled:opacity-50"
                             >
                               <Building2 className="h-3 w-3 text-blue-600" />
                               <span>Office</span>
@@ -587,7 +587,7 @@ export function OrderItemWorkflowTable({
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
                               data-testid={`making-labour-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-amber-700 hover:shadow-xs disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-amber-700 hover:shadow-xs disabled:opacity-50"
                             >
                               <HardHat className="h-3 w-3 text-amber-600" />
                               <span>Labour</span>
@@ -599,7 +599,7 @@ export function OrderItemWorkflowTable({
                               job.making_labourer ? (
                                 <Link
                                   to={`/labour/${job.making_labourer}`}
-                                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                  className="inline-flex items-center gap-1 rounded-[4px] border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                                 >
                                   <HardHat className="h-3 w-3 text-amber-600" />
                                   <span className="max-w-[115px] truncate">{labourerName}</span>
@@ -615,14 +615,14 @@ export function OrderItemWorkflowTable({
                                     })
                                   }
                                   disabled={isCancelled}
-                                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                  className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                                 >
                                   <HardHat className="h-3 w-3" />
                                   <span>Pick Labourer</span>
                                 </button>
                               )
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                              <span className="inline-flex items-center gap-1 rounded-[4px] border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
                                 <Building2 className="h-3 w-3 text-blue-600" />
                                 <span>Office</span>
                               </span>
@@ -640,7 +640,7 @@ export function OrderItemWorkflowTable({
                                 }
                                 title="Change Office / Labourer"
                                 data-testid={`making-change-btn-${item.line_number}`}
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700"
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700"
                               >
                                 <Edit3 className="h-2.5 w-2.5" />
                               </button>
@@ -651,7 +651,7 @@ export function OrderItemWorkflowTable({
                         {/* Done / Not Done Status Control */}
                         {isMakingDone ? (
                           <div className="inline-flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                            <span className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                               <Check className="h-3 w-3 stroke-[2.5]" />
                               <span>Done</span>
                             </span>
@@ -668,7 +668,7 @@ export function OrderItemWorkflowTable({
                                 disabled={updateMakingMutation.isPending}
                                 title="Mark Making Not Done"
                                 data-testid={`making-undo-btn-${item.line_number}`}
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
                               >
                                 <RotateCcw className="h-2.5 w-2.5" />
                               </button>
@@ -680,8 +680,8 @@ export function OrderItemWorkflowTable({
                           </span>
                         ) : isMakingInProgress ? (
                           <div className="inline-flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+                            <span className="inline-flex items-center gap-1 rounded-[4px] bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                              <span className="h-1.5 w-1.5 rounded-[2px] bg-blue-600" />
                               Building
                             </span>
                             <button
@@ -695,7 +695,7 @@ export function OrderItemWorkflowTable({
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
                               data-testid={`making-done-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                             >
                               <Check className="h-3 w-3" />
                               <span>Done</span>
@@ -714,7 +714,7 @@ export function OrderItemWorkflowTable({
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
                               data-testid={`making-start-btn-${item.line_number}`}
-                              className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-500 hover:text-blue-700 disabled:opacity-50"
+                              className="rounded-[4px] border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-500 hover:text-blue-700 disabled:opacity-50"
                             >
                               Start
                             </button>
@@ -729,7 +729,7 @@ export function OrderItemWorkflowTable({
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
                               data-testid={`making-done-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                              className="inline-flex items-center gap-0.5 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                             >
                               <Check className="h-3 w-3" />
                               <span>Done</span>
@@ -749,7 +749,7 @@ export function OrderItemWorkflowTable({
                       <span className="text-xs text-slate-400">After Making</span>
                     ) : isDispatched ? (
                       <div className="inline-flex items-center gap-1">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                        <span className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                           <Check className="h-3 w-3 stroke-[2.5]" />
                           <span>Dispatched</span>
                         </span>
@@ -759,7 +759,7 @@ export function OrderItemWorkflowTable({
                             onClick={() => onOpenDispatchModal(item)}
                             title="Edit Dispatched Quantity"
                             data-testid={`dispatch-edit-btn-${item.line_number}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                           >
                             <Edit3 className="h-3 w-3" />
                           </button>
@@ -782,7 +782,7 @@ export function OrderItemWorkflowTable({
                           onClick={() => onOpenDispatchModal(item)}
                           disabled={isCancelled}
                           data-testid={`dispatch-item-btn-${item.line_number}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 transition hover:bg-blue-100 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-[4px] bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 transition hover:bg-blue-100 disabled:opacity-50"
                         >
                           <Truck className="h-3 w-3 text-blue-600" />
                           <span>Dispatch</span>

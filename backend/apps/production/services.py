@@ -916,7 +916,6 @@ def mark_lanyard_assembly_ready(
     if notes.strip():
         job.assembly_notes = notes.strip()
     job.save()
-    _mark_all_making_assignments_completed(job, now)
 
     _log_production_history(
         job=job,
@@ -989,7 +988,6 @@ def start_lanyard_assembly(
     if notes.strip():
         job.assembly_notes = notes.strip()
     job.save()
-    _mark_all_making_assignments_completed(job, now)
 
     _log_production_history(
         job=job,

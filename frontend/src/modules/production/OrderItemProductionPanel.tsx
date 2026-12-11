@@ -218,10 +218,22 @@ export function OrderItemProductionPanel({
   });
 
   const completeInProgressRunMutation = useMutation({
-    mutationFn: (runId: string) =>
-      productionService.completePrintingRun(runId, {
+    mutationFn: (run: {
+      id: string;
+      planned_quantity: number;
+      actual_printed_quantity: number;
+      rejected_quantity: number;
+    }) => {
+      const targetActual =
+        run.actual_printed_quantity > 0
+          ? run.actual_printed_quantity
+          : Math.max(1, run.planned_quantity || job?.planned_printing_quantity || job?.required_quantity || 1);
+      return productionService.completePrintingRun(run.id, {
+        actual_printed_quantity: targetActual,
+        rejected_quantity: run.rejected_quantity ?? 0,
         notes: "Completed from production panel.",
-      }),
+      });
+    },
     onSuccess: () => {
       setActionError(null);
       invalidateAll();
@@ -360,11 +372,11 @@ export function OrderItemProductionPanel({
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">
             {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? "Net To Print" : "To Print"}
           </p>
-          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
+          <p className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
             {job.required_quantity.toLocaleString("en-IN")}
           </p>
           {(job.item.allocated_from_surplus_quantity ?? 0) > 0 ? (
@@ -374,32 +386,32 @@ export function OrderItemProductionPanel({
             </p>
           ) : null}
         </div>
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Good Printed</p>
           <p className="mt-1 font-mono text-base font-bold text-blue-800">
             {job.successful_printed_quantity.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Printing Waste</p>
           <p className="mt-1 font-mono text-base font-bold text-red-700">
             {job.total_rejected_quantity.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Remaining in Office</p>
           <p className="mt-1 font-mono text-base font-bold text-amber-800">
             {job.actual_printed_surplus.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Gone (Dispatched)</p>
           <p className="mt-1 font-mono text-base font-bold text-emerald-800">
             {job.item.dispatched_quantity.toLocaleString("en-IN")} /{" "}
             <span className="text-slate-600">{job.item.ordered_quantity.toLocaleString("en-IN")}</span>
           </p>
         </div>
-        <div className="rounded-[10px] border border-slate-200 bg-white p-3.5">
+        <div className="rounded-[6px] border border-slate-200 bg-white p-3.5">
           <p className="text-[12.5px] font-medium text-slate-500">Pending Dispatch</p>
           <p className="mt-1 font-mono text-base font-bold text-slate-900">
             {job.item.remaining_quantity.toLocaleString("en-IN")}
@@ -531,7 +543,7 @@ export function OrderItemProductionPanel({
               </h4>
 
               <div
-                className={`mt-3 grid gap-3 sm:grid-cols-2 ${isLanyard ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}
+                className={`mt-3 grid items-end gap-3 sm:grid-cols-2 ${isLanyard ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}
               >
                 {isLanyard ? (
                   <FormField id="run-planned-batches" label="Planned Batches">
@@ -578,7 +590,7 @@ export function OrderItemProductionPanel({
                   />
                 </FormField>
 
-                <FormField id="run-rejected-qty" label="Rejected / Waste Qty">
+                <FormField id="run-rejected-qty" label="Rejected Qty">
                   <Input
                     id="run-rejected-qty"
                     type="number"
@@ -627,63 +639,67 @@ export function OrderItemProductionPanel({
           ) : null}
 
           {job.printing_runs.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Run ID</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Planned</TableHead>
-                  <TableHead>Gross Printed</TableHead>
-                  <TableHead>Rejected</TableHead>
-                  <TableHead>Good Output</TableHead>
-                  <TableHead>Staff</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {job.printing_runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <TableCell className="font-mono text-xs font-semibold text-slate-900">
-                      {run.run_identifier}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-600">{run.run_date}</TableCell>
-                    <TableCell className="font-mono text-xs text-slate-600">
-                      {run.planned_quantity.toLocaleString("en-IN")}
-                      {isLanyard ? ` (${run.planned_batches}b)` : ""}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-900">
-                      {run.actual_printed_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-red-700">
-                      {run.rejected_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs font-bold text-emerald-800">
-                      {run.successful_quantity.toLocaleString("en-IN")}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-600">
-                      {run.responsible_username || "—"}
-                    </TableCell>
-                    <TableCell>
-                      {run.status === "completed" ? (
-                        <Badge variant="success">
-                          <Lock className="h-3 w-3" />
-                          Completed
-                        </Badge>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => completeInProgressRunMutation.mutate(run.id)}
-                          disabled={!canManageProduction || completeInProgressRunMutation.isPending}
-                        >
-                          Complete Run
-                        </Button>
-                      )}
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="px-2.5 whitespace-nowrap">Run ID</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap">Date</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap text-right">Planned</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap text-right">Gross</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap text-right">Rej.</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap text-right">Good</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap">Staff</TableHead>
+                    <TableHead className="px-2.5 whitespace-nowrap text-right">Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {job.printing_runs.map((run) => (
+                    <TableRow key={run.id}>
+                      <TableCell className="px-2.5 whitespace-nowrap font-mono text-xs font-semibold text-slate-900">
+                        {run.run_identifier}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-xs text-slate-600">
+                        {run.run_date}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-right font-mono text-xs text-slate-600">
+                        {run.planned_quantity.toLocaleString("en-IN")}
+                        {isLanyard ? ` (${run.planned_batches}b)` : ""}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-right font-mono text-xs text-slate-900">
+                        {run.actual_printed_quantity.toLocaleString("en-IN")}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-right font-mono text-xs text-red-700">
+                        {run.rejected_quantity.toLocaleString("en-IN")}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-right font-mono text-xs font-bold text-emerald-800">
+                        {run.successful_quantity.toLocaleString("en-IN")}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-xs text-slate-600">
+                        {run.responsible_username || "—"}
+                      </TableCell>
+                      <TableCell className="px-2.5 whitespace-nowrap text-right">
+                        {run.status === "completed" ? (
+                          <Badge variant="success">
+                            <Lock className="h-3 w-3" />
+                            Completed
+                          </Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => completeInProgressRunMutation.mutate(run)}
+                            disabled={!canManageProduction || completeInProgressRunMutation.isPending}
+                          >
+                            Complete Run
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           ) : null}
         </CardContent>
       </Card>
@@ -1062,7 +1078,7 @@ export function OrderItemProductionPanel({
               Production History ({job.history.length})
             </CardTitle>
             <CardDescription>
-              Design, printing, batch override, and assembly log for this item
+              Printing, making, batch override, and completion log for this item
             </CardDescription>
           </CardHeader>
           <CardContent>

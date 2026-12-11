@@ -1,8 +1,12 @@
 """Views for `/api/v1/labourers/*`."""
+from datetime import date
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Prefetch, Q, QuerySet, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from rest_framework import permissions, status
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
@@ -163,6 +167,18 @@ class LabourerListCreateView(APIView):
         return Response(LabourerSerializer(refreshed).data, status=status.HTTP_201_CREATED)
 
 
+def _parse_bool(value, field_name: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in {"true", "1", "yes"}:
+            return True
+        if lowered in {"false", "0", "no"}:
+            return False
+    raise DRFValidationError({field_name: f"Invalid boolean value for '{field_name}'."})
+
+
 class LabourerDetailView(APIView):
     """GET / PATCH `/api/v1/labourers/{id}/`."""
 
@@ -176,8 +192,12 @@ class LabourerDetailView(APIView):
         labourer = get_object_or_404(_annotated_labourer_queryset(), pk=labourer_id)
         return Response(LabourerSerializer(labourer).data, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def patch(self, request: Request, labourer_id) -> Response:
-        labourer = get_object_or_404(Labourer, pk=labourer_id)
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Request payload must be a JSON object."})
+
+        labourer = get_object_or_404(Labourer.objects.select_for_update(), pk=labourer_id)
 
         if "name" in request.data:
             labourer.name = str(request.data.get("name") or "")
@@ -186,18 +206,28 @@ class LabourerDetailView(APIView):
         if "notes" in request.data:
             labourer.notes = str(request.data.get("notes") or "").strip()
         if "is_active" in request.data:
-            labourer.is_active = bool(request.data.get("is_active"))
-        if "joined_date" in request.data and request.data.get("joined_date"):
-            labourer.joined_date = request.data.get("joined_date")
+            labourer.is_active = _parse_bool(request.data.get("is_active"), "is_active")
+        if "joined_date" in request.data:
+            raw_joined = request.data.get("joined_date")
+            if raw_joined:
+                if isinstance(raw_joined, date):
+                    labourer.joined_date = raw_joined
+                elif isinstance(raw_joined, str):
+                    parsed = parse_date(raw_joined.strip())
+                    if not parsed:
+                        raise DRFValidationError({"joined_date": "Invalid date format. Use YYYY-MM-DD."})
+                    labourer.joined_date = parsed
+                else:
+                    raise DRFValidationError({"joined_date": "Invalid date format. Use YYYY-MM-DD."})
         if "is_archived" in request.data:
-            is_arch = bool(request.data.get("is_archived"))
+            is_arch = _parse_bool(request.data.get("is_archived"), "is_archived")
             if is_arch and not labourer.is_archived:
                 labourer.archive(
-                    actor=request.user,
+                    user=request.user,
                     reason=str(request.data.get("archive_reason") or "Archived by office staff"),
                 )
             elif not is_arch and labourer.is_archived:
-                labourer.restore()
+                labourer.unarchive()
 
         try:
             labourer.save()
@@ -209,7 +239,7 @@ class LabourerDetailView(APIView):
         record_audit_log(
             action="labourer_updated",
             module="labour",
-            summary=f"Updated labourer '{labourer.name}' (active={labourer.is_active}).",
+            summary=f"Updated labourer '{labourer.name}' (active={labourer.is_active}, archived={labourer.is_archived}).",
             actor=request.user,
             target_type="Labourer",
             target_id=str(labourer.id),

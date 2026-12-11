@@ -56,8 +56,17 @@ export function OverlaySurface({
   className,
 }: OverlaySurfaceProps): React.ReactElement | null {
   const titleId = React.useId();
+  const descriptionId = React.useId();
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const onOpenChangeRef = React.useRef(onOpenChange);
+  const preventCloseRef = React.useRef(preventClose);
+
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+    preventCloseRef.current = preventClose;
+  }, [onOpenChange, preventClose]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -71,10 +80,11 @@ export function OverlaySurface({
 
     const focusTimer = window.setTimeout(() => {
       if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
-        const firstFocusable = panelRef.current.querySelector<HTMLElement>(
-          'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        (firstFocusable || panelRef.current).focus();
+        const focusSelector =
+          'input:not([disabled]):not([type="hidden"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const firstBodyFocusable = bodyRef.current?.querySelector<HTMLElement>(focusSelector);
+        const firstPanelFocusable = panelRef.current.querySelector<HTMLElement>(focusSelector);
+        (firstBodyFocusable || firstPanelFocusable || panelRef.current).focus();
       }
     }, 0);
 
@@ -87,8 +97,8 @@ export function OverlaySurface({
       if (!isTopMost) return;
 
       if (event.key === "Escape") {
-        if (!preventClose) {
-          onOpenChange(false);
+        if (!preventCloseRef.current) {
+          onOpenChangeRef.current(false);
         }
       } else if (event.key === "Tab") {
         const focusables = Array.from(
@@ -121,7 +131,7 @@ export function OverlaySurface({
         previousFocusRef.current.focus();
       }
     };
-  }, [open, onOpenChange, preventClose]);
+  }, [open]);
 
   if (!open) {
     return null;
@@ -138,6 +148,7 @@ export function OverlaySurface({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onMouseDown={(event) => {
         if (!preventClose && event.target === event.currentTarget) {
           onOpenChange(false);
@@ -167,7 +178,9 @@ export function OverlaySurface({
               {title}
             </h2>
             {description ? (
-              <p className="mt-0.5 text-[12.5px] leading-normal text-slate-500">{description}</p>
+              <p id={descriptionId} className="mt-0.5 text-[12.5px] leading-normal text-slate-500">
+                {description}
+              </p>
             ) : null}
           </div>
           <button
@@ -180,7 +193,7 @@ export function OverlaySurface({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
         {footer ? (
           <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3">
             {footer}

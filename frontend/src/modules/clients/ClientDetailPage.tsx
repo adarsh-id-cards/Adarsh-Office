@@ -334,7 +334,7 @@ export function ClientDetailPage(): React.ReactElement {
                       <TableCell className="px-5 text-right whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                          className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
                           View Order
                         </Link>

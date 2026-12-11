@@ -308,17 +308,24 @@ export function OrdersListPage(): React.ReactElement {
                         ) : null}
                       </TableCell>
                       <TableCell className="px-2.5 text-[12.5px] text-slate-700">
-                        <div className="space-y-0.5 max-w-[205px]">
-                          {order.items_summary.map((item) => (
-                            <div key={item.id} className="flex items-center justify-between gap-2">
-                              <span className="truncate font-medium text-slate-800">{item.item_name}</span>
-                              <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums">
-                                {item.category === "id_card" ? "ID" : "Lanyard"} &middot;{" "}
-                                {item.ordered_quantity.toLocaleString("en-IN")}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                        {order.items_summary.length === 1 ? (
+                          <span className="font-medium text-slate-800">
+                            {order.items_summary[0]!.item_name}
+                          </span>
+                        ) : (
+                          <div className="space-y-0.5 max-w-[195px]">
+                            {order.items_summary.map((item) => (
+                              <div key={item.id} className="flex items-center justify-between gap-2">
+                                <span className="truncate font-medium text-slate-800">
+                                  {item.item_name}
+                                </span>
+                                <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums">
+                                  {item.ordered_quantity.toLocaleString("en-IN")}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="px-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {order.total_ordered_quantity.toLocaleString("en-IN")}

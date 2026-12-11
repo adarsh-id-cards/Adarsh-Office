@@ -71,8 +71,9 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
       fullPage: true,
     });
 
-    // Step 2: Making (select By Labour and mark Done)
-    await page.getByRole("button", { name: "By Labour" }).click();
+    // Step 2: Making (click Assign -> By Labour -> Mark Done)
+    await page.getByTestId("panel-making-assign-btn").click();
+    await page.getByTestId("panel-assign-labour-btn").click();
     await page.getByTestId("making-complete-panel-btn").click();
 
     // 5. Verify Order Stage & close Line 3 details drawer before opening Line 1
@@ -99,10 +100,11 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await page.locator("#run-actual-qty").fill("600");
     await page.getByTestId("record-printing-run-btn").click();
 
-    // Step 2 Making (In Office -> Done)
-    await page.getByRole("button", { name: "In Office" }).click();
+    // Step 2 Making (click Assign -> In Office -> Done)
+    await page.getByTestId("panel-making-assign-btn").click();
+    await page.getByTestId("panel-assign-office-btn").click();
     await page.getByTestId("making-complete-panel-btn").click();
-    await expect(page.getByText(/Completed.*Ready for Dispatch/i).first()).toBeVisible();
+    await expect(page.getByText(/Ready for Dispatch/i).first()).toBeVisible();
 
     // Capture screenshot of ID Card Production Detail with multiple printing runs
     await page.screenshot({

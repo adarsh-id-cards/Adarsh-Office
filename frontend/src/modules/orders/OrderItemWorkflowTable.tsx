@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
   Check,
+  ChevronDown,
   CreditCard,
   Edit3,
   HardHat,
@@ -12,6 +13,7 @@ import {
   Ribbon,
   RotateCcw,
   Truck,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { productionService } from "@/services/productionService";
@@ -56,6 +58,26 @@ export function OrderItemWorkflowTable({
     item: OrderItemRecord | null;
     initialMode?: MakingLocation;
   }>({ open: false, item: null });
+  const [openAssignLine, setOpenAssignLine] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (openAssignLine === null) return;
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-assign-popover]")) {
+        setOpenAssignLine(null);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenAssignLine(null);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openAssignLine]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -280,7 +302,6 @@ export function OrderItemWorkflowTable({
                 job?.is_production_completed ||
                 job?.is_ready_for_dispatch,
             );
-            const isMakingInProgress = !isMakingDone && makingStatus === "in_progress";
             const labourerName = job?.making_labourer_name || "";
 
             const isDispatched =
@@ -470,7 +491,7 @@ export function OrderItemWorkflowTable({
                               return (
                                 <div
                                   key={asg.id}
-                                  className="flex items-center justify-between gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-0.5 text-[11px]"
+                                  className="flex items-center justify-between gap-1.5 rounded-[4px] border border-slate-200 bg-slate-50/70 px-2 py-0.5 text-[11px]"
                                 >
                                   {asg.location === "by_labour" && asg.labourer ? (
                                     <Link
@@ -493,7 +514,7 @@ export function OrderItemWorkflowTable({
                                   </span>
                                   {asgDone ? (
                                     <span className="inline-flex items-center gap-0.5">
-                                      <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700">
+                                      <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                                         <Check className="h-2.5 w-2.5" />
                                         Done
                                       </span>
@@ -508,6 +529,7 @@ export function OrderItemWorkflowTable({
                                           }
                                           disabled={toggleSplitAssignmentMutation.isPending}
                                           title="Mark share Not Done"
+                                          aria-label="Mark share Not Done"
                                           className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-slate-400 hover:bg-amber-50 hover:text-amber-700"
                                         >
                                           <RotateCcw className="h-2.5 w-2.5" />
@@ -526,13 +548,13 @@ export function OrderItemWorkflowTable({
                                       disabled={
                                         toggleSplitAssignmentMutation.isPending || isCancelled
                                       }
-                                      className="inline-flex items-center gap-0.5 rounded-[3px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                      className="inline-flex items-center gap-0.5 rounded-[3px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
                                     >
                                       <Check className="h-2.5 w-2.5" />
                                       Done
                                     </button>
                                   ) : (
-                                    <span className="text-[10px] text-slate-400">Print first</span>
+                                    <span className="text-[10px] text-slate-400">After Print</span>
                                   )}
                                 </div>
                               );
@@ -557,41 +579,69 @@ export function OrderItemWorkflowTable({
                         </div>
                       ) : (
                       <div className="inline-flex flex-col items-center gap-1.5">
-                        {/* Assignee / Place Selector */}
-                        {!makingLoc ? (
-                          <div className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 p-0.5">
+                        {!isPrintingDone && !makingLoc ? (
+                          <span className="text-xs text-slate-400">After Printing</span>
+                        ) : !makingLoc ? (
+                          <div className="relative" data-assign-popover>
                             <button
                               type="button"
                               onClick={() =>
-                                updateMakingMutation.mutate({
-                                  jobId: job.id,
-                                  making_location: "in_office",
-                                  making_labourer: null,
-                                })
+                                setOpenAssignLine((prev) =>
+                                  prev === item.line_number ? null : item.line_number,
+                                )
                               }
                               disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-office-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-blue-700 hover:shadow-xs disabled:opacity-50"
+                              data-testid={`making-assign-btn-${item.line_number}`}
+                              aria-haspopup="menu"
+                              aria-expanded={openAssignLine === item.line_number}
+                              className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
                             >
-                              <Building2 className="h-3 w-3 text-blue-600" />
-                              <span>Office</span>
+                              <UserPlus className="h-3.5 w-3.5" />
+                              <span>Assign</span>
+                              <ChevronDown className="h-3 w-3 opacity-70" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMakingModalState({
-                                  open: true,
-                                  item,
-                                  initialMode: "by_labour",
-                                })
-                              }
-                              disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-labour-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:bg-white hover:text-amber-700 hover:shadow-xs disabled:opacity-50"
-                            >
-                              <HardHat className="h-3 w-3 text-amber-600" />
-                              <span>Labour</span>
-                            </button>
+
+                            {openAssignLine === item.line_number ? (
+                              <div
+                                role="menu"
+                                className="absolute left-1/2 z-30 mt-1 w-36 -translate-x-1/2 rounded-[6px] border border-slate-200 bg-white p-1 text-left shadow-lg"
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenAssignLine(null);
+                                    updateMakingMutation.mutate({
+                                      jobId: job.id,
+                                      making_location: "in_office",
+                                      making_labourer: null,
+                                    });
+                                  }}
+                                  data-testid={`making-office-btn-${item.line_number}`}
+                                  className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                                >
+                                  <Building2 className="h-3.5 w-3.5 text-blue-600" />
+                                  <span>In Office</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenAssignLine(null);
+                                    setMakingModalState({
+                                      open: true,
+                                      item,
+                                      initialMode: "by_labour",
+                                    });
+                                  }}
+                                  data-testid={`making-labour-btn-${item.line_number}`}
+                                  className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-amber-50 hover:text-amber-800"
+                                >
+                                  <HardHat className="h-3.5 w-3.5 text-amber-600" />
+                                  <span>By Labour</span>
+                                </button>
+                              </div>
+                            ) : null}
                           </div>
                         ) : (
                           <div className="inline-flex items-center gap-1">
@@ -638,7 +688,8 @@ export function OrderItemWorkflowTable({
                                     initialMode: makingLoc as MakingLocation,
                                   })
                                 }
-                                title="Change Office / Labourer"
+                                title="Reassign Office / Labour"
+                                aria-label="Reassign Office or Labour"
                                 data-testid={`making-change-btn-${item.line_number}`}
                                 className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700"
                               >
@@ -667,6 +718,7 @@ export function OrderItemWorkflowTable({
                                 }
                                 disabled={updateMakingMutation.isPending}
                                 title="Mark Making Not Done"
+                                aria-label="Mark Making Not Done"
                                 data-testid={`making-undo-btn-${item.line_number}`}
                                 className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
                               >
@@ -675,66 +727,26 @@ export function OrderItemWorkflowTable({
                             ) : null}
                           </div>
                         ) : !isPrintingDone ? (
-                          <span className="text-[11px] text-slate-400">
-                            {makingLoc ? "Finish print first" : "Pick Office / Labour"}
-                          </span>
-                        ) : isMakingInProgress ? (
-                          <div className="inline-flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1 rounded-[4px] bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                              <span className="h-1.5 w-1.5 rounded-[2px] bg-blue-600" />
-                              Building
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateMakingMutation.mutate({
-                                  jobId: job.id,
-                                  making_location: (makingLoc || "in_office") as MakingLocation,
-                                  making_status: "completed",
-                                })
-                              }
-                              disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-done-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                            >
-                              <Check className="h-3 w-3" />
-                              <span>Done</span>
-                            </button>
-                          </div>
+                          makingLoc ? (
+                            <span className="text-[11px] text-slate-400">After Printing</span>
+                          ) : null
                         ) : makingLoc ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateMakingMutation.mutate({
-                                  jobId: job.id,
-                                  making_location: makingLoc as MakingLocation,
-                                  making_status: "in_progress",
-                                })
-                              }
-                              disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-start-btn-${item.line_number}`}
-                              className="rounded-[4px] border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-blue-500 hover:text-blue-700 disabled:opacity-50"
-                            >
-                              Start
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateMakingMutation.mutate({
-                                  jobId: job.id,
-                                  making_location: makingLoc as MakingLocation,
-                                  making_status: "completed",
-                                })
-                              }
-                              disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-done-btn-${item.line_number}`}
-                              className="inline-flex items-center gap-0.5 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                            >
-                              <Check className="h-3 w-3" />
-                              <span>Done</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateMakingMutation.mutate({
+                                jobId: job.id,
+                                making_location: (makingLoc || "in_office") as MakingLocation,
+                                making_status: "completed",
+                              })
+                            }
+                            disabled={updateMakingMutation.isPending || isCancelled}
+                            data-testid={`making-done-btn-${item.line_number}`}
+                            className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            <Check className="h-3 w-3" />
+                            <span>Done</span>
+                          </button>
                         ) : null}
                       </div>
                       )

@@ -27,7 +27,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -82,6 +82,7 @@ export function OrderItemProductionPanel({
   const [makingLabourerId, setMakingLabourerId] = React.useState<string>("");
   const [makingQty, setMakingQty] = React.useState(0);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = React.useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
 
   // One-step-at-a-time progression state
   const [activeStep, setActiveStep] = React.useState<"printing" | "making" | "dispatch">("printing");
@@ -135,6 +136,7 @@ export function OrderItemProductionPanel({
       setActionError(null);
       setOverrideError(null);
       setIsAssignMenuOpen(false);
+      setIsHistoryOpen(false);
     }
 
     const nextPrintingDone =
@@ -1165,49 +1167,67 @@ export function OrderItemProductionPanel({
       </Card>
       ) : null}
 
-      {/* Production History */}
+      {/* Collapsible Production History */}
       {showHistory && job.history.length > 0 ? (
-        <Card>
-          <CardHeader className="py-3.5">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <History className="h-4 w-4 text-blue-700" />
-              Production History ({job.history.length})
-            </CardTitle>
-            <CardDescription>
-              Printing, making, batch override, and completion log for this item
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="divide-y divide-slate-100">
-              {job.history.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex flex-col justify-between gap-2 py-2.5 text-xs sm:flex-row sm:items-start"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="neutral" className="uppercase">
-                        {entry.stage}
-                      </Badge>
-                      <span className="font-semibold text-slate-900">{entry.summary}</span>
+        <Card className="overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsHistoryOpen((prev) => !prev)}
+            aria-expanded={isHistoryOpen}
+            data-testid="production-history-toggle"
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-600"
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <History className="h-4 w-4 text-slate-500" />
+              <span>Production History</span>
+              <Badge variant="neutral" className="font-mono text-[11px]">
+                {job.history.length}
+              </Badge>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+              <span>{isHistoryOpen ? "Hide" : "Show"}</span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 text-slate-400 transition-transform duration-150",
+                  isHistoryOpen && "rotate-180 text-slate-600",
+                )}
+              />
+            </span>
+          </button>
+
+          {isHistoryOpen ? (
+            <CardContent className="border-t border-slate-100 pt-2">
+              <div className="divide-y divide-slate-100">
+                {job.history.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col justify-between gap-2 py-2.5 text-xs sm:flex-row sm:items-start"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="neutral" className="uppercase">
+                          {entry.stage}
+                        </Badge>
+                        <span className="font-semibold text-slate-900">{entry.summary}</span>
+                      </div>
+                      {entry.notes ? (
+                        <p className="mt-1 text-slate-600">Notes: {entry.notes}</p>
+                      ) : null}
                     </div>
-                    {entry.notes ? (
-                      <p className="mt-1 text-slate-600">Notes: {entry.notes}</p>
-                    ) : null}
+                    <div className="shrink-0 text-right text-[11px] text-slate-500">
+                      <p className="font-medium text-slate-700">
+                        {entry.changed_by_username || "system"}
+                      </p>
+                      <p className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {formatDateTimeIST(entry.created_at)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right text-[11px] text-slate-500">
-                    <p className="font-medium text-slate-700">
-                      {entry.changed_by_username || "system"}
-                    </p>
-                    <p className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {formatDateTimeIST(entry.created_at)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
+                ))}
+              </div>
+            </CardContent>
+          ) : null}
         </Card>
       ) : null}
 

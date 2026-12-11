@@ -674,7 +674,6 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     );
 
     await user.click(screen.getByTestId("making-assign-btn-1"));
-    await user.click(screen.getByTestId("making-labour-btn-1"));
     const labOption = await screen.findByTestId("select-labourer-lab-1");
     await user.click(labOption);
     await user.click(screen.getByTestId("confirm-making-assign-btn"));
@@ -725,7 +724,6 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     vi.mocked(productionService.setMakingAssignments).mockResolvedValueOnce({} as never);
 
     await user.click(screen.getByTestId("making-assign-btn-1"));
-    await user.click(screen.getByTestId("making-labour-btn-1"));
     await user.click(screen.getByTestId("making-split-mode-btn"));
     await user.selectOptions(screen.getByTestId("split-labourer-select-0"), "lab-1");
     await user.selectOptions(screen.getByTestId("split-labourer-select-1"), "lab-2");

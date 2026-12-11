@@ -1322,16 +1322,24 @@ def update_printing_status_quick(
 
     # printing_status == PrintingStatus.NOT_STARTED
     locked_job.printing_runs.all().delete()
+    locked_job.making_assignments.all().delete()
     locked_job.total_printed_quantity = 0
     locked_job.total_rejected_quantity = 0
     locked_job.successful_printed_quantity = 0
     locked_job.printing_status = PrintingStatus.NOT_STARTED
     locked_job.printing_started_at = None
     locked_job.printing_completed_at = None
+    locked_job.making_location = ""
+    locked_job.making_status = MakingStatus.NOT_STARTED
+    locked_job.making_labourer = None
+    locked_job.making_assigned_at = None
+    locked_job.making_completed_at = None
+    locked_job.is_production_completed = False
+    locked_job.is_ready_for_dispatch = False
+    locked_job.current_stage = ProductionStage.PRINTING
     if is_lanyard:
         locked_job.assembly_status = AssemblyStatus.NOT_READY
         locked_job.is_assembly_ready = False
-        locked_job.current_stage = ProductionStage.PRINTING
     locked_job.save()
 
     if prev_status != PrintingStatus.NOT_STARTED:

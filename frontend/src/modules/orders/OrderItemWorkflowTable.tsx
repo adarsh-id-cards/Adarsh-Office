@@ -4,7 +4,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
   Check,
-  ChevronDown,
   CreditCard,
   Edit3,
   HardHat,
@@ -13,7 +12,7 @@ import {
   Ribbon,
   RotateCcw,
   Truck,
-  UserPlus,
+  Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { productionService } from "@/services/productionService";
@@ -58,26 +57,6 @@ export function OrderItemWorkflowTable({
     item: OrderItemRecord | null;
     initialMode?: MakingLocation;
   }>({ open: false, item: null });
-  const [openAssignLine, setOpenAssignLine] = React.useState<number | null>(null);
-
-  React.useEffect(() => {
-    if (openAssignLine === null) return;
-    const handleOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest("[data-assign-popover]")) {
-        setOpenAssignLine(null);
-      }
-    };
-    const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenAssignLine(null);
-    };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [openAssignLine]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -480,86 +459,154 @@ export function OrderItemWorkflowTable({
                     )}
                   </TableCell>
 
-                  {/* 2. MAKING (Office vs Specific Labourer or Split 2, 3+ workers + Done / Undo) */}
+                  {/* 2. MAKING (Locked until Printing Done -> single "Make" button opens assignment drawer) */}
                   <TableCell className="px-2.5 text-center whitespace-nowrap">
-                    {job ? (
-                      (job.making_assignments?.length ?? 0) > 1 ? (
-                        <div className="inline-flex flex-col items-center gap-1">
-                          <div className="space-y-1">
-                            {job.making_assignments!.map((asg) => {
-                              const asgDone = asg.status === "completed";
-                              return (
-                                <div
-                                  key={asg.id}
-                                  className="flex items-center justify-between gap-1.5 rounded-[4px] border border-slate-200 bg-slate-50/70 px-2 py-0.5 text-[11px]"
-                                >
-                                  {asg.location === "by_labour" && asg.labourer ? (
-                                    <Link
-                                      to={`/labour/${asg.labourer}`}
-                                      className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"
-                                    >
-                                      <HardHat className="h-2.5 w-2.5 text-amber-600" />
-                                      <span className="max-w-[90px] truncate">
-                                        {asg.labourer_name}
-                                      </span>
-                                    </Link>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 font-semibold text-blue-800">
-                                      <Building2 className="h-2.5 w-2.5 text-blue-600" />
-                                      <span>Office</span>
+                    {!job || !isPrintingDone ? (
+                      <span className="text-xs text-slate-300">—</span>
+                    ) : (job.making_assignments?.length ?? 0) > 1 ? (
+                      <div className="inline-flex flex-col items-center gap-1">
+                        <div className="space-y-1">
+                          {job.making_assignments!.map((asg) => {
+                            const asgDone = asg.status === "completed";
+                            return (
+                              <div
+                                key={asg.id}
+                                className="flex items-center justify-between gap-1.5 rounded-[4px] border border-slate-200 bg-slate-50/70 px-2 py-0.5 text-[11px]"
+                              >
+                                {asg.location === "by_labour" && asg.labourer ? (
+                                  <Link
+                                    to={`/labour/${asg.labourer}`}
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"
+                                  >
+                                    <HardHat className="h-2.5 w-2.5 text-amber-600" />
+                                    <span className="max-w-[90px] truncate">
+                                      {asg.labourer_name}
                                     </span>
-                                  )}
-                                  <span className="font-mono text-[10.5px] text-slate-600">
-                                    {asg.quantity.toLocaleString("en-IN")}
+                                  </Link>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-blue-800">
+                                    <Building2 className="h-2.5 w-2.5 text-blue-600" />
+                                    <span>Office</span>
                                   </span>
-                                  {asgDone ? (
-                                    <span className="inline-flex items-center gap-0.5">
-                                      <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                        <Check className="h-2.5 w-2.5" />
-                                        Done
-                                      </span>
-                                      {!hasDispatchedAny && !isCancelled ? (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            toggleSplitAssignmentMutation.mutate({
-                                              assignmentId: asg.id,
-                                              status: "in_progress",
-                                            })
-                                          }
-                                          disabled={toggleSplitAssignmentMutation.isPending}
-                                          title="Mark share Not Done"
-                                          aria-label="Mark share Not Done"
-                                          className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-slate-400 hover:bg-amber-50 hover:text-amber-700"
-                                        >
-                                          <RotateCcw className="h-2.5 w-2.5" />
-                                        </button>
-                                      ) : null}
-                                    </span>
-                                  ) : isPrintingDone ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        toggleSplitAssignmentMutation.mutate({
-                                          assignmentId: asg.id,
-                                          status: "completed",
-                                        })
-                                      }
-                                      disabled={
-                                        toggleSplitAssignmentMutation.isPending || isCancelled
-                                      }
-                                      className="inline-flex items-center gap-0.5 rounded-[3px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
-                                    >
+                                )}
+                                <span className="font-mono text-[10.5px] text-slate-600">
+                                  {asg.quantity.toLocaleString("en-IN")}
+                                </span>
+                                {asgDone ? (
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <span className="inline-flex items-center gap-0.5 rounded-[3px] bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                                       <Check className="h-2.5 w-2.5" />
                                       Done
-                                    </button>
-                                  ) : (
-                                    <span className="text-[10px] text-slate-400">After Print</span>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
+                                    </span>
+                                    {!hasDispatchedAny && !isCancelled ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          toggleSplitAssignmentMutation.mutate({
+                                            assignmentId: asg.id,
+                                            status: "in_progress",
+                                          })
+                                        }
+                                        disabled={toggleSplitAssignmentMutation.isPending}
+                                        title="Mark share Not Done"
+                                        aria-label="Mark share Not Done"
+                                        className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-slate-400 hover:bg-amber-50 hover:text-amber-700"
+                                      >
+                                        <RotateCcw className="h-2.5 w-2.5" />
+                                      </button>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleSplitAssignmentMutation.mutate({
+                                        assignmentId: asg.id,
+                                        status: "completed",
+                                      })
+                                    }
+                                    disabled={
+                                      toggleSplitAssignmentMutation.isPending || isCancelled
+                                    }
+                                    className="inline-flex items-center gap-0.5 rounded-[3px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                  >
+                                    <Check className="h-2.5 w-2.5" />
+                                    Done
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {!hasDispatchedAny && !isCancelled ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMakingModalState({
+                                open: true,
+                                item,
+                                initialMode: "by_labour",
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-[10.5px] font-medium text-blue-700 hover:underline"
+                          >
+                            <Edit3 className="h-2.5 w-2.5" />
+                            Edit Split
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : !makingLoc ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMakingModalState({
+                            open: true,
+                            item,
+                          })
+                        }
+                        disabled={updateMakingMutation.isPending || isCancelled}
+                        data-testid={`making-assign-btn-${item.line_number}`}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
+                      >
+                        <Wrench className="h-3.5 w-3.5" />
+                        <span>Make</span>
+                      </button>
+                    ) : (
+                      <div className="inline-flex flex-col items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
+                          {makingLoc === "by_labour" ? (
+                            job.making_labourer ? (
+                              <Link
+                                to={`/labour/${job.making_labourer}`}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                              >
+                                <HardHat className="h-3 w-3 text-amber-600" />
+                                <span className="max-w-[115px] truncate">{labourerName}</span>
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMakingModalState({
+                                    open: true,
+                                    item,
+                                    initialMode: "by_labour",
+                                  })
+                                }
+                                disabled={isCancelled}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                              >
+                                <HardHat className="h-3 w-3" />
+                                <span>Pick Labourer</span>
+                              </button>
+                            )
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-[4px] border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                              <Building2 className="h-3 w-3 text-blue-600" />
+                              <span>Office</span>
+                            </span>
+                          )}
+
                           {!hasDispatchedAny && !isCancelled ? (
                             <button
                               type="button"
@@ -567,139 +614,19 @@ export function OrderItemWorkflowTable({
                                 setMakingModalState({
                                   open: true,
                                   item,
-                                  initialMode: "by_labour",
+                                  initialMode: makingLoc as MakingLocation,
                                 })
                               }
-                              className="inline-flex items-center gap-1 text-[10.5px] font-medium text-blue-700 hover:underline"
+                              title="Reassign Office / Labour"
+                              aria-label="Reassign Office or Labour"
+                              data-testid={`making-change-btn-${item.line_number}`}
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700"
                             >
                               <Edit3 className="h-2.5 w-2.5" />
-                              Edit Split
                             </button>
                           ) : null}
                         </div>
-                      ) : (
-                      <div className="inline-flex flex-col items-center gap-1.5">
-                        {!isPrintingDone && !makingLoc ? (
-                          <span className="text-xs text-slate-400">After Printing</span>
-                        ) : !makingLoc ? (
-                          <div className="relative" data-assign-popover>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenAssignLine((prev) =>
-                                  prev === item.line_number ? null : item.line_number,
-                                )
-                              }
-                              disabled={updateMakingMutation.isPending || isCancelled}
-                              data-testid={`making-assign-btn-${item.line_number}`}
-                              aria-haspopup="menu"
-                              aria-expanded={openAssignLine === item.line_number}
-                              className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
-                            >
-                              <UserPlus className="h-3.5 w-3.5" />
-                              <span>Assign</span>
-                              <ChevronDown className="h-3 w-3 opacity-70" />
-                            </button>
 
-                            {openAssignLine === item.line_number ? (
-                              <div
-                                role="menu"
-                                className="absolute left-1/2 z-30 mt-1 w-36 -translate-x-1/2 rounded-[6px] border border-slate-200 bg-white p-1 text-left shadow-lg"
-                              >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenAssignLine(null);
-                                    updateMakingMutation.mutate({
-                                      jobId: job.id,
-                                      making_location: "in_office",
-                                      making_labourer: null,
-                                    });
-                                  }}
-                                  data-testid={`making-office-btn-${item.line_number}`}
-                                  className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                                >
-                                  <Building2 className="h-3.5 w-3.5 text-blue-600" />
-                                  <span>In Office</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenAssignLine(null);
-                                    setMakingModalState({
-                                      open: true,
-                                      item,
-                                      initialMode: "by_labour",
-                                    });
-                                  }}
-                                  data-testid={`making-labour-btn-${item.line_number}`}
-                                  className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-amber-50 hover:text-amber-800"
-                                >
-                                  <HardHat className="h-3.5 w-3.5 text-amber-600" />
-                                  <span>By Labour</span>
-                                </button>
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center gap-1">
-                            {makingLoc === "by_labour" ? (
-                              job.making_labourer ? (
-                                <Link
-                                  to={`/labour/${job.making_labourer}`}
-                                  className="inline-flex items-center gap-1 rounded-[4px] border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                                >
-                                  <HardHat className="h-3 w-3 text-amber-600" />
-                                  <span className="max-w-[115px] truncate">{labourerName}</span>
-                                </Link>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMakingModalState({
-                                      open: true,
-                                      item,
-                                      initialMode: "by_labour",
-                                    })
-                                  }
-                                  disabled={isCancelled}
-                                  className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                                >
-                                  <HardHat className="h-3 w-3" />
-                                  <span>Pick Labourer</span>
-                                </button>
-                              )
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-[4px] border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
-                                <Building2 className="h-3 w-3 text-blue-600" />
-                                <span>Office</span>
-                              </span>
-                            )}
-
-                            {!hasDispatchedAny && !isCancelled ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setMakingModalState({
-                                    open: true,
-                                    item,
-                                    initialMode: makingLoc as MakingLocation,
-                                  })
-                                }
-                                title="Reassign Office / Labour"
-                                aria-label="Reassign Office or Labour"
-                                data-testid={`making-change-btn-${item.line_number}`}
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-700"
-                              >
-                                <Edit3 className="h-2.5 w-2.5" />
-                              </button>
-                            ) : null}
-                          </div>
-                        )}
-
-                        {/* Done / Not Done Status Control */}
                         {isMakingDone ? (
                           <div className="inline-flex items-center gap-1">
                             <span className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
@@ -726,11 +653,7 @@ export function OrderItemWorkflowTable({
                               </button>
                             ) : null}
                           </div>
-                        ) : !isPrintingDone ? (
-                          makingLoc ? (
-                            <span className="text-[11px] text-slate-400">After Printing</span>
-                          ) : null
-                        ) : makingLoc ? (
+                        ) : (
                           <button
                             type="button"
                             onClick={() =>
@@ -747,18 +670,15 @@ export function OrderItemWorkflowTable({
                             <Check className="h-3 w-3" />
                             <span>Done</span>
                           </button>
-                        ) : null}
+                        )}
                       </div>
-                      )
-                    ) : (
-                      <span className="text-xs text-slate-300">—</span>
                     )}
                   </TableCell>
 
-                  {/* 3. DISPATCH (Clear Ready / Partial / Dispatched + Editable) */}
+                  {/* 3. DISPATCH (Locked until Making Done) */}
                   <TableCell className="px-2.5 text-center whitespace-nowrap">
                     {!isMakingDone ? (
-                      <span className="text-xs text-slate-400">After Making</span>
+                      <span className="text-xs text-slate-300">—</span>
                     ) : isDispatched ? (
                       <div className="inline-flex items-center gap-1">
                         <span className="inline-flex items-center gap-1 rounded-[4px] bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">

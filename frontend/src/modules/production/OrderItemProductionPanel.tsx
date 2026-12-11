@@ -400,7 +400,7 @@ export function OrderItemProductionPanel({
       num: "2",
       label: "Making",
       statusText: !isPrintingDone
-        ? "After Printing"
+        ? "Pending"
         : isMakingDone
           ? "Completed"
           : (job.making_assignments?.length ?? 0) > 1
@@ -418,7 +418,7 @@ export function OrderItemProductionPanel({
       num: "3",
       label: "Dispatch",
       statusText: !isMakingDone
-        ? "After Making"
+        ? "Pending"
         : job.item.remaining_quantity === 0
           ? "Dispatched"
           : "Ready",

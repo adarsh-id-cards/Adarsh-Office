@@ -206,7 +206,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           name={name}
           value={currentValue}
           onChange={handleNativeChange}
-          onInput={(e) => handleNativeChange(e as unknown as React.ChangeEvent<HTMLSelectElement>)}
+          onFocus={() => triggerRef.current?.focus()}
           disabled={disabled}
           tabIndex={-1}
           aria-hidden="true"
@@ -267,7 +267,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <div
             role="listbox"
             tabIndex={-1}
-            className="absolute left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95"
+            className="absolute left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5"
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;

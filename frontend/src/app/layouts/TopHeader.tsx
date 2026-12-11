@@ -2,8 +2,6 @@ import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  Bell,
   Building2,
   FileSpreadsheet,
   KeyRound,
@@ -12,8 +10,10 @@ import {
   Search,
   Settings,
   Shield,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { clientService } from "@/services/clientService";
 import { orderService } from "@/services/orderService";
@@ -25,39 +25,46 @@ import { getOrderStageBadgeVariant } from "@/lib/utils";
 
 export function TopHeader(): React.ReactElement {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const { toggleMobileSidebar, addToast } = useUiShellStore();
 
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
-  const [isNotifOpen, setIsNotifOpen] = React.useState(false);
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
   const [searchText, setSearchText] = React.useState("");
-  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const debouncedSearch = useDebouncedValue(searchText.trim(), 220);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = React.useState(false);
 
   const menuRef = React.useRef<HTMLDivElement>(null);
-  const notifRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(searchText.trim()), 220);
-    return () => window.clearTimeout(timer);
-  }, [searchText]);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (menuRef.current && !menuRef.current.contains(target)) setIsMenuOpen(false);
-      if (notifRef.current && !notifRef.current.contains(target)) setIsNotifOpen(false);
-      if (searchRef.current && !searchRef.current.contains(target)) setIsSearchOpen(false);
+      if (searchRef.current && !searchRef.current.contains(target)) {
+        setIsSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsMenuOpen(false);
+        setIsSearchOpen(false);
+        setIsMobileSearchOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const searchEnabled = Boolean(user && debouncedSearch.length >= 2);
-  const canViewOrders = Boolean(user?.permissions.includes("orders.view"));
-  const canViewClients = Boolean(user?.permissions.includes("clients.view"));
+  const canViewOrders = hasPermission("orders.view");
+  const canViewClients = hasPermission("clients.view");
   const {
     data: searchOrders,
     isFetching: isOrdersSearching,
@@ -78,10 +85,6 @@ export function TopHeader(): React.ReactElement {
   });
   const isSearchFetching = isOrdersSearching || isClientsSearching;
   const isSearchError = isOrdersSearchError || isClientsSearchError;
-
-  const alerts = React.useMemo(() => {
-    return [] as Array<{ id: string; title: string; detail: string; to: string }>;
-  }, []);
 
   const handleLogout = async () => {
     setIsMenuOpen(false);
@@ -120,9 +123,17 @@ export function TopHeader(): React.ReactElement {
             <Menu className="h-4 w-4" />
           </button>
 
-          <div className="relative hidden w-full max-w-sm md:block" ref={searchRef}>
+          <div
+            className={
+              isMobileSearchOpen
+                ? "relative block w-full max-w-sm"
+                : "relative hidden w-full max-w-sm md:block"
+            }
+            ref={searchRef}
+          >
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
+              ref={searchInputRef}
               type="search"
               value={searchText}
               onFocus={() => setIsSearchOpen(true)}
@@ -205,54 +216,27 @@ export function TopHeader(): React.ReactElement {
           </div>
         </div>
 
-        {/* Right: Operational Alerts + Profile */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative" ref={notifRef}>
-            <button
-              type="button"
-              onClick={() => setIsNotifOpen((prev) => !prev)}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              aria-label="Operational alerts"
-              data-testid="notifications-trigger"
-            >
-              <Bell className="h-4 w-4" />
-              {alerts.length > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-[3px] bg-blue-700 px-1 text-[11px] font-bold text-white">
-                  {alerts.length}
-                </span>
-              ) : null}
-            </button>
-
-            {isNotifOpen ? (
-              <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-[6px] border border-slate-200 bg-white p-2.5 shadow-lg">
-                <p className="border-b border-slate-100 px-2 pb-2 text-[13px] font-semibold text-slate-900">
-                  Attention Items ({alerts.length})
-                </p>
-                {alerts.length === 0 ? (
-                  <p className="px-2 py-4 text-center text-[13px] text-slate-500">
-                    All workflows and stock levels look clear.
-                  </p>
-                ) : (
-                  <div className="mt-1.5 space-y-1">
-                    {alerts.map((al) => (
-                      <Link
-                        key={al.id}
-                        to={al.to}
-                        onClick={() => setIsNotifOpen(false)}
-                        className="flex items-start gap-2.5 rounded-[4px] px-2.5 py-2 text-[13px] hover:bg-slate-50"
-                      >
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                        <div className="min-w-0">
-                          <p className="font-medium text-slate-900">{al.title}</p>
-                          <p className="truncate text-xs text-slate-500">{al.detail}</p>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
+        {/* Right: Mobile Search Toggle + Profile */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileSearchOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  window.setTimeout(() => searchInputRef.current?.focus(), 0);
+                } else {
+                  setIsSearchOpen(false);
+                }
+                return next;
+              });
+            }}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 md:hidden"
+            aria-label={isMobileSearchOpen ? "Close search" : "Open search"}
+            data-testid="mobile-search-toggle"
+          >
+            {isMobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+          </button>
 
           {user ? (
             <div className="relative" ref={menuRef}>

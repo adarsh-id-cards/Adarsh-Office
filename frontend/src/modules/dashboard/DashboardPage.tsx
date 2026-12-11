@@ -45,6 +45,7 @@ export function DashboardPage(): React.ReactElement {
     data: ordersData,
     isLoading: isOrdersLoading,
     isError: isOrdersError,
+    refetch: refetchOrders,
   } = useQuery({
     queryKey: ["orders", "dashboard-recent"],
     queryFn: async () =>
@@ -164,93 +165,101 @@ export function DashboardPage(): React.ReactElement {
     <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       {/* 4 Primary Operational Metric Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Active Orders
-              </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-blue-50 text-blue-600">
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-              </span>
-            </div>
-            <div className="mt-2">
-              <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {canViewOrders ? activeOrdersCount.toLocaleString("en-IN") : "—"}
+        <Link to="/orders" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
+            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Active Orders
+                </span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-blue-50 text-blue-600">
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                {canViewOrders ? `${totalOrdersCount.toLocaleString("en-IN")} total` : "Restricted"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+              <div className="mt-2">
+                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+                  {canViewOrders ? activeOrdersCount.toLocaleString("en-IN") : "—"}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                  {canViewOrders ? `${totalOrdersCount.toLocaleString("en-IN")} total` : "Restricted"}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Registered Clients
-              </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 text-slate-600">
-                <Building2 className="h-3.5 w-3.5" />
-              </span>
-            </div>
-            <div className="mt-2">
-              <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {canViewClients ? (clientsData?.count ?? 0).toLocaleString("en-IN") : "—"}
+        <Link to="/clients" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
+            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Registered Clients
+                </span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 text-slate-600">
+                  <Building2 className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {canViewClients ? "Active accounts" : "Restricted"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+              <div className="mt-2">
+                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+                  {canViewClients ? (clientsData?.count ?? 0).toLocaleString("en-IN") : "—"}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {canViewClients ? "Active accounts" : "Restricted"}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Jobs in Production
-              </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-amber-50 text-amber-600">
-                <Printer className="h-3.5 w-3.5" />
-              </span>
-            </div>
-            <div className="mt-2">
-              <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {canViewProduction
-                  ? (productionOverview?.incomplete_production ?? 0).toLocaleString("en-IN")
-                  : "—"}
+        <Link to="/production" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
+            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Jobs in Production
+                </span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-amber-50 text-amber-600">
+                  <Printer className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                {canViewProduction
-                  ? `${(productionOverview?.currently_printing ?? 0).toLocaleString("en-IN")} printing`
-                  : "Restricted"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+              <div className="mt-2">
+                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+                  {canViewProduction
+                    ? (productionOverview?.incomplete_production ?? 0).toLocaleString("en-IN")
+                    : "—"}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                  {canViewProduction
+                    ? `${(productionOverview?.currently_printing ?? 0).toLocaleString("en-IN")} printing`
+                    : "Restricted"}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="transition-colors hover:border-slate-300/90">
-          <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Completed Orders
-              </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-emerald-50 text-emerald-600">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              </span>
-            </div>
-            <div className="mt-2">
-              <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {canViewOrders ? completedOrdersCount.toLocaleString("en-IN") : "—"}
+        <Link to="/orders?stage=completed" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
+            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Completed Orders
+                </span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-emerald-50 text-emerald-600">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {canViewOrders ? "Dispatched in full" : "Restricted"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+              <div className="mt-2">
+                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+                  {canViewOrders ? completedOrdersCount.toLocaleString("en-IN") : "—"}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {canViewOrders ? "Dispatched in full" : "Restricted"}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Main Grid: Recent Orders & Remaining in Office */}
@@ -293,8 +302,11 @@ export function DashboardPage(): React.ReactElement {
                   <Spinner label="Loading recent orders..." />
                 </div>
               ) : isOrdersError ? (
-                <div className="py-12 text-center text-xs text-red-600">
-                  Unable to load recent orders. Please refresh the page.
+                <div className="py-12 text-center">
+                  <p className="text-xs text-red-600">Unable to load recent orders.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetchOrders()}>
+                    Retry
+                  </Button>
                 </div>
               ) : recentOrders.length === 0 ? (
                 <div className="py-12 text-center">
@@ -320,31 +332,31 @@ export function DashboardPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-3 sm:px-4">Order #</TableHead>
-                      <TableHead className="px-2.5 sm:px-3">Client</TableHead>
-                      <TableHead className="px-2.5 text-right sm:px-3">Qty</TableHead>
+                      <TableHead className="px-2.5 sm:px-4">Order #</TableHead>
+                      <TableHead className="px-2 sm:px-3">Client</TableHead>
+                      <TableHead className="px-2 text-right sm:px-3">Qty</TableHead>
                       <TableHead className="hidden px-3 md:table-cell">Stage</TableHead>
-                      <TableHead className="px-3 text-right sm:px-4">Action</TableHead>
+                      <TableHead className="px-2.5 text-right sm:px-4">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {recentOrders.map((order) => (
                       <TableRow key={order.id}>
-                        <TableCell className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
+                        <TableCell className="px-2.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
                           <Link to={`/orders/${order.id}`} className="hover:underline">
                             {order.order_number}
                           </Link>
                         </TableCell>
-                        <TableCell className="px-2.5 font-medium text-slate-900 sm:px-3">
+                        <TableCell className="px-2 font-medium text-slate-900 sm:px-3">
                           <Link
                             to={`/clients/${order.client}`}
-                            className="block max-w-[140px] sm:max-w-[185px] xl:max-w-[230px] truncate hover:text-blue-600 hover:underline"
+                            className="block max-w-[104px] sm:max-w-[185px] xl:max-w-[230px] truncate hover:text-blue-600 hover:underline"
                             title={order.client_name}
                           >
                             {order.client_name}
                           </Link>
                         </TableCell>
-                        <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
+                        <TableCell className="px-2 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
                           {order.total_ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
                         <TableCell className="hidden px-3 whitespace-nowrap md:table-cell">
@@ -352,7 +364,7 @@ export function DashboardPage(): React.ReactElement {
                             {order.stage_label || order.status_label}
                           </Badge>
                         </TableCell>
-                        <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
+                        <TableCell className="px-2.5 text-right whitespace-nowrap sm:px-4">
                           <Link
                             to={`/orders/${order.id}`}
                             className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"

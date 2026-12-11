@@ -418,6 +418,7 @@ export function OrderCreateForm({
     onSuccess: (createdOrder) => {
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["production"] });
       addToast({
         title: `Order ${createdOrder.order_number} Created`,
         description: `Saved order for ${createdOrder.client_name}.`,

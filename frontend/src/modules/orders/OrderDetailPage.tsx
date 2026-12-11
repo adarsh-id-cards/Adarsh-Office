@@ -41,7 +41,7 @@ export function OrderDetailPage(): React.ReactElement {
 
   // Dispatch dialog state
   const [editingItem, setEditingItem] = React.useState<OrderItemRecord | null>(null);
-  const [editDispatchedQty, setEditDispatchedQty] = React.useState(0);
+  const [editDispatchedQtyText, setEditDispatchedQtyText] = React.useState("0");
   const [itemQtyError, setItemQtyError] = React.useState<string | null>(null);
 
   const {
@@ -79,7 +79,7 @@ export function OrderDetailPage(): React.ReactElement {
           ) {
             handledDispatchItemRef.current = itemParam;
             setEditingItem(matching);
-            setEditDispatchedQty(matching.dispatched_quantity);
+            setEditDispatchedQtyText(String(matching.dispatched_quantity));
           } else if (
             tabParam !== "dispatch" &&
             handledProductionItemRef.current !== itemParam
@@ -130,6 +130,8 @@ export function OrderDetailPage(): React.ReactElement {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     void queryClient.invalidateQueries({ queryKey: ["clients"] });
     void queryClient.invalidateQueries({ queryKey: ["production"] });
+    void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+    void queryClient.invalidateQueries({ queryKey: ["labour"] });
   };
 
   const confirmMutation = useMutation({
@@ -142,12 +144,19 @@ export function OrderDetailPage(): React.ReactElement {
         variant: "success",
       });
     },
+    onError: (err) => {
+      addToast({
+        title: "Order Confirmation Failed",
+        description: err instanceof ApiClientError ? err.message : "Could not confirm order.",
+        variant: "error",
+      });
+    },
   });
 
   const updateItemQtyMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (dispatchedQty: number) =>
       orderService.updateOrderItemQuantities(editingItem!.id, {
-        dispatched_quantity: editDispatchedQty,
+        dispatched_quantity: dispatchedQty,
       }),
     onSuccess: (updatedItem) => {
       refreshOrderQueries();
@@ -249,7 +258,7 @@ export function OrderDetailPage(): React.ReactElement {
       {/* Continuation or Cancellation Banners */}
       {order.original_order && order.original_order_number ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-slate-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-slate-800"
           data-testid="linked-original-banner"
         >
           <div className="flex items-center gap-2">
@@ -276,7 +285,7 @@ export function OrderDetailPage(): React.ReactElement {
       ) : null}
 
       {isCancelled ? (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-xs text-red-900">
+        <div className="rounded-[6px] border border-red-300 bg-red-50 px-3.5 py-2 text-xs text-red-900">
           <strong>Order Cancelled:</strong> {order.cancel_reason || "Not specified"}
         </div>
       ) : null}
@@ -288,7 +297,7 @@ export function OrderDetailPage(): React.ReactElement {
         onToggleItemExpansion={toggleItemExpansion}
         onOpenDispatchModal={(item) => {
           setEditingItem(item);
-          setEditDispatchedQty(item.dispatched_quantity);
+          setEditDispatchedQtyText(String(item.dispatched_quantity));
           setItemQtyError(null);
         }}
         isCancelled={isCancelled}
@@ -303,7 +312,30 @@ export function OrderDetailPage(): React.ReactElement {
         title={`Update Dispatched Quantity — ${editingItem?.item_name || ""}`}
         size="sm"
       >
-        <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setItemQtyError(null);
+            const trimmed = editDispatchedQtyText.trim();
+            if (!trimmed) {
+              setItemQtyError("Enter a dispatched quantity (0 or greater).");
+              return;
+            }
+            const parsed = Number.parseInt(trimmed, 10);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+              setItemQtyError("Quantity must be 0 or greater.");
+              return;
+            }
+            if (editingItem && parsed > editingItem.ordered_quantity) {
+              setItemQtyError(
+                `Dispatched quantity cannot exceed ordered quantity (${editingItem.ordered_quantity}).`,
+              );
+              return;
+            }
+            updateItemQtyMutation.mutate(parsed);
+          }}
+          className="space-y-4"
+        >
           <p className="text-xs text-slate-600">
             Total Ordered:{" "}
             <strong className="font-mono">
@@ -322,10 +354,10 @@ export function OrderDetailPage(): React.ReactElement {
               type="number"
               min={0}
               max={editingItem?.ordered_quantity || 100000}
-              value={Number.isFinite(editDispatchedQty) ? editDispatchedQty : 0}
+              value={editDispatchedQtyText}
               onChange={(e) => {
-                const parsed = parseInt(e.target.value, 10);
-                setEditDispatchedQty(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                setItemQtyError(null);
+                setEditDispatchedQtyText(e.target.value);
               }}
             />
           </FormField>
@@ -339,15 +371,11 @@ export function OrderDetailPage(): React.ReactElement {
             >
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={() => updateItemQtyMutation.mutate()}
-              disabled={updateItemQtyMutation.isPending}
-            >
+            <Button type="submit" disabled={updateItemQtyMutation.isPending}>
               Save Dispatched Quantity
             </Button>
           </div>
-        </div>
+        </form>
       </Drawer>
     </div>
   );

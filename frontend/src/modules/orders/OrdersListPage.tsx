@@ -1,10 +1,12 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
   FileSpreadsheet,
+  RotateCcw,
 } from "lucide-react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { orderService } from "@/services/orderService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,26 +43,62 @@ const ORDER_STAGE_FILTER_OPTIONS: Array<{ value: OrderStageKey; label: string }>
 ];
 
 export function OrdersListPage(): React.ReactElement {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
 
-  const [search, setSearch] = React.useState("");
-  const [stageFilter, setStageFilter] = React.useState<OrderStageKey | "">("");
-  const [dateFrom, setDateFrom] = React.useState("");
-  const [dateTo, setDateTo] = React.useState("");
+  const [search, setSearch] = React.useState(() => searchParams.get("search") || "");
+  const debouncedSearch = useDebouncedValue(search, 220);
+  const stageFilter = (searchParams.get("stage") || "") as OrderStageKey | "";
+  const dateFrom = searchParams.get("date_from") || "";
+  const dateTo = searchParams.get("date_to") || "";
+
+  const updateFilterParam = React.useCallback(
+    (key: string, value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value.trim()) {
+            next.set(key, value.trim());
+          } else {
+            next.delete(key);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  React.useEffect(() => {
+    const current = searchParams.get("search") || "";
+    const trimmed = debouncedSearch.trim();
+    if (trimmed !== current) {
+      updateFilterParam("search", trimmed);
+    }
+  }, [debouncedSearch, searchParams, updateFilterParam]);
+
+  const hasActiveFilters = Boolean(search.trim() || stageFilter || dateFrom || dateTo);
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setSearchParams({}, { replace: true });
+  };
 
   const {
     data,
     isLoading,
     isError,
+    refetch,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["orders", "list", { search, stageFilter, dateFrom, dateTo }],
+    queryKey: ["orders", "list", { search: debouncedSearch, stageFilter, dateFrom, dateTo }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       orderService.listOrders({
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         stage: stageFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
@@ -100,11 +138,11 @@ export function OrdersListPage(): React.ReactElement {
 
             {/* Right: Compact Stage Filter + Compact Date Range + New Order */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="w-[132px]">
+              <div className="w-[144px]">
                 <Select
                   value={stageFilter}
                   onChange={(e) => {
-                    setStageFilter(e.target.value as OrderStageKey | "");
+                    updateFilterParam("stage", e.target.value);
                   }}
                   aria-label="Filter by order stage"
                 >
@@ -118,22 +156,22 @@ export function OrdersListPage(): React.ReactElement {
               </div>
 
               <div className="flex items-center gap-1.5">
-                <div className="w-[126px]">
+                <div className="w-[152px]">
                   <DatePicker
                     value={dateFrom}
                     onChange={(v) => {
-                      setDateFrom(v);
+                      updateFilterParam("date_from", v);
                     }}
                     placeholder="From date"
                     ariaLabel="Order date from"
                   />
                 </div>
                 <span className="shrink-0 text-xs text-slate-400">to</span>
-                <div className="w-[126px]">
+                <div className="w-[152px]">
                   <DatePicker
                     value={dateTo}
                     onChange={(v) => {
-                      setDateTo(v);
+                      updateFilterParam("date_to", v);
                     }}
                     placeholder="To date"
                     ariaLabel="Order date to"
@@ -141,6 +179,19 @@ export function OrdersListPage(): React.ReactElement {
                   />
                 </div>
               </div>
+
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearAllFilters}
+                  title="Clear active filters"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Clear
+                </Button>
+              ) : null}
 
               <Button
                 onClick={() => setIsNewOrderOpen(true)}
@@ -159,9 +210,12 @@ export function OrdersListPage(): React.ReactElement {
               <Spinner label="Loading orders..." />
             </div>
           ) : isError || !data ? (
-            <p className="py-10 text-center text-sm text-red-600">
-              Unable to load orders. Please refresh the page.
-            </p>
+            <div className="py-10 text-center">
+              <p className="text-sm text-red-600">Unable to load orders.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
           ) : (
             <>
               {orders.length === 0 ? (
@@ -169,13 +223,22 @@ export function OrdersListPage(): React.ReactElement {
                   <FileSpreadsheet className="mx-auto h-7 w-7 text-slate-300" />
                   <p className="mt-2 text-sm font-medium text-slate-800">No orders found</p>
                   <p className="mt-1 text-[13px] text-slate-500">
-                    Create a new original order or adjust your search filters.
+                    {hasActiveFilters
+                      ? "No orders match the current search or date filters."
+                      : "Create a new order to get started."}
                   </p>
                   <div className="mt-4 flex justify-center gap-2">
-                    <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
-                      <FilePlus2 className="h-3.5 w-3.5" />
-                      Create First Order
-                    </Button>
+                    {hasActiveFilters ? (
+                      <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Clear Filters
+                      </Button>
+                    ) : (
+                      <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
+                        <FilePlus2 className="h-3.5 w-3.5" />
+                        Create First Order
+                      </Button>
+                    )}
                   </div>
                 </div>
               ) : (

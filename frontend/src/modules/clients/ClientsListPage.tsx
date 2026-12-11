@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
 import { ApiClientError } from "@/services/apiClient";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function ClientsListPage(): React.ReactElement {
   const addToast = useUiShellStore((state) => state.addToast);
 
   const [searchQuery, setSearchQuery] = React.useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 220);
   const [archiveFilter, setArchiveFilter] = React.useState<"active" | "all" | "archived">("active");
 
   // Create client drawer state
@@ -60,15 +62,16 @@ export function ClientsListPage(): React.ReactElement {
     data,
     isLoading,
     isError,
+    refetch,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["clients", "list", { search: searchQuery, archiveFilter }],
+    queryKey: ["clients", "list", { search: debouncedSearch, archiveFilter }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       clientService.listClients({
-        search: searchQuery.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         include_archived: archiveFilter === "all" ? true : undefined,
         is_archived:
           archiveFilter === "archived" ? true : archiveFilter === "active" ? false : undefined,
@@ -209,9 +212,12 @@ export function ClientsListPage(): React.ReactElement {
               <Spinner label="Loading clients directory..." />
             </div>
           ) : isError || !data ? (
-            <p className="py-10 text-center text-sm text-red-600">
-              Unable to load clients directory. Please refresh.
-            </p>
+            <div className="py-10 text-center">
+              <p className="text-sm text-red-600">Unable to load clients directory.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
           ) : (
             <>
               {clients.length === 0 ? (

@@ -110,7 +110,16 @@ export function SettingsPage(): React.ReactElement {
                   <p className="text-[11.5px] text-slate-500">Primary store</p>
                 </div>
               </div>
-              <Badge dot variant={health?.checks.database === "connected" ? "success" : "destructive"}>
+              <Badge
+                dot
+                variant={
+                  health?.checks.database === "connected"
+                    ? "success"
+                    : !health
+                      ? "neutral"
+                      : "destructive"
+                }
+              >
                 {health?.checks.database || "checking"}
               </Badge>
             </div>

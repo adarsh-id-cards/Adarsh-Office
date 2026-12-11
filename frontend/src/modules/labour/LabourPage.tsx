@@ -18,6 +18,7 @@ import { GiveMaterialDrawer, type MaterialPrefill } from "@/modules/labour/GiveM
 import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { formatDateTimeIST, formatElapsedDuration } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +60,7 @@ export function LabourPage(): React.ReactElement {
   const addToast = useUiShellStore((s) => s.addToast);
 
   const [search, setSearch] = React.useState("");
+  const debouncedSearch = useDebouncedValue(search, 220);
 
   // Add / Edit Labourer modal state
   const [isFormOpen, setIsFormOpen] = React.useState(false);
@@ -75,11 +77,16 @@ export function LabourPage(): React.ReactElement {
     prefill?: MaterialPrefill;
   } | null>(null);
 
-  const { data: labourersData, isLoading } = useQuery({
-    queryKey: ["labourers", { search }],
+  const {
+    data: labourersData,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["labourers", { search: debouncedSearch }],
     queryFn: () =>
       labourService.listLabourers({
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
       }),
   });
 
@@ -220,6 +227,13 @@ export function LabourPage(): React.ReactElement {
           {isLoading ? (
             <div className="py-10 text-center">
               <Spinner label="Loading labourers..." />
+            </div>
+          ) : isError ? (
+            <div className="py-10 text-center">
+              <p className="text-sm text-red-600">Unable to load labourers.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+                Retry
+              </Button>
             </div>
           ) : labourers.length === 0 ? (
             <div className="py-12 text-center">

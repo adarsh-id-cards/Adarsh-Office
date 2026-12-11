@@ -103,12 +103,28 @@ export function SidebarNav(): React.ReactElement {
     </div>
   );
 
+  React.useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileSidebarOpen, setMobileSidebarOpen]);
+
   return (
     <>
       <aside className="hidden w-[168px] shrink-0 lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
-        <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-40 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMobileSidebarOpen(false)}

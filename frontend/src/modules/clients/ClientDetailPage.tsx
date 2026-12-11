@@ -80,6 +80,9 @@ export function ClientDetailPage(): React.ReactElement {
       clientService.updateClient(clientId!, payload),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      void queryClient.invalidateQueries({ queryKey: ["global-search"] });
       addToast({
         title: "Client Updated",
         description: `Updated record for '${updated.name}'.`,
@@ -371,7 +374,10 @@ export function ClientDetailPage(): React.ReactElement {
           className="space-y-4"
         >
           {renameError ? (
-            <div className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
+            <div
+              role="alert"
+              className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700"
+            >
               {renameError}
             </div>
           ) : null}
@@ -383,7 +389,7 @@ export function ClientDetailPage(): React.ReactElement {
             />
           </FormField>
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
-            <Button variant="outline" onClick={() => setIsRenameOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setIsRenameOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={updateMutation.isPending}>

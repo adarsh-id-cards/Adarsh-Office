@@ -17,7 +17,6 @@ import {
 import { cn } from "@/lib/utils";
 import { productionService } from "@/services/productionService";
 import { useUiShellStore } from "@/hooks/useToastStore";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import {
@@ -242,14 +241,15 @@ export function OrderItemWorkflowTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-9 px-2 text-center">#</TableHead>
-            <TableHead className="min-w-[155px] px-2.5">Item</TableHead>
-            <TableHead className="px-2 text-right">Ordered</TableHead>
-            <TableHead className="px-2 text-center">1. Printing</TableHead>
-            <TableHead className="px-2 text-center">2. Making</TableHead>
-            <TableHead className="px-2 text-center">3. Dispatch</TableHead>
-            <TableHead className="px-2 text-right">Gone / In Office</TableHead>
-            <TableHead className="w-20 px-2.5 text-right">Details</TableHead>
+            <TableHead className="w-10 px-3 text-left">#</TableHead>
+            <TableHead className="min-w-[130px] px-3 text-left">Item</TableHead>
+            <TableHead className="min-w-[155px] px-3 text-left">Specs / Size</TableHead>
+            <TableHead className="px-3 text-left">Ordered</TableHead>
+            <TableHead className="px-3 text-center">1. Printing</TableHead>
+            <TableHead className="px-3 text-center">2. Making</TableHead>
+            <TableHead className="px-3 text-center">3. Dispatch</TableHead>
+            <TableHead className="px-3 text-left">Gone / In Office</TableHead>
+            <TableHead className="w-24 px-3 text-center">Details</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -298,67 +298,57 @@ export function OrderItemWorkflowTable({
                   )}
                 >
                   {/* # */}
-                  <TableCell className="w-10 px-2 text-center">
+                  <TableCell className="w-10 px-3 text-left">
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] bg-slate-100 text-xs font-bold text-slate-700">
                       {item.line_number}
                     </span>
                   </TableCell>
 
-                  {/* Item & Specs */}
-                  <TableCell className="px-3">
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold text-slate-900">
-                          {item.item_name}
-                        </span>
-                        <Badge
-                          variant="neutral"
-                          className={cn(
-                            "h-4 px-1.5 py-0 text-[10px] font-semibold",
-                            isCard
-                              ? "border-indigo-200/80 bg-indigo-50 text-indigo-700"
-                              : "border-purple-200/80 bg-purple-50 text-purple-700",
-                          )}
-                        >
-                          {isCard ? (
-                            <CreditCard className="mr-1 inline h-2.5 w-2.5" />
-                          ) : (
-                            <Ribbon className="mr-1 inline h-2.5 w-2.5" />
-                          )}
-                          {isCard ? "ID Card" : "Lanyard"}
-                        </Badge>
-                      </div>
+                  {/* Item */}
+                  <TableCell className="px-3 text-left">
+                    <div className="flex items-center gap-2">
+                      {isCard ? (
+                        <CreditCard className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      ) : (
+                        <Ribbon className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+                      )}
+                      <span className="text-sm font-semibold text-slate-900">
+                        {item.item_name}
+                      </span>
+                    </div>
+                  </TableCell>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                        <span className="max-w-[210px] truncate">
-                          {isCard ? (
-                            <>
-                              {item.card_orientation_label} &bull; {item.card_printing_label}
-                              {item.holder_requirement !== "not_selected" &&
-                                item.holder_requirement !== "not_required" &&
-                                ` • ${item.holder_requirement_label}`}
-                            </>
-                          ) : (
-                            <>
-                              {item.lanyard_size_option_detail?.name || "16 mm"}
-                              {item.hook_requirement !== "not_required" &&
-                                item.hook_requirement !== "not_selected" &&
-                                ` • ${item.hook_requirement_label}`}
-                            </>
-                          )}
+                  {/* Specs / Size */}
+                  <TableCell className="px-3 text-left">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                      <span>
+                        {isCard ? (
+                          <>
+                            {item.card_orientation_label} &bull; {item.card_printing_label}
+                            {item.holder_requirement !== "not_selected" &&
+                              item.holder_requirement !== "not_required" &&
+                              ` • ${item.holder_option_detail?.name || item.holder_requirement_label}`}
+                          </>
+                        ) : (
+                          <>
+                            {item.lanyard_size_option_detail?.name || "16 mm"}
+                            {item.hook_requirement !== "not_required" &&
+                              item.hook_requirement !== "not_selected" &&
+                              ` • ${item.hook_option_detail?.name || item.hook_requirement_label}`}
+                          </>
+                        )}
+                      </span>
+                      {(item.allocated_from_surplus_quantity ?? 0) > 0 ? (
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10.5px] font-medium text-blue-700">
+                          {item.allocated_from_surplus_quantity} from{" "}
+                          {order.original_order_number || "prev"}
                         </span>
-                        {(item.allocated_from_surplus_quantity ?? 0) > 0 ? (
-                          <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10.5px] font-medium text-blue-700">
-                            {item.allocated_from_surplus_quantity} from{" "}
-                            {order.original_order_number || "prev"}
-                          </span>
-                        ) : null}
-                      </div>
+                      ) : null}
                     </div>
                   </TableCell>
 
                   {/* Ordered Qty */}
-                  <TableCell className="px-3 text-right text-[13px] font-semibold text-slate-900 tabular-nums">
+                  <TableCell className="px-3 text-left text-[13px] font-semibold text-slate-900 tabular-nums">
                     {item.ordered_quantity.toLocaleString("en-IN")}
                   </TableCell>
 
@@ -724,7 +714,7 @@ export function OrderItemWorkflowTable({
                   </TableCell>
 
                   {/* Gone / Remaining in Office */}
-                  <TableCell className="px-2 text-right whitespace-nowrap">
+                  <TableCell className="px-3 text-left whitespace-nowrap">
                     <div className="space-y-0.5 text-xs tabular-nums">
                       <p
                         className={cn(
@@ -755,7 +745,7 @@ export function OrderItemWorkflowTable({
                   </TableCell>
 
                   {/* Details */}
-                  <TableCell className="w-24 px-2.5 text-right">
+                  <TableCell className="w-24 px-3 text-center">
                     {job ? (
                       <Button
                         size="sm"

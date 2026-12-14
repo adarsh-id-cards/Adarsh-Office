@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   FilePlus2,
   FileSpreadsheet,
   RotateCcw,
@@ -258,20 +259,31 @@ export function OrdersListPage(): React.ReactElement {
                 >
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="px-4">Order #</TableHead>
-                    <TableHead className="px-2.5">Client</TableHead>
-                    <TableHead className="px-2.5">Date</TableHead>
-                    <TableHead className="px-2.5">Items</TableHead>
-                    <TableHead className="px-2.5 text-right">Qty</TableHead>
-                    <TableHead className="px-2.5 text-right">Shipped</TableHead>
-                    <TableHead className="px-2.5">Stage</TableHead>
-                    <TableHead className="px-4 text-right">Action</TableHead>
+                    <TableHead className="px-4 text-left">Order #</TableHead>
+                    <TableHead className="px-3 text-left">Client</TableHead>
+                    <TableHead className="px-3 text-left">Date</TableHead>
+                    <TableHead className="px-3 text-left">Items</TableHead>
+                    <TableHead className="px-3 text-left">Qty</TableHead>
+                    <TableHead className="px-3 text-left">Shipped</TableHead>
+                    <TableHead className="px-3 text-center">Stage</TableHead>
+                    <TableHead className="px-4 text-center">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.map((order) => (
+                  {orders.map((order) => {
+                    const isActionableStage =
+                      order.status !== "cancelled" &&
+                      order.status !== "draft" &&
+                      order.stage_key !== "completed";
+                    const nextStepUrl =
+                      order.stage_key === "ready_to_dispatch" ||
+                      order.stage_key === "partial_dispatch"
+                        ? `/orders/${order.id}?tab=dispatch`
+                        : `/orders/${order.id}?tab=production`;
+
+                    return (
                     <TableRow key={order.id}>
-                      <TableCell className="px-4 whitespace-nowrap">
+                      <TableCell className="px-4 text-left whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
                           className="font-semibold text-blue-600 tabular-nums hover:underline"
@@ -290,16 +302,16 @@ export function OrdersListPage(): React.ReactElement {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="px-2.5">
+                      <TableCell className="px-3 text-left">
                         <Link
                           to={`/clients/${order.client}`}
-                          className="block max-w-[165px] truncate font-medium text-slate-900 hover:text-blue-600 hover:underline"
+                          className="block max-w-[175px] truncate font-medium text-slate-900 hover:text-blue-600 hover:underline"
                           title={order.client_name}
                         >
                           {order.client_name}
                         </Link>
                       </TableCell>
-                      <TableCell className="px-2.5 whitespace-nowrap text-[13px] text-slate-600">
+                      <TableCell className="px-3 text-left whitespace-nowrap text-[13px] text-slate-600">
                         <div>{formatShortDate(order.order_date)}</div>
                         {order.expected_completion_date ? (
                           <div className="text-[11.5px] text-slate-400">
@@ -307,38 +319,64 @@ export function OrdersListPage(): React.ReactElement {
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="px-2.5 text-[12.5px] text-slate-700">
-                        {order.items_summary.length === 1 ? (
-                          <span className="font-medium text-slate-800">
-                            {order.items_summary[0]!.item_name}
-                          </span>
-                        ) : (
-                          <div className="space-y-0.5 max-w-[195px]">
+                      <TableCell className="px-3 text-left text-[12.5px] text-slate-800">
+                        <div className="space-y-1">
+                          {order.items_summary.map((item) => (
+                            <div key={item.id} className="leading-5 font-medium text-slate-800">
+                              {item.item_name}
+                            </div>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 text-left font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        {order.items_summary.length > 0 ? (
+                          <div className="space-y-1">
                             {order.items_summary.map((item) => (
-                              <div key={item.id} className="flex items-center justify-between gap-2">
-                                <span className="truncate font-medium text-slate-800">
-                                  {item.item_name}
-                                </span>
-                                <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums">
-                                  {item.ordered_quantity.toLocaleString("en-IN")}
-                                </span>
+                              <div key={item.id} className="leading-5">
+                                {item.ordered_quantity.toLocaleString("en-IN")}
                               </div>
                             ))}
                           </div>
+                        ) : (
+                          order.total_ordered_quantity.toLocaleString("en-IN")
                         )}
                       </TableCell>
-                      <TableCell className="px-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                        {order.total_ordered_quantity.toLocaleString("en-IN")}
+                      <TableCell className="px-3 text-left text-slate-600 tabular-nums whitespace-nowrap">
+                        {order.items_summary.length > 0 ? (
+                          <div className="space-y-1">
+                            {order.items_summary.map((item) => (
+                              <div key={item.id} className="leading-5">
+                                {item.dispatched_quantity.toLocaleString("en-IN")}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          order.total_dispatched_quantity.toLocaleString("en-IN")
+                        )}
                       </TableCell>
-                      <TableCell className="px-2.5 text-right text-slate-600 tabular-nums whitespace-nowrap">
-                        {order.total_dispatched_quantity.toLocaleString("en-IN")}
+                      <TableCell className="px-3 text-center whitespace-nowrap">
+                        {isActionableStage ? (
+                          <Link
+                            to={nextStepUrl}
+                            title="Open next active step"
+                            className="inline-flex items-center gap-1 rounded-[4px] transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+                          >
+                            <Badge
+                              dot
+                              variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
+                              className="cursor-pointer pr-1.5 hover:brightness-95"
+                            >
+                              <span>{order.stage_label || order.status_label}</span>
+                              <ArrowRight className="h-3 w-3 opacity-70" />
+                            </Badge>
+                          </Link>
+                        ) : (
+                          <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                            {order.stage_label || order.status_label}
+                          </Badge>
+                        )}
                       </TableCell>
-                      <TableCell className="px-2.5 whitespace-nowrap">
-                        <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
-                          {order.stage_label || order.status_label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="px-4 text-right whitespace-nowrap">
+                      <TableCell className="px-4 text-center whitespace-nowrap">
                         <Link
                           to={`/orders/${order.id}`}
                           className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
@@ -347,7 +385,8 @@ export function OrdersListPage(): React.ReactElement {
                         </Link>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
               )}

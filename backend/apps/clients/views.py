@@ -1,6 +1,6 @@
 """Views for Client directory, search/autocomplete, profile, and archival."""
 from django.db import transaction
-from django.db.models import Count, Max, Q, QuerySet, Sum, Value
+from django.db.models import Count, Max, Prefetch, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
@@ -28,11 +28,20 @@ def _parse_bool_param(raw: str | None, param_name: str) -> bool | None:
 
 def annotate_client_metrics(queryset: QuerySet[Client]) -> QuerySet[Client]:
     """Annotate client queryset with order counts, last order date, and item quantity totals."""
+    from apps.orders.models import Order
+
     active_items_filter = ~Q(orders__status="cancelled")
     orig_items_filter = active_items_filter & Q(orders__order_type="original")
     repl_items_filter = active_items_filter & Q(orders__order_type="replacement")
 
-    return queryset.annotate(
+    return queryset.prefetch_related(
+        Prefetch(
+            "orders",
+            queryset=Order.objects.only("id", "client_id", "order_number", "order_date", "status").order_by(
+                "-order_date", "-created_at"
+            ),
+        )
+    ).annotate(
         order_count=Count("orders", distinct=True),
         active_order_count=Count(
             "orders",

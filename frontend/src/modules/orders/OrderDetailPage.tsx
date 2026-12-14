@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   ExternalLink,
   RefreshCw,
@@ -201,59 +202,140 @@ export function OrderDetailPage(): React.ReactElement {
   }
 
   const isCancelled = order.status === "cancelled";
+  const canAdvanceStage =
+    !isCancelled && order.status !== "draft" && order.stage_key !== "completed";
+
+  const handleStageAdvance = () => {
+    if (!canAdvanceStage || order.items.length === 0) return;
+    if (order.stage_key === "ready_to_dispatch" || order.stage_key === "partial_dispatch") {
+      const dispatchItem =
+        order.items.find((it) => it.remaining_quantity > 0 && it.production_job?.is_ready_for_dispatch) ||
+        order.items[0]!;
+      setEditingItem(dispatchItem);
+      setEditDispatchedQtyText(String(dispatchItem.dispatched_quantity));
+      setItemQtyError(null);
+      return;
+    }
+    const nextItem =
+      order.items.find((it) => !it.production_job?.is_production_completed) || order.items[0]!;
+    toggleItemExpansion(nextItem.line_number);
+  };
 
   return (
-    <div className="space-y-5">
-      {/* 1. COMPACT WORKFLOW HEADER */}
-      <div className="flex flex-col justify-between gap-3 pb-1 sm:flex-row sm:items-end">
-        <div>
-          <Link
-            to="/orders"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Orders Directory
-          </Link>
+    <div className="space-y-4">
+      {/* 1. STRUCTURED ORDER HEADER CARD */}
+      <Card>
+        <CardContent className="p-4 sm:px-5 sm:py-4">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Link
+                  to="/orders"
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Orders
+                </Link>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-slate-900 tabular-nums">
-              {order.order_number}
-            </h1>
-            <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
-              {order.stage_label || order.status_label}
-            </Badge>
+                <h1 className="text-xl font-bold tracking-[-0.02em] text-slate-900 tabular-nums sm:text-2xl">
+                  {order.order_number}
+                </h1>
+
+                {canAdvanceStage ? (
+                  <button
+                    type="button"
+                    onClick={handleStageAdvance}
+                    title="Open current active step"
+                    className="inline-flex items-center rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+                  >
+                    <Badge
+                      dot
+                      variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
+                      className="cursor-pointer pr-1.5 hover:brightness-95"
+                    >
+                      <span>{order.stage_label || order.status_label}</span>
+                      <ArrowRight className="h-3 w-3 opacity-70" />
+                    </Badge>
+                  </button>
+                ) : (
+                  <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                    {order.stage_label || order.status_label}
+                  </Badge>
+                )}
+
+                {order.status === "draft" ? (
+                  <Button
+                    size="sm"
+                    onClick={() => confirmMutation.mutate()}
+                    disabled={confirmMutation.isPending}
+                    data-testid="confirm-order-btn"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Confirm Order
+                  </Button>
+                ) : null}
+              </div>
+
+              <p className="text-[13px] text-slate-500">
+                Client:{" "}
+                <Link
+                  to={`/clients/${order.client}`}
+                  className="font-semibold text-slate-800 hover:text-blue-600 hover:underline"
+                >
+                  {order.client_name}
+                </Link>
+                {" · "}
+                Order Date:{" "}
+                <span className="font-medium text-slate-700">{formatShortDate(order.order_date)}</span>
+                {order.expected_completion_date ? (
+                  <>
+                    {" · "}
+                    Due:{" "}
+                    <span className="font-medium text-slate-700">
+                      {formatShortDate(order.expected_completion_date)}
+                    </span>
+                  </>
+                ) : null}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:shrink-0">
+              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                  Items
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                  {order.items.length}
+                </p>
+              </div>
+              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                  Total Qty
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                  {order.total_ordered_quantity.toLocaleString("en-IN")}
+                </p>
+              </div>
+              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                  Shipped
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                  {order.total_dispatched_quantity.toLocaleString("en-IN")}
+                </p>
+              </div>
+              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                  Pending
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                  {order.total_remaining_quantity.toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
           </div>
-
-          <p className="mt-1 text-[13px] text-slate-500">
-            Client{" "}
-            <Link
-              to={`/clients/${order.client}`}
-              className="font-medium text-slate-800 hover:text-blue-600 hover:underline"
-            >
-              {order.client_name}
-            </Link>{" "}
-            &middot; Ordered {formatShortDate(order.order_date)}
-            {order.expected_completion_date ? (
-              <> &middot; Due {formatShortDate(order.expected_completion_date)}</>
-            ) : null}
-          </p>
-        </div>
-
-        {/* Header Right: Confirm Draft only */}
-        {order.status === "draft" ? (
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => confirmMutation.mutate()}
-              disabled={confirmMutation.isPending}
-              data-testid="confirm-order-btn"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Confirm Order
-            </Button>
-          </div>
-        ) : null}
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Continuation or Cancellation Banners */}
       {order.original_order && order.original_order_number ? (

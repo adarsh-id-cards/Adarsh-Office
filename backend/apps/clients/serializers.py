@@ -17,6 +17,7 @@ class ClientSerializer(serializers.ModelSerializer):
     total_replacement_ordered_quantity = serializers.IntegerField(read_only=True, default=0)
     total_ordered_quantity = serializers.IntegerField(read_only=True, default=0)
     total_dispatched_quantity = serializers.IntegerField(read_only=True, default=0)
+    recent_orders = serializers.SerializerMethodField()
 
     class Meta:
         model = Client
@@ -37,6 +38,7 @@ class ClientSerializer(serializers.ModelSerializer):
             "total_replacement_ordered_quantity",
             "total_ordered_quantity",
             "total_dispatched_quantity",
+            "recent_orders",
             "created_at",
             "updated_at",
         ]
@@ -56,8 +58,25 @@ class ClientSerializer(serializers.ModelSerializer):
             "total_replacement_ordered_quantity",
             "total_ordered_quantity",
             "total_dispatched_quantity",
+            "recent_orders",
             "created_at",
             "updated_at",
+        ]
+
+    def get_recent_orders(self, obj: Client) -> list[dict]:
+        prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("orders")
+        orders = (
+            list(prefetched)[:4]
+            if prefetched is not None
+            else list(obj.orders.order_by("-order_date", "-created_at")[:4])
+        )
+        return [
+            {
+                "id": str(o.id),
+                "order_number": o.order_number,
+                "status": o.status,
+            }
+            for o in orders
         ]
 
     def validate_name(self, value: str) -> str:

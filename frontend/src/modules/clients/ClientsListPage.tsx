@@ -260,18 +260,19 @@ export function ClientsListPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-5">Client Name</TableHead>
-                      <TableHead className="px-3 text-right">Orders</TableHead>
-                      <TableHead className="px-3">Last Order</TableHead>
-                      <TableHead className="px-3">Created</TableHead>
-                      <TableHead className="px-3">Status</TableHead>
-                      <TableHead className="px-5 text-right">Actions</TableHead>
+                      <TableHead className="px-5 text-left">Client Name</TableHead>
+                      <TableHead className="px-3 text-left">Order #</TableHead>
+                      <TableHead className="px-3 text-left">Orders</TableHead>
+                      <TableHead className="px-3 text-left">Last Order</TableHead>
+                      <TableHead className="px-3 text-left">Created</TableHead>
+                      <TableHead className="px-3 text-center">Status</TableHead>
+                      <TableHead className="px-5 text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {clients.map((client) => (
                     <TableRow key={client.id}>
-                      <TableCell className="px-5">
+                      <TableCell className="px-5 text-left">
                         <Link
                           to={`/clients/${client.id}`}
                           className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
@@ -279,22 +280,47 @@ export function ClientsListPage(): React.ReactElement {
                           {client.name}
                         </Link>
                       </TableCell>
-                      <TableCell className="px-3 text-right text-[13px] tabular-nums whitespace-nowrap">
+                      <TableCell className="px-3 text-left">
+                        {client.recent_orders && client.recent_orders.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {client.recent_orders.slice(0, 3).map((ord) => (
+                              <Link
+                                key={ord.id}
+                                to={`/orders/${ord.id}`}
+                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
+                              >
+                                {ord.order_number}
+                              </Link>
+                            ))}
+                            {client.order_count > 3 ? (
+                              <Link
+                                to={`/clients/${client.id}`}
+                                className="text-[11px] font-medium text-slate-500 hover:text-slate-700"
+                              >
+                                +{client.order_count - 3}
+                              </Link>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="px-3 text-left text-[13px] tabular-nums whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{client.order_count}</span>
                       </TableCell>
-                      <TableCell className="px-3 text-[12.5px] text-slate-600 whitespace-nowrap">
+                      <TableCell className="px-3 text-left text-[12.5px] text-slate-600 whitespace-nowrap">
                         {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                       </TableCell>
-                      <TableCell className="px-3 text-[12.5px] text-slate-500 whitespace-nowrap">
+                      <TableCell className="px-3 text-left text-[12.5px] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
-                      <TableCell className="px-3 whitespace-nowrap">
+                      <TableCell className="px-3 text-center whitespace-nowrap">
                         <Badge dot variant={client.is_archived ? "warning" : "success"}>
                           {client.is_archived ? "Archived" : "Active"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="px-5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                      <TableCell className="px-5 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center justify-center gap-1.5">
                           <Link
                             to={`/clients/${client.id}`}
                             className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"

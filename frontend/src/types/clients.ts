@@ -19,6 +19,11 @@ export interface ClientRecord {
   total_replacement_ordered_quantity: number;
   total_ordered_quantity: number;
   total_dispatched_quantity: number;
+  recent_orders?: Array<{
+    id: string;
+    order_number: string;
+    status: string;
+  }>;
   created_at: string;
   updated_at: string;
 }

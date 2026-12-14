@@ -43,6 +43,8 @@ SECRET_KEY = os.getenv(
 )
 
 DEBUG = env_bool("DJANGO_DEBUG", False)
+# NOTE: Always False by default; only enabled in development.py for local test login bypass.
+AUTH_TEST_BYPASS = False
 
 ALLOWED_HOSTS = env_list(
     "DJANGO_ALLOWED_HOSTS",

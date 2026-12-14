@@ -17,7 +17,7 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from apps.audit_logs.services import record_audit_log
 from apps.labour.models import Labourer
-from apps.orders.models import ItemCategory, Order, OrderItem, OrderItemStatus, OrderStatus, OrderStatusHistory
+from apps.orders.models import ItemCategory, OrderItem, OrderItemStatus, OrderStatus, OrderStatusHistory
 
 from .models import (
     AssemblyStatus,

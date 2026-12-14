@@ -247,3 +247,20 @@ class TestAccountsAndAuthentication:
         )
         assert res.status_code == status.HTTP_200_OK
         assert "audit_logs.view" in res.json()["user"]["permissions"]
+
+    def test_auth_test_bypass_allows_any_rubbish_credentials_when_enabled(self, settings) -> None:
+        User.objects.create_superuser(
+            username="bypass.admin",
+            email="bypass@adarshidcards.local",
+            full_name="Bypass Admin",
+            password="RealPassword123!",
+        )
+        settings.AUTH_TEST_BYPASS = True
+        anon = APIClient()
+        res = anon.post(
+            reverse("v1:auth-login"),
+            {"username": "any_rubbish_id", "password": "any_rubbish_password"},
+            format="json",
+        )
+        assert res.status_code == status.HTTP_200_OK
+        assert res.json()["user"]["username"] == "bypass.admin"

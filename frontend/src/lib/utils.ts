@@ -50,16 +50,6 @@ export function formatShortDate(dateString: string | null | undefined): string {
   }
 }
 
-export function formatCurrentBusinessDate(date: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
-}
-
 export function formatElapsedDuration(
   startIso: string | null | undefined,
   endIso?: string | null,

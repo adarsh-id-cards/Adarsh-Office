@@ -1,4 +1,5 @@
 """Serializers for authentication and user profile endpoints."""
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
@@ -57,20 +58,44 @@ class LoginSerializer(serializers.Serializer):
     """Validate credentials for session login (accepts username or email)."""
 
     username = serializers.CharField(
-        required=True,
+        required=False,
+        allow_blank=True,
+        default="",
         trim_whitespace=True,
         help_text="Username or work email address.",
     )
     password = serializers.CharField(
-        required=True,
+        required=False,
+        allow_blank=True,
+        default="",
         write_only=True,
         style={"input_type": "password"},
         trim_whitespace=False,
     )
 
     def validate(self, attrs: dict) -> dict:
-        identifier = attrs.get("username", "").strip()
-        password = attrs.get("password", "")
+        identifier = (attrs.get("username") or "").strip()
+        password = attrs.get("password") or ""
+
+        # NOTE (TEST-MODE AUTH BYPASS):
+        # Enabled via settings.AUTH_TEST_BYPASS in config/settings/development.py for frictionless local testing.
+        # When False (production & tests), full username + password verification below runs normally.
+        if getattr(settings, "AUTH_TEST_BYPASS", False):
+            user = None
+            if identifier:
+                user = User.objects.filter(
+                    Q(username__iexact=identifier) | Q(email__iexact=identifier),
+                    is_active=True,
+                ).first()
+            if user is None:
+                user = (
+                    User.objects.filter(is_active=True, role="owner_admin").order_by("created_at").first()
+                    or User.objects.filter(is_active=True).order_by("created_at").first()
+                )
+            if user is None:
+                raise serializers.ValidationError("No active user account exists in the database.")
+            attrs["user"] = user
+            return attrs
 
         if not identifier or not password:
             raise serializers.ValidationError("Both username and password are required.")

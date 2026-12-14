@@ -14,21 +14,6 @@ class IsActiveAuthenticated(permissions.BasePermission):
         return bool(user and user.is_authenticated and user.is_active)
 
 
-class IsOwnerAdmin(permissions.BasePermission):
-    """Allow access only to authenticated users with the Owner / Admin role."""
-
-    message = "This action requires Owner / Admin privileges."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and getattr(user, "is_owner_admin", False)
-        )
-
-
 class HasModulePermission(permissions.BasePermission):
     """Verify the authenticated user possesses the view's `required_permission` code."""
 

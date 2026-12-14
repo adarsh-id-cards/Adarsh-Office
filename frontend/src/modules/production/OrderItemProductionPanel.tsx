@@ -21,6 +21,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { labourService } from "@/services/labourService";
+import { orderService } from "@/services/orderService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
@@ -83,6 +84,10 @@ export function OrderItemProductionPanel({
   const [makingQty, setMakingQty] = React.useState(0);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = React.useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
+
+  // Step 3: Dispatch state
+  const [dispatchQtyText, setDispatchQtyText] = React.useState("0");
+  const [dispatchError, setDispatchError] = React.useState<string | null>(null);
 
   // One-step-at-a-time progression state
   const [activeStep, setActiveStep] = React.useState<"printing" | "making" | "dispatch">("printing");
@@ -177,12 +182,15 @@ export function OrderItemProductionPanel({
         ? job.completed_assembly_quantity
         : job.required_quantity,
     );
+    setDispatchQtyText(String(job.item.dispatched_quantity));
+    setDispatchError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.id, job?.printing_runs.length, job?.planned_batches, job?.successful_printed_quantity, job?.printing_status, job?.making_location, job?.making_status, job?.is_production_completed]);
+  }, [job?.id, job?.printing_runs.length, job?.planned_batches, job?.successful_printed_quantity, job?.printing_status, job?.making_location, job?.making_status, job?.is_production_completed, job?.item.dispatched_quantity]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["production"] });
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["clients"] });
     void queryClient.invalidateQueries({ queryKey: ["labourers"] });
     void queryClient.invalidateQueries({ queryKey: ["labour"] });
   };
@@ -283,6 +291,29 @@ export function OrderItemProductionPanel({
       addToast({ title: "Printing Run Completed", variant: "success" });
     },
     onError: handleMutationError,
+  });
+
+  // --- Step 3: Dispatch Quantity Mutation ---
+  const updateDispatchMutation = useMutation({
+    mutationFn: (dispatchedQty: number) =>
+      orderService.updateOrderItemQuantities(job!.item.id, {
+        dispatched_quantity: dispatchedQty,
+      }),
+    onSuccess: (updatedItem) => {
+      setActionError(null);
+      setDispatchError(null);
+      invalidateAll();
+      addToast({
+        title: "Dispatched Quantity Updated",
+        description: `Recorded ${updatedItem.dispatched_quantity.toLocaleString("en-IN")} pcs dispatched for ${updatedItem.item_name}.`,
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      setDispatchError(
+        err instanceof ApiClientError ? err.message : "Could not update dispatched quantity.",
+      );
+    },
   });
 
   // --- Step 2: Making (In Office / By Labour) Mutation ---
@@ -1120,14 +1151,16 @@ export function OrderItemProductionPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <PackageCheck className="h-4 w-4 text-emerald-700" />
-              Ready for Dispatch
+              Dispatch & Delivery
             </CardTitle>
-            <Badge variant="success">
-              {job.item.remaining_quantity === 0 ? "Dispatched in Full" : "Ready"}
+            <Badge variant={job.item.remaining_quantity === 0 ? "success" : "info"}>
+              {job.item.remaining_quantity === 0
+                ? "Dispatched in Full"
+                : `${job.item.remaining_quantity.toLocaleString("en-IN")} pcs pending`}
             </Badge>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs">
             <div className="space-y-1">
               <p className="font-semibold text-emerald-950">
@@ -1142,8 +1175,8 @@ export function OrderItemProductionPanel({
                 Completed {formatDateTimeIST(job.making_completed_at || job.production_completed_at)}
                 {" · "}
                 {job.item.remaining_quantity === 0
-                  ? "All pieces have been dispatched."
-                  : `${job.item.remaining_quantity.toLocaleString("en-IN")} pcs ready to dispatch from the Orders table.`}
+                  ? "All ordered pieces have been dispatched."
+                  : `${job.item.remaining_quantity.toLocaleString("en-IN")} pcs ready to dispatch.`}
               </p>
             </div>
             {job.item.dispatched_quantity === 0 && canManageProduction ? (
@@ -1163,6 +1196,81 @@ export function OrderItemProductionPanel({
               </Button>
             ) : null}
           </div>
+
+          {canManageProduction && job.item.order_status !== "cancelled" && job.item.order_status !== "draft" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setDispatchError(null);
+                const trimmed = dispatchQtyText.trim();
+                if (!trimmed) {
+                  setDispatchError("Enter a dispatched quantity (0 or greater).");
+                  return;
+                }
+                const parsed = Number.parseInt(trimmed, 10);
+                if (!Number.isFinite(parsed) || parsed < 0) {
+                  setDispatchError("Quantity must be 0 or greater.");
+                  return;
+                }
+                if (parsed > job.item.ordered_quantity) {
+                  setDispatchError(
+                    `Dispatched quantity cannot exceed ordered quantity (${job.item.ordered_quantity}).`,
+                  );
+                  return;
+                }
+                updateDispatchMutation.mutate(parsed);
+              }}
+              className="rounded-[6px] border border-slate-200 bg-slate-50/70 p-3.5"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="w-full max-w-xs">
+                  <FormField
+                    id={`inline-dispatched-qty-${job.id}`}
+                    label={`Dispatched Quantity (of ${job.item.ordered_quantity.toLocaleString("en-IN")} pcs)`}
+                    error={dispatchError || undefined}
+                  >
+                    <Input
+                      id={`inline-dispatched-qty-${job.id}`}
+                      type="number"
+                      min={0}
+                      max={job.item.ordered_quantity}
+                      value={dispatchQtyText}
+                      onChange={(e) => {
+                        setDispatchError(null);
+                        setDispatchQtyText(e.target.value);
+                      }}
+                    />
+                  </FormField>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {job.item.dispatched_quantity < job.item.ordered_quantity ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={updateDispatchMutation.isPending}
+                      onClick={() => {
+                        setDispatchError(null);
+                        setDispatchQtyText(String(job.item.ordered_quantity));
+                        updateDispatchMutation.mutate(job.item.ordered_quantity);
+                      }}
+                    >
+                      <PackageCheck className="h-3.5 w-3.5" />
+                      Dispatch All ({job.item.ordered_quantity.toLocaleString("en-IN")})
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={updateDispatchMutation.isPending}
+                  >
+                    Save Dispatch
+                  </Button>
+                </div>
+              </div>
+            </form>
+          ) : null}
         </CardContent>
       </Card>
       ) : null}

@@ -5,8 +5,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  CreditCard,
   ExternalLink,
   RefreshCw,
+  Tag,
 } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { ApiClientError } from "@/services/apiClient";
@@ -14,13 +16,58 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Drawer } from "@/components/ui/drawer";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { FormField } from "@/components/forms/FormField";
-import { formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
-import { OrderItemWorkflowTable } from "@/modules/orders/OrderItemWorkflowTable";
+import { cn, formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
+import { OrderItemProductionPanel } from "@/modules/production/OrderItemProductionPanel";
 import type { OrderItemRecord } from "@/types/orders";
+
+function formatItemSpecs(item: OrderItemRecord): string {
+  const parts: string[] = [];
+  if (item.category === "id_card") {
+    if (item.card_orientation_label) parts.push(item.card_orientation_label);
+    if (item.card_printing_label) parts.push(item.card_printing_label);
+    const cardType = item.card_type_custom_name || item.card_type_option_detail?.name;
+    if (cardType) parts.push(cardType);
+    if (item.holder_option_detail?.name) {
+      parts.push(item.holder_option_detail.name);
+    } else if (item.holder_requirement === "required") {
+      parts.push("Holder");
+    }
+  } else {
+    if (item.lanyard_size_option_detail?.name) parts.push(item.lanyard_size_option_detail.name);
+    if (item.hook_option_detail?.name) {
+      parts.push(item.hook_option_detail.name);
+    } else if (item.hook_requirement === "required") {
+      parts.push("Hook");
+    }
+  }
+  return parts.join(" • ");
+}
+
+function getItemStageBadge(
+  item: OrderItemRecord,
+): { label: string; variant: React.ComponentProps<typeof Badge>["variant"] } {
+  const job = item.production_job;
+  if (!job) {
+    return { label: item.status_label || "Pending", variant: "neutral" };
+  }
+  if (job.is_ready_for_dispatch) {
+    if (item.remaining_quantity === 0) {
+      return { label: "Dispatched", variant: "success" };
+    }
+    return { label: "Ready to Dispatch", variant: "info" };
+  }
+  if (job.making_status === "in_progress") {
+    return { label: "At Making", variant: "info" };
+  }
+  if (job.printing_status === "completed") {
+    return { label: "Printed", variant: "success" };
+  }
+  if (job.printing_status === "in_progress" || job.printing_status === "partially_printed") {
+    return { label: "Printing", variant: "warning" };
+  }
+  return { label: "In Queue", variant: "neutral" };
+}
 
 export function OrderDetailPage(): React.ReactElement {
   const { orderId } = useParams<{ orderId: string }>();
@@ -29,21 +76,8 @@ export function OrderDetailPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
-  const initialItem = searchParams.get("item") || "";
-
-  // Set of item line numbers that have their inline production panel expanded
-  const [expandedItemLines, setExpandedItemLines] = React.useState<Record<number, boolean>>(() => {
-    const lineNum = initialItem ? parseInt(initialItem, 10) : NaN;
-    if (!isNaN(lineNum)) {
-      return { [lineNum]: true };
-    }
-    return {};
-  });
-
-  // Dispatch dialog state
-  const [editingItem, setEditingItem] = React.useState<OrderItemRecord | null>(null);
-  const [editDispatchedQtyText, setEditDispatchedQtyText] = React.useState("0");
-  const [itemQtyError, setItemQtyError] = React.useState<string | null>(null);
+  const [selectedItemId, setSelectedItemId] = React.useState<string | null>(null);
+  const workspaceRef = React.useRef<HTMLDivElement>(null);
 
   const {
     data: order,
@@ -55,76 +89,33 @@ export function OrderDetailPage(): React.ReactElement {
     enabled: Boolean(orderId),
   });
 
-  const handledDispatchItemRef = React.useRef<string | null>(null);
-  const handledProductionItemRef = React.useRef<string | null>(null);
-
-  // Handle URL sync (one-shot per URL param change so refetches never re-open a closed drawer)
+  // Sync selected item with ?item= param or default to first item
   React.useEffect(() => {
-    const tabParam = searchParams.get("tab");
+    if (!order?.items?.length) return;
     const itemParam = searchParams.get("item");
-    if (!itemParam && tabParam !== "production") {
-      handledProductionItemRef.current = null;
-      return;
-    }
-    if (order?.items?.length) {
-      if (itemParam) {
-        const matching = order.items.find(
-          (i) => i.id === itemParam || String(i.line_number) === itemParam,
-        );
-        if (matching) {
-          if (
-            tabParam === "dispatch" &&
-            handledDispatchItemRef.current !== itemParam &&
-            order.status !== "cancelled" &&
-            order.status !== "draft"
-          ) {
-            handledDispatchItemRef.current = itemParam;
-            setEditingItem(matching);
-            setEditDispatchedQtyText(String(matching.dispatched_quantity));
-          } else if (
-            tabParam !== "dispatch" &&
-            handledProductionItemRef.current !== itemParam
-          ) {
-            handledProductionItemRef.current = itemParam;
-            setExpandedItemLines({ [matching.line_number]: true });
-          }
-        }
-      } else if (tabParam === "production" && handledProductionItemRef.current !== "__first__") {
-        const firstLine = order.items[0]?.line_number;
-        if (firstLine !== undefined) {
-          handledProductionItemRef.current = "__first__";
-          setExpandedItemLines((prev) =>
-            Object.keys(prev).length === 0 ? { [firstLine]: true } : prev,
-          );
-        }
+    if (itemParam) {
+      const matching = order.items.find(
+        (i) => i.id === itemParam || String(i.line_number) === itemParam,
+      );
+      if (matching) {
+        setSelectedItemId(matching.id);
+        return;
       }
     }
-  }, [searchParams, order?.items, order?.status]);
+    setSelectedItemId((prev) => {
+      if (prev && order.items.some((i) => i.id === prev)) return prev;
+      return order.items[0]!.id;
+    });
+  }, [order?.items, searchParams]);
 
-  const toggleItemExpansion = (lineNumber: number) => {
-    const isCurrentlyExpanded = Boolean(expandedItemLines[lineNumber]);
-    const willBeOpen = !isCurrentlyExpanded;
-
-    const item = order?.items?.find((i) => i.line_number === lineNumber);
-    const itemKey = item ? item.id : String(lineNumber);
-
+  const selectItem = (item: OrderItemRecord, scroll = false) => {
+    setSelectedItemId(item.id);
     const next = new URLSearchParams(searchParams);
-    if (willBeOpen) {
-      next.set("tab", "production");
-      handledProductionItemRef.current = itemKey;
-      if (item) next.set("item", item.id);
-    } else {
-      // Keep handledProductionItemRef set to current itemParam so background refetches
-      // occurring before React Router deletes ?item=... cannot re-open the drawer;
-      // useEffect resets it to null once URL params clear.
-      const currentParam = searchParams.get("item");
-      handledProductionItemRef.current = currentParam || itemKey;
-      next.delete("tab");
-      next.delete("item");
-    }
+    next.set("item", item.id);
     setSearchParams(next, { replace: true });
-
-    setExpandedItemLines(willBeOpen ? { [lineNumber]: true } : {});
+    if (scroll) {
+      workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   const refreshOrderQueries = () => {
@@ -151,28 +142,6 @@ export function OrderDetailPage(): React.ReactElement {
         description: err instanceof ApiClientError ? err.message : "Could not confirm order.",
         variant: "error",
       });
-    },
-  });
-
-  const updateItemQtyMutation = useMutation({
-    mutationFn: (dispatchedQty: number) =>
-      orderService.updateOrderItemQuantities(editingItem!.id, {
-        dispatched_quantity: dispatchedQty,
-      }),
-    onSuccess: (updatedItem) => {
-      refreshOrderQueries();
-      addToast({
-        title: "Dispatched Quantity Updated",
-        description: `Recorded ${updatedItem.dispatched_quantity} units dispatched for ${updatedItem.item_name}.`,
-        variant: "success",
-      });
-      setEditingItem(null);
-      setItemQtyError(null);
-    },
-    onError: (err) => {
-      setItemQtyError(
-        err instanceof ApiClientError ? err.message : "Could not update dispatched quantity.",
-      );
     },
   });
 
@@ -205,21 +174,25 @@ export function OrderDetailPage(): React.ReactElement {
   const canAdvanceStage =
     !isCancelled && order.status !== "draft" && order.stage_key !== "completed";
 
+  const activeItem =
+    order.items.find((item) => item.id === selectedItemId) || order.items[0] || null;
+
   const handleStageAdvance = () => {
     if (!canAdvanceStage || order.items.length === 0) return;
     if (order.stage_key === "ready_to_dispatch" || order.stage_key === "partial_dispatch") {
       const dispatchItem =
         order.items.find((it) => it.remaining_quantity > 0 && it.production_job?.is_ready_for_dispatch) ||
         order.items[0]!;
-      setEditingItem(dispatchItem);
-      setEditDispatchedQtyText(String(dispatchItem.dispatched_quantity));
-      setItemQtyError(null);
+      selectItem(dispatchItem, true);
       return;
     }
     const nextItem =
       order.items.find((it) => !it.production_job?.is_production_completed) || order.items[0]!;
-    toggleItemExpansion(nextItem.line_number);
+    selectItem(nextItem, true);
   };
+
+  const activeSpecs = activeItem ? formatItemSpecs(activeItem) : "";
+  const activeStage = activeItem ? getItemStageBadge(activeItem) : null;
 
   return (
     <div className="space-y-4">
@@ -245,7 +218,7 @@ export function OrderDetailPage(): React.ReactElement {
                   <button
                     type="button"
                     onClick={handleStageAdvance}
-                    title="Open current active step"
+                    title="Focus current active item"
                     className="inline-flex items-center rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
                   >
                     <Badge
@@ -372,93 +345,128 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* 2. ORDER ITEMS WORKFLOW TABLE */}
-      <OrderItemWorkflowTable
-        order={order}
-        expandedItemLines={expandedItemLines}
-        onToggleItemExpansion={toggleItemExpansion}
-        onOpenDispatchModal={(item) => {
-          setEditingItem(item);
-          setEditDispatchedQtyText(String(item.dispatched_quantity));
-          setItemQtyError(null);
-        }}
-        isCancelled={isCancelled}
-      />
-
-      {/* 3. DISPATCH DRAWER */}
-      <Drawer
-        open={Boolean(editingItem)}
-        onOpenChange={(open) => {
-          if (!open) setEditingItem(null);
-        }}
-        title={`Update Dispatched Quantity — ${editingItem?.item_name || ""}`}
-        size="sm"
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setItemQtyError(null);
-            const trimmed = editDispatchedQtyText.trim();
-            if (!trimmed) {
-              setItemQtyError("Enter a dispatched quantity (0 or greater).");
-              return;
-            }
-            const parsed = Number.parseInt(trimmed, 10);
-            if (!Number.isFinite(parsed) || parsed < 0) {
-              setItemQtyError("Quantity must be 0 or greater.");
-              return;
-            }
-            if (editingItem && parsed > editingItem.ordered_quantity) {
-              setItemQtyError(
-                `Dispatched quantity cannot exceed ordered quantity (${editingItem.ordered_quantity}).`,
-              );
-              return;
-            }
-            updateItemQtyMutation.mutate(parsed);
-          }}
-          className="space-y-4"
+      {/* 2. ITEM SWITCHER (for multi-item orders) */}
+      {order.items.length > 1 ? (
+        <div
+          className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+          data-testid="order-item-switcher"
         >
-          <p className="text-xs text-slate-600">
-            Total Ordered:{" "}
-            <strong className="font-mono">
-              {editingItem?.ordered_quantity.toLocaleString("en-IN")} pcs
-            </strong>
-          </p>
+          {order.items.map((item) => {
+            const isSelected = activeItem?.id === item.id;
+            const stage = getItemStageBadge(item);
+            const specs = formatItemSpecs(item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectItem(item)}
+                data-testid={`order-item-tab-${item.line_number}`}
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-[6px] border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                  isSelected
+                    ? "border-blue-500 bg-blue-50/70 shadow-sm"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80",
+                )}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 font-mono text-[11px] font-semibold text-slate-600">
+                      {item.line_number}
+                    </span>
+                    {item.category === "id_card" ? (
+                      <CreditCard className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    ) : (
+                      <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                    )}
+                    <span className="truncate text-[13px] font-semibold text-slate-900">
+                      {item.item_name}
+                    </span>
+                  </div>
+                  <p className="truncate pl-7 text-xs text-slate-500">
+                    <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                      {item.ordered_quantity.toLocaleString("en-IN")} pcs
+                    </span>
+                    {specs ? ` · ${specs}` : ""}
+                  </p>
+                </div>
+                <Badge dot variant={stage.variant} className="shrink-0">
+                  {stage.label}
+                </Badge>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-          <FormField
-            id="modal-dispatched-qty"
-            label="Dispatched Quantity"
-            required
-            error={itemQtyError || undefined}
-          >
-            <Input
-              id="modal-dispatched-qty"
-              type="number"
-              min={0}
-              max={editingItem?.ordered_quantity || 100000}
-              value={editDispatchedQtyText}
-              onChange={(e) => {
-                setItemQtyError(null);
-                setEditDispatchedQtyText(e.target.value);
-              }}
-            />
-          </FormField>
+      {/* 3. FULL-PAGE INLINE ITEM WORKSPACE (no nested drawer) */}
+      {activeItem ? (
+        <div ref={workspaceRef} className="space-y-3" data-testid="order-item-workspace">
+          {/* Active Item Specs & Balance Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {activeItem.category === "id_card" ? (
+                <Badge variant="info" className="gap-1">
+                  <CreditCard className="h-3 w-3" />
+                  ID Card
+                </Badge>
+              ) : (
+                <Badge variant="neutral" className="gap-1">
+                  <Tag className="h-3 w-3" />
+                  Lanyard
+                </Badge>
+              )}
+              <h2 className="text-sm font-semibold text-slate-900">{activeItem.item_name}</h2>
+              {activeSpecs ? (
+                <span className="text-xs text-slate-500">· {activeSpecs}</span>
+              ) : null}
+              {activeStage ? (
+                <Badge dot variant={activeStage.variant}>
+                  {activeStage.label}
+                </Badge>
+              ) : null}
+            </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditingItem(null)}
-              disabled={updateItemQtyMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={updateItemQtyMutation.isPending}>
-              Save Dispatched Quantity
-            </Button>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+              <span>
+                Ordered:{" "}
+                <strong className="font-mono text-slate-900 tabular-nums">
+                  {activeItem.ordered_quantity.toLocaleString("en-IN")}
+                </strong>
+              </span>
+              <span>
+                Shipped:{" "}
+                <strong className="font-mono text-emerald-700 tabular-nums">
+                  {activeItem.dispatched_quantity.toLocaleString("en-IN")}
+                </strong>
+              </span>
+              <span>
+                Pending:{" "}
+                <strong className="font-mono text-slate-900 tabular-nums">
+                  {activeItem.remaining_quantity.toLocaleString("en-IN")}
+                </strong>
+              </span>
+            </div>
           </div>
-        </form>
-      </Drawer>
+
+          {activeItem.production_job ? (
+            <OrderItemProductionPanel jobId={activeItem.production_job.id} />
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-center text-xs text-slate-500">
+                {order.status === "draft"
+                  ? "Confirm this order above to start Printing, Making, and Dispatch tracking."
+                  : "Production tracking is not initialized for this item yet."}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="py-8 text-center text-xs text-slate-500">
+            No items found on this order.
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

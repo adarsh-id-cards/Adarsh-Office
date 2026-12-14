@@ -47,9 +47,9 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/);
     await expect(page.getByText("1,000").first()).toBeVisible();
 
-    // 4. Open Lanyard Production inline tab inside Order Detail (Line 2)
-    await page.getByTestId("open-production-job-2").click();
-    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?tab=production/);
+    // 4. Select Lanyard tab inside Order Detail (Line 2)
+    await page.getByTestId("order-item-tab-2").click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+\?item=/);
     await expect(page.getByTestId("lanyard-batch-calculator-panel")).toBeVisible();
 
     // Verify Lanyard Batch Calculator displays ceil(1000/30) = 34 batches, 1,020 pcs, 20 surplus
@@ -76,8 +76,7 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
     await page.getByTestId("panel-assign-labour-btn").click();
     await page.getByTestId("making-complete-panel-btn").click();
 
-    // 5. Verify Order Stage & close Line 3 details drawer before opening Line 1
-    await page.getByRole("button", { name: "Close drawer" }).click();
+    // 5. Verify Order Stage & switch back to Line 1 (no drawer)
     await expect(page.getByText("At Making").first()).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -88,7 +87,7 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
       fullPage: true,
     });
 
-    await page.getByTestId("open-production-job-1").click();
+    await page.getByTestId("order-item-tab-1").click();
     await expect(page.getByTestId("record-printing-run-btn")).toBeEnabled();
 
     // Batch 1: 400 cards

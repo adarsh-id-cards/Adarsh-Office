@@ -12,18 +12,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.common.models import ArchivableModel, TimeStampedUUIDModel
-
-
-def clean_display_client_name(raw_name: str) -> str:
-    """Collapse internal redundant whitespace while preserving original casing."""
-    if not raw_name:
-        return ""
-    return " ".join(raw_name.strip().split())
-
-
-def normalize_client_name(raw_name: str) -> str:
-    """Normalize client name for duplicate detection (trimmed, single-spaced, lowercased)."""
-    return clean_display_client_name(raw_name).lower()
+from apps.common.utils import collapse_whitespace as clean_display_client_name
+from apps.common.utils import normalize_lookup_text as normalize_client_name
 
 
 class Client(TimeStampedUUIDModel, ArchivableModel):

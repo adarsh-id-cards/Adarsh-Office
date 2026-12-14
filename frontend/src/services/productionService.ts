@@ -7,7 +7,6 @@ import type {
   CreatePrintingRunPayload,
   MakingLocation,
   MakingStatus,
-  PrintingRunRecord,
   ProductionJobDetailRecord,
   ProductionJobListItem,
   ProductionOverviewCounts,
@@ -69,46 +68,6 @@ export const productionService = {
     });
   },
 
-  async startDesign(
-    jobId: string,
-    payload?: { notes?: string; design_reference?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/design/start/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async reviewDesign(
-    jobId: string,
-    payload?: { notes?: string; design_reference?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/design/review/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async approveDesign(
-    jobId: string,
-    payload?: { notes?: string; design_reference?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/design/approve/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async completeDesign(
-    jobId: string,
-    payload?: { notes?: string; design_reference?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/design/complete/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
   async overridePrintingPlan(
     jobId: string,
     payload: {
@@ -124,12 +83,6 @@ export const productionService = {
         body: payload,
       },
     );
-  },
-
-  async listPrintingRuns(jobId: string): Promise<PrintingRunRecord[]> {
-    return apiRequest<PrintingRunRecord[]>(`/production/jobs/${jobId}/printing-runs/`, {
-      method: "GET",
-    });
   },
 
   async createPrintingRun(
@@ -154,46 +107,6 @@ export const productionService = {
     return apiRequest<ProductionJobDetailRecord>(`/printing-runs/${runId}/complete/`, {
       method: "POST",
       body: payload,
-    });
-  },
-
-  async markAssemblyReady(
-    jobId: string,
-    payload?: { planned_assembly_quantity?: number; notes?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/assembly/ready/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async startAssembly(
-    jobId: string,
-    payload?: { completed_assembly_quantity?: number; notes?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/assembly/start/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async completeAssembly(
-    jobId: string,
-    payload?: { completed_assembly_quantity?: number; notes?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/assembly/complete/`, {
-      method: "POST",
-      body: payload || {},
-    });
-  },
-
-  async completeIdCardProduction(
-    jobId: string,
-    payload?: { ready_for_packing_quantity?: number; notes?: string },
-  ): Promise<ProductionJobDetailRecord> {
-    return apiRequest<ProductionJobDetailRecord>(`/production/jobs/${jobId}/complete/`, {
-      method: "POST",
-      body: payload || {},
     });
   },
 

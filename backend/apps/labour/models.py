@@ -3,28 +3,19 @@
 Labourers do not log into Pro Office; office staff manage their directory,
 availability status, and work assignments from the Order Workspace and Labour module.
 """
-from datetime import date
-
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
 from apps.common.models import ArchivableModel, TimeStampedUUIDModel
-
-
-def local_today() -> date:
-    return timezone.localdate()
-
-
-def clean_labourer_name(raw_name: str) -> str:
-    if not raw_name:
-        return ""
-    return " ".join(raw_name.strip().split())
-
-
-def normalize_labourer_name(raw_name: str) -> str:
-    return clean_labourer_name(raw_name).lower()
+from apps.common.utils import (
+    collapse_whitespace as clean_labourer_name,
+    collapse_whitespace as clean_material_text,
+    local_today,
+    normalize_lookup_text as normalize_labourer_name,
+    normalize_lookup_text as normalize_material_text,
+)
 
 
 class Labourer(TimeStampedUUIDModel, ArchivableModel):
@@ -111,16 +102,6 @@ class Labourer(TimeStampedUUIDModel, ArchivableModel):
             self.is_active = False
         self.full_clean()
         super().save(*args, **kwargs)
-
-
-def clean_material_text(raw_value: str) -> str:
-    if not raw_value:
-        return ""
-    return " ".join(raw_value.strip().split())
-
-
-def normalize_material_text(raw_value: str) -> str:
-    return clean_material_text(raw_value).lower()
 
 
 class MaterialTransactionType(models.TextChoices):

@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import HasModulePermission
 from apps.audit_logs.services import record_audit_log
+from apps.common.utils import collapse_whitespace
 
 from .models import ApplicableProduct, CatalogCategory, CatalogOption
 from .serializers import CatalogOptionCreateSerializer, CatalogOptionSerializer
@@ -64,7 +65,7 @@ class CatalogOverviewAPIView(APIView):
         v = serializer.validated_data
 
         category = v["category"]
-        name = " ".join(v["name"].strip().split())
+        name = collapse_whitespace(v["name"])
         existing = CatalogOption.objects.active().filter(
             category=category,
             name__iexact=name,

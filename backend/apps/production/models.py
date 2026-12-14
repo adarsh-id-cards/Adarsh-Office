@@ -17,19 +17,14 @@ Architectural highlights:
    and successful quantities separately from expected order surplus.
 """
 import math
-from datetime import date
-
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
 from apps.common.models import TimeStampedUUIDModel
+from apps.common.utils import local_today
 from apps.orders.models import ItemCategory
-
-
-def local_today() -> date:
-    return timezone.localdate()
 
 
 DEFAULT_LANYARD_BATCH_CAPACITIES: dict[str, int] = {

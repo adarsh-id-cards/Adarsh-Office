@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
-import { OrderCreateForm } from "@/modules/orders/CreateOrderDrawer";
+import { OrderCreateForm } from "@/modules/orders/OrderCreateForm";
 
 export function OrderCreatePage(): React.ReactElement {
   const [searchParams] = useSearchParams();

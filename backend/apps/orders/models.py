@@ -20,11 +20,7 @@ from django.utils import timezone
 
 from apps.catalog.models import CatalogCategory
 from apps.common.models import TimeStampedUUIDModel
-
-
-def local_today() -> date:
-    """Return current business date in Asia/Kolkata timezone."""
-    return timezone.localdate()
+from apps.common.utils import local_today
 
 
 class OrderSequence(models.Model):

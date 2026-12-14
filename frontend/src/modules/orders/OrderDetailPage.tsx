@@ -89,7 +89,6 @@ export function OrderDetailPage(): React.ReactElement {
     enabled: Boolean(orderId),
   });
 
-  // Sync selected item with ?item= param or default to first item
   React.useEffect(() => {
     if (!order?.items?.length) return;
     const itemParam = searchParams.get("item");
@@ -191,129 +190,124 @@ export function OrderDetailPage(): React.ReactElement {
     selectItem(nextItem, true);
   };
 
-  const activeSpecs = activeItem ? formatItemSpecs(activeItem) : "";
-  const activeStage = activeItem ? getItemStageBadge(activeItem) : null;
-
   return (
-    <div className="space-y-4">
-      {/* 1. STRUCTURED ORDER HEADER CARD */}
-      <Card>
-        <CardContent className="p-4 sm:px-5 sm:py-4">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Link
-                  to="/orders"
-                  className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+    <Card className="flex min-h-[calc(100vh-7.5rem)] flex-col overflow-hidden">
+      {/* 1. ORDER HEADER BAR (inside the unified box) */}
+      <div className="border-b border-slate-200 bg-white px-4 py-3.5 sm:px-5">
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/orders"
+                className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Orders
+              </Link>
+
+              <h1 className="text-xl font-bold tracking-[-0.02em] text-slate-900 tabular-nums sm:text-2xl">
+                {order.order_number}
+              </h1>
+
+              {canAdvanceStage ? (
+                <button
+                  type="button"
+                  onClick={handleStageAdvance}
+                  title="Focus current active item"
+                  className="inline-flex items-center rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Orders
-                </Link>
-
-                <h1 className="text-xl font-bold tracking-[-0.02em] text-slate-900 tabular-nums sm:text-2xl">
-                  {order.order_number}
-                </h1>
-
-                {canAdvanceStage ? (
-                  <button
-                    type="button"
-                    onClick={handleStageAdvance}
-                    title="Focus current active item"
-                    className="inline-flex items-center rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+                  <Badge
+                    dot
+                    variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
+                    className="cursor-pointer pr-1.5 hover:brightness-95"
                   >
-                    <Badge
-                      dot
-                      variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
-                      className="cursor-pointer pr-1.5 hover:brightness-95"
-                    >
-                      <span>{order.stage_label || order.status_label}</span>
-                      <ArrowRight className="h-3 w-3 opacity-70" />
-                    </Badge>
-                  </button>
-                ) : (
-                  <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
-                    {order.stage_label || order.status_label}
+                    <span>{order.stage_label || order.status_label}</span>
+                    <ArrowRight className="h-3 w-3 opacity-70" />
                   </Badge>
-                )}
+                </button>
+              ) : (
+                <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                  {order.stage_label || order.status_label}
+                </Badge>
+              )}
 
-                {order.status === "draft" ? (
-                  <Button
-                    size="sm"
-                    onClick={() => confirmMutation.mutate()}
-                    disabled={confirmMutation.isPending}
-                    data-testid="confirm-order-btn"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Confirm Order
-                  </Button>
-                ) : null}
-              </div>
-
-              <p className="text-[13px] text-slate-500">
-                Client:{" "}
-                <Link
-                  to={`/clients/${order.client}`}
-                  className="font-semibold text-slate-800 hover:text-blue-600 hover:underline"
+              {order.status === "draft" ? (
+                <Button
+                  size="sm"
+                  onClick={() => confirmMutation.mutate()}
+                  disabled={confirmMutation.isPending}
+                  data-testid="confirm-order-btn"
                 >
-                  {order.client_name}
-                </Link>
-                {" · "}
-                Order Date:{" "}
-                <span className="font-medium text-slate-700">{formatShortDate(order.order_date)}</span>
-                {order.expected_completion_date ? (
-                  <>
-                    {" · "}
-                    Due:{" "}
-                    <span className="font-medium text-slate-700">
-                      {formatShortDate(order.expected_completion_date)}
-                    </span>
-                  </>
-                ) : null}
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Confirm Order
+                </Button>
+              ) : null}
+            </div>
+
+            <p className="text-[13px] text-slate-500">
+              Client:{" "}
+              <Link
+                to={`/clients/${order.client}`}
+                className="font-semibold text-slate-800 hover:text-blue-600 hover:underline"
+              >
+                {order.client_name}
+              </Link>
+              {" · "}
+              Order Date:{" "}
+              <span className="font-medium text-slate-700">{formatShortDate(order.order_date)}</span>
+              {order.expected_completion_date ? (
+                <>
+                  {" · "}
+                  Due:{" "}
+                  <span className="font-medium text-slate-700">
+                    {formatShortDate(order.expected_completion_date)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs lg:shrink-0">
+            <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Items
+              </span>
+              <p className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {order.items.length}
               </p>
             </div>
-
-            <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:shrink-0">
-              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                  Items
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {order.items.length}
-                </p>
-              </div>
-              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                  Total Qty
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {order.total_ordered_quantity.toLocaleString("en-IN")}
-                </p>
-              </div>
-              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                  Shipped
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
-                  {order.total_dispatched_quantity.toLocaleString("en-IN")}
-                </p>
-              </div>
-              <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-left">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                  Pending
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {order.total_remaining_quantity.toLocaleString("en-IN")}
-                </p>
-              </div>
+            <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Total Qty
+              </span>
+              <p className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {order.total_ordered_quantity.toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Shipped
+              </span>
+              <p className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                {order.total_dispatched_quantity.toLocaleString("en-IN")}
+              </p>
+            </div>
+            <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Pending
+              </span>
+              <p className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {order.total_remaining_quantity.toLocaleString("en-IN")}
+              </p>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      {/* Continuation or Cancellation Banners */}
+      {/* Continuation / Cancellation Notices */}
       {order.original_order && order.original_order_number ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-slate-800"
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-4 py-2 text-xs text-slate-800 sm:px-5"
           data-testid="linked-original-banner"
         >
           <div className="flex items-center gap-2">
@@ -340,15 +334,15 @@ export function OrderDetailPage(): React.ReactElement {
       ) : null}
 
       {isCancelled ? (
-        <div className="rounded-[6px] border border-red-300 bg-red-50 px-3.5 py-2 text-xs text-red-900">
+        <div className="border-b border-red-300 bg-red-50 px-4 py-2 text-xs text-red-900 sm:px-5">
           <strong>Order Cancelled:</strong> {order.cancel_reason || "Not specified"}
         </div>
       ) : null}
 
-      {/* 2. ITEM SWITCHER (for multi-item orders) */}
+      {/* 2. INTEGRATED ITEM TABS / SPECS STRIP */}
       {order.items.length > 1 ? (
         <div
-          className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+          className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2 sm:px-5"
           data-testid="order-item-switcher"
         >
           {order.items.map((item) => {
@@ -362,32 +356,25 @@ export function OrderDetailPage(): React.ReactElement {
                 onClick={() => selectItem(item)}
                 data-testid={`order-item-tab-${item.line_number}`}
                 className={cn(
-                  "flex items-center justify-between gap-3 rounded-[6px] border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                  "flex items-center gap-2.5 rounded-[5px] border px-3 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                   isSelected
-                    ? "border-blue-500 bg-blue-50/70 shadow-sm"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80",
+                    ? "border-blue-500 bg-white text-slate-900 shadow-xs ring-1 ring-blue-500/20"
+                    : "border-slate-200 bg-white/60 text-slate-600 hover:border-slate-300 hover:bg-white",
                 )}
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 font-mono text-[11px] font-semibold text-slate-600">
-                      {item.line_number}
-                    </span>
-                    {item.category === "id_card" ? (
-                      <CreditCard className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                    ) : (
-                      <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
-                    )}
-                    <span className="truncate text-[13px] font-semibold text-slate-900">
-                      {item.item_name}
-                    </span>
-                  </div>
-                  <p className="truncate pl-7 text-xs text-slate-500">
-                    <span className="font-mono font-semibold text-slate-700 tabular-nums">
-                      {item.ordered_quantity.toLocaleString("en-IN")} pcs
-                    </span>
-                    {specs ? ` · ${specs}` : ""}
-                  </p>
+                {item.category === "id_card" ? (
+                  <CreditCard className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                ) : (
+                  <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                )}
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-900">
+                    {item.line_number}. {item.item_name}
+                  </span>
+                  <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                    ({item.ordered_quantity.toLocaleString("en-IN")})
+                  </span>
+                  {specs ? <span className="hidden text-slate-500 sm:inline">· {specs}</span> : null}
                 </div>
                 <Badge dot variant={stage.variant} className="shrink-0">
                   {stage.label}
@@ -396,77 +383,53 @@ export function OrderDetailPage(): React.ReactElement {
             );
           })}
         </div>
+      ) : activeItem ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2 text-xs sm:px-5">
+          <div className="flex items-center gap-2">
+            {activeItem.category === "id_card" ? (
+              <CreditCard className="h-3.5 w-3.5 text-blue-600" />
+            ) : (
+              <Tag className="h-3.5 w-3.5 text-violet-600" />
+            )}
+            <span className="font-semibold text-slate-900">{activeItem.item_name}</span>
+            <span className="font-mono font-semibold text-slate-700 tabular-nums">
+              ({activeItem.ordered_quantity.toLocaleString("en-IN")} pcs)
+            </span>
+            {formatItemSpecs(activeItem) ? (
+              <span className="text-slate-500">· {formatItemSpecs(activeItem)}</span>
+            ) : null}
+          </div>
+          <Badge dot variant={getItemStageBadge(activeItem).variant}>
+            {getItemStageBadge(activeItem).label}
+          </Badge>
+        </div>
       ) : null}
 
-      {/* 3. FULL-PAGE INLINE ITEM WORKSPACE (no nested drawer) */}
+      {/* 3. FULL-HEIGHT INLINE WORKSPACE (Workflow + Assign + Status Management) */}
       {activeItem ? (
-        <div ref={workspaceRef} className="space-y-3" data-testid="order-item-workspace">
-          {/* Active Item Specs & Balance Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {activeItem.category === "id_card" ? (
-                <Badge variant="info" className="gap-1">
-                  <CreditCard className="h-3 w-3" />
-                  ID Card
-                </Badge>
-              ) : (
-                <Badge variant="neutral" className="gap-1">
-                  <Tag className="h-3 w-3" />
-                  Lanyard
-                </Badge>
-              )}
-              <h2 className="text-sm font-semibold text-slate-900">{activeItem.item_name}</h2>
-              {activeSpecs ? (
-                <span className="text-xs text-slate-500">· {activeSpecs}</span>
-              ) : null}
-              {activeStage ? (
-                <Badge dot variant={activeStage.variant}>
-                  {activeStage.label}
-                </Badge>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
-              <span>
-                Ordered:{" "}
-                <strong className="font-mono text-slate-900 tabular-nums">
-                  {activeItem.ordered_quantity.toLocaleString("en-IN")}
-                </strong>
-              </span>
-              <span>
-                Shipped:{" "}
-                <strong className="font-mono text-emerald-700 tabular-nums">
-                  {activeItem.dispatched_quantity.toLocaleString("en-IN")}
-                </strong>
-              </span>
-              <span>
-                Pending:{" "}
-                <strong className="font-mono text-slate-900 tabular-nums">
-                  {activeItem.remaining_quantity.toLocaleString("en-IN")}
-                </strong>
-              </span>
-            </div>
-          </div>
-
+        <div
+          ref={workspaceRef}
+          className="flex flex-1 flex-col"
+          data-testid="order-item-workspace"
+        >
           {activeItem.production_job ? (
-            <OrderItemProductionPanel jobId={activeItem.production_job.id} />
+            <OrderItemProductionPanel
+              jobId={activeItem.production_job.id}
+              variant="workspace"
+            />
           ) : (
-            <Card>
-              <CardContent className="py-8 text-center text-xs text-slate-500">
-                {order.status === "draft"
-                  ? "Confirm this order above to start Printing, Making, and Dispatch tracking."
-                  : "Production tracking is not initialized for this item yet."}
-              </CardContent>
-            </Card>
+            <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-500">
+              {order.status === "draft"
+                ? "Confirm this order above to start Printing, Making, and Dispatch tracking."
+                : "Production tracking is not initialized for this item yet."}
+            </div>
           )}
         </div>
       ) : (
-        <Card>
-          <CardContent className="py-8 text-center text-xs text-slate-500">
-            No items found on this order.
-          </CardContent>
-        </Card>
+        <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-500">
+          No items found on this order.
+        </div>
       )}
-    </div>
+    </Card>
   );
 }

@@ -49,12 +49,14 @@ import type { MakingLocation } from "@/types/production";
 interface OrderItemProductionPanelProps {
   jobId: string;
   showHistory?: boolean;
+  variant?: "default" | "workspace";
   onJobLoaded?: (jobTitle: string) => void;
 }
 
 export function OrderItemProductionPanel({
   jobId,
   showHistory = true,
+  variant = "default",
   onJobLoaded,
 }: OrderItemProductionPanelProps): React.ReactElement {
   const queryClient = useQueryClient();
@@ -125,7 +127,7 @@ export function OrderItemProductionPanel({
   const { data: activeLabourersData } = useQuery({
     queryKey: ["labourers", "active-for-panel"],
     queryFn: () => labourService.listLabourers({ is_active: true }),
-    enabled: makingLocation === "by_labour",
+    enabled: makingLocation === "by_labour" || variant === "workspace",
   });
 
   React.useEffect(() => {
@@ -458,7 +460,9 @@ export function OrderItemProductionPanel({
     },
   ];
 
-  return (
+  const isWorkspace = variant === "workspace";
+
+  const mainWorkflowContent = (
     <div className="space-y-4">
       {actionError ? (
         <div
@@ -477,22 +481,23 @@ export function OrderItemProductionPanel({
       <div className="grid grid-cols-3 gap-2.5" role="tablist" aria-label="Production steps">
         {steps.map((st) => {
           const isCurrent = activeStep === st.key;
+          const canClick = isWorkspace || st.unlocked;
           return (
             <button
               key={st.key}
               type="button"
               role="tab"
               aria-selected={isCurrent}
-              disabled={!st.unlocked}
-              onClick={() => st.unlocked && setActiveStep(st.key)}
+              disabled={!canClick}
+              onClick={() => canClick && setActiveStep(st.key)}
               className={cn(
                 "rounded-[6px] border px-3 py-2.5 text-left transition-colors",
                 isCurrent
                   ? "border-blue-600 bg-blue-50/70 text-blue-950 ring-1 ring-blue-600/20"
                   : st.completed
                     ? "border-emerald-200 bg-emerald-50/50 text-emerald-950 hover:border-emerald-300"
-                    : "border-slate-200 bg-slate-50/70 text-slate-500",
-                !st.unlocked && "cursor-not-allowed opacity-55",
+                    : "border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-slate-100/70",
+                !canClick && "cursor-not-allowed opacity-55",
               )}
             >
               <div className="flex items-center justify-between gap-1.5">
@@ -501,7 +506,7 @@ export function OrderItemProductionPanel({
                 </span>
                 {st.completed ? (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                ) : !st.unlocked ? (
+                ) : !st.unlocked && !isWorkspace ? (
                   <Lock className="h-3 w-3 shrink-0 text-slate-400" />
                 ) : null}
               </div>
@@ -513,7 +518,8 @@ export function OrderItemProductionPanel({
         })}
       </div>
 
-      {/* Compact Single Summary Strip (no duplicated totals) */}
+      {/* Compact Single Summary Strip (shown in default/drawer mode; workspace shows status in right sidebar) */}
+      {!isWorkspace ? (
       <div className="grid grid-cols-2 gap-2.5 rounded-[6px] border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs sm:grid-cols-4">
         <div>
           <span className="text-[11px] font-medium text-slate-500">Printed</span>
@@ -547,6 +553,7 @@ export function OrderItemProductionPanel({
           </p>
         </div>
       </div>
+      ) : null}
 
       {/* STEP 1: PRINTING (shown only when Step 1 is active) */}
       {activeStep === "printing" ? (
@@ -1393,6 +1400,311 @@ export function OrderItemProductionPanel({
           </div>
         </form>
       </Drawer>
+    </div>
+  );
+
+  if (!isWorkspace) {
+    return mainWorkflowContent;
+  }
+
+  return (
+    <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_330px]">
+      <div className="p-4 sm:p-5">{mainWorkflowContent}</div>
+
+      {/* Right Sidebar inside the Unified Order Box: Status Check, Assign to Labour/Office, Manage Status */}
+      <aside className="space-y-5 border-t border-slate-200 bg-slate-50/50 p-4 sm:p-5 lg:border-t-0 lg:border-l">
+        {/* 1. Live Status Check */}
+        <div className="space-y-2.5">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Current Status
+          </h3>
+          <div className="space-y-2 rounded-[6px] border border-slate-200 bg-white p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600">Printing</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {job.successful_printed_quantity.toLocaleString("en-IN")}/
+                  {job.required_quantity.toLocaleString("en-IN")}
+                </span>
+                <Badge variant={getPrintingBadgeVariant(job.printing_status)}>
+                  {job.printing_status_label}
+                </Badge>
+              </div>
+            </div>
+
+            {job.actual_printed_surplus > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600">Extra in Office</span>
+                <span className="font-mono font-semibold text-amber-700 tabular-nums">
+                  +{job.actual_printed_surplus.toLocaleString("en-IN")} pcs
+                </span>
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600">Making</span>
+              <Badge variant={isMakingDone ? "success" : makingLocation ? "info" : "neutral"}>
+                {isMakingDone
+                  ? "Done"
+                  : job.making_status === "in_progress"
+                    ? "In Progress"
+                    : "Not Started"}
+              </Badge>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600">Assigned To</span>
+              <span className="font-medium text-slate-900">
+                {job.making_location === "by_labour"
+                  ? job.making_labourer_name || "By Labour"
+                  : job.making_location === "in_office"
+                    ? "In Office"
+                    : "Unassigned"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              <span className="text-slate-600">Dispatched</span>
+              <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                {job.item.dispatched_quantity.toLocaleString("en-IN")} /{" "}
+                {job.item.ordered_quantity.toLocaleString("en-IN")} pcs
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Assign to Office or Labour */}
+        <div className="space-y-2.5" data-testid="workspace-assign-section">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Assign Making
+            </h3>
+            <Link to="/labour" className="text-[11px] font-medium text-blue-700 hover:underline">
+              Labour Directory
+            </Link>
+          </div>
+
+          <div className="space-y-2.5 rounded-[6px] border border-slate-200 bg-white p-3">
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={makingLocation === "in_office" ? "default" : "outline"}
+                disabled={!canManageProduction || updateMakingMutation.isPending || isMakingDone}
+                onClick={() => {
+                  setMakingLocation("in_office");
+                  setMakingLabourerId("");
+                  updateMakingMutation.mutate({
+                    making_location: "in_office",
+                    making_labourer: null,
+                    making_status:
+                      job.making_status === "not_started" ? "in_progress" : undefined,
+                  });
+                }}
+                data-testid="workspace-assign-office-btn"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                In Office
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={makingLocation === "by_labour" ? "default" : "outline"}
+                disabled={!canManageProduction || updateMakingMutation.isPending || isMakingDone}
+                onClick={() => {
+                  setMakingLocation("by_labour");
+                  updateMakingMutation.mutate({
+                    making_location: "by_labour",
+                    making_labourer: makingLabourerId || null,
+                    making_status:
+                      job.making_status === "not_started" ? "in_progress" : undefined,
+                  });
+                }}
+                data-testid="workspace-assign-labour-btn"
+              >
+                <HardHat className="h-3.5 w-3.5" />
+                By Labour
+              </Button>
+            </div>
+
+            {makingLocation === "by_labour" ? (
+              <div className="space-y-1.5 pt-1">
+                <label
+                  htmlFor="workspace-labourer-select"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Select Labourer
+                </label>
+                <Select
+                  id="workspace-labourer-select"
+                  value={makingLabourerId}
+                  disabled={!canManageProduction || updateMakingMutation.isPending || isMakingDone}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setMakingLabourerId(nextId);
+                    updateMakingMutation.mutate({
+                      making_location: "by_labour",
+                      making_labourer: nextId || null,
+                    });
+                  }}
+                >
+                  <option value="">Choose labourer...</option>
+                  {(activeLabourersData?.results || []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                      {l.active_jobs_count > 0 ? ` (${l.active_jobs_count} active)` : " (Free)"}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* 3. Manage Status */}
+        <div className="space-y-2.5" data-testid="workspace-status-section">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Manage Status
+          </h3>
+          <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-3">
+            {/* Printing Status Control */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-700">Printing</span>
+                <span className="text-[11px] text-slate-500">{job.printing_status_label}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {job.printing_status === "not_started" && !isMakingDone ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!canManageProduction || sendToPrintMutation.isPending}
+                    onClick={() => sendToPrintMutation.mutate()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Mark Sent to Print
+                  </Button>
+                ) : null}
+                {job.printing_status !== "not_started" &&
+                !isMakingDone &&
+                job.item.dispatched_quantity === 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!canManageProduction || resetPrintingMutation.isPending}
+                    onClick={() => resetPrintingMutation.mutate()}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Printing
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Making Status Control */}
+            <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-700">Making</span>
+                <span className="text-[11px] text-slate-500">
+                  {isMakingDone
+                    ? "Done"
+                    : job.making_status === "in_progress"
+                      ? "In Progress"
+                      : "Not Started"}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={job.making_status === "not_started" ? "default" : "outline"}
+                  className="px-2 text-[11.5px]"
+                  disabled={
+                    !canManageProduction ||
+                    updateMakingMutation.isPending ||
+                    job.item.dispatched_quantity > 0
+                  }
+                  onClick={() =>
+                    updateMakingMutation.mutate({
+                      making_location: makingLocation || "in_office",
+                      making_status: "not_started",
+                    })
+                  }
+                >
+                  Not Started
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={job.making_status === "in_progress" ? "default" : "outline"}
+                  className="px-2 text-[11.5px]"
+                  disabled={
+                    !canManageProduction ||
+                    updateMakingMutation.isPending ||
+                    job.item.dispatched_quantity > 0
+                  }
+                  onClick={() =>
+                    updateMakingMutation.mutate({
+                      making_location: makingLocation || "in_office",
+                      making_status: "in_progress",
+                    })
+                  }
+                >
+                  In Progress
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isMakingDone ? "default" : "outline"}
+                  className="px-2 text-[11.5px]"
+                  disabled={
+                    !canManageProduction ||
+                    updateMakingMutation.isPending ||
+                    !isPrintingDone
+                  }
+                  onClick={() =>
+                    updateMakingMutation.mutate({
+                      making_location: makingLocation || "in_office",
+                      making_status: "completed",
+                    })
+                  }
+                >
+                  Done
+                </Button>
+              </div>
+              {!isPrintingDone ? (
+                <p className="text-[11px] text-slate-500">
+                  Complete printing before marking Making as Done.
+                </p>
+              ) : null}
+            </div>
+
+            {/* Dispatch Quick Action */}
+            {isMakingDone && job.item.remaining_quantity > 0 && canManageProduction ? (
+              <div className="border-t border-slate-100 pt-2.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  disabled={updateDispatchMutation.isPending}
+                  onClick={() => {
+                    setDispatchError(null);
+                    setDispatchQtyText(String(job.item.ordered_quantity));
+                    updateDispatchMutation.mutate(job.item.ordered_quantity);
+                  }}
+                >
+                  <PackageCheck className="h-3.5 w-3.5" />
+                  Dispatch All ({job.item.ordered_quantity.toLocaleString("en-IN")} pcs)
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

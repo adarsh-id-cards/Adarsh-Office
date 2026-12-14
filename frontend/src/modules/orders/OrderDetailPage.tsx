@@ -191,7 +191,7 @@ export function OrderDetailPage(): React.ReactElement {
   };
 
   return (
-    <Card className="flex min-h-[calc(100vh-7.5rem)] flex-col overflow-hidden">
+    <Card className="overflow-hidden">
       {/* 1. ORDER HEADER BAR (inside the unified box) */}
       <div className="border-b border-slate-200 bg-white px-4 py-3.5 sm:px-5">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -405,11 +405,11 @@ export function OrderDetailPage(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* 3. FULL-HEIGHT INLINE WORKSPACE (Workflow + Assign + Status Management) */}
+      {/* 3. INLINE WORKSPACE (Steps + Materials + Dispatch) */}
       {activeItem ? (
         <div
           ref={workspaceRef}
-          className="flex flex-1 flex-col"
+          className="p-4 sm:p-5"
           data-testid="order-item-workspace"
         >
           {activeItem.production_job ? (
@@ -418,7 +418,7 @@ export function OrderDetailPage(): React.ReactElement {
               variant="workspace"
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-500">
+            <div className="py-8 text-center text-xs text-slate-500">
               {order.status === "draft"
                 ? "Confirm this order above to start Printing, Making, and Dispatch tracking."
                 : "Production tracking is not initialized for this item yet."}
@@ -426,7 +426,7 @@ export function OrderDetailPage(): React.ReactElement {
           )}
         </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-500">
+        <div className="py-8 text-center text-xs text-slate-500">
           No items found on this order.
         </div>
       )}

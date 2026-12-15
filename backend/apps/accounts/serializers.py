@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
 from rest_framework import serializers
 
-from .models import User
+from .models import User, UserRole
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -52,6 +52,47 @@ class UserSerializer(serializers.ModelSerializer):
                     effective.discard(code)
             return sorted(effective)
         return obj.get_effective_permissions()
+
+
+class CreateUserSerializer(serializers.Serializer):
+    """Create a new internal user account (Admin, Manager, or Labour)."""
+
+    full_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    username = serializers.CharField(max_length=150, trim_whitespace=True)
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    password = serializers.CharField(
+        min_length=4,
+        write_only=True,
+        style={"input_type": "password"},
+        trim_whitespace=False,
+    )
+    role = serializers.ChoiceField(choices=UserRole.choices, default=UserRole.OFFICE_WORKER)
+
+    def validate_username(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Username is required.")
+        if User.objects.filter(username__iexact=cleaned).exists():
+            raise serializers.ValidationError("A user with this username already exists.")
+        return cleaned
+
+    def validate_email(self, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned and User.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        return cleaned
+
+    def create(self, validated_data: dict) -> User:
+        email = (validated_data.get("email") or "").strip() or None
+        role = validated_data["role"]
+        return User.objects.create_user(
+            username=validated_data["username"],
+            password=validated_data["password"],
+            email=email,
+            full_name=validated_data["full_name"],
+            role=role,
+            is_staff=(role == UserRole.OWNER_ADMIN),
+        )
 
 
 class LoginSerializer(serializers.Serializer):

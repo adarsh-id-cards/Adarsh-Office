@@ -179,9 +179,9 @@ export function DashboardPage(): React.ReactElement {
   }, [pendingSummary?.clients, pendingSearch, pendingCategoryFilter]);
 
   return (
-    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
       {/* 4 Primary Operational Metric Cards */}
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => setOrderStageFilter("active")}
@@ -288,7 +288,7 @@ export function DashboardPage(): React.ReactElement {
       </div>
 
       {/* Main Grid: Recent Orders & Remaining in Office */}
-      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
         {/* Recent Orders Table (7 cols on lg) */}
         <div className="flex min-w-0 flex-col lg:col-span-7 lg:min-h-0">
           <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">

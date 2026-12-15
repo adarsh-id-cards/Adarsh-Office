@@ -13,7 +13,7 @@ from apps.audit_logs.services import get_client_ip, record_audit_log
 
 from .models import User
 from .permissions import HasModulePermission, IsActiveAuthenticated
-from .serializers import ChangePasswordSerializer, LoginSerializer, UserSerializer
+from .serializers import ChangePasswordSerializer, CreateUserSerializer, LoginSerializer, UserSerializer
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
@@ -151,13 +151,44 @@ class ChangePasswordAPIView(APIView):
         )
 
 
-class UserListAPIView(generics.ListAPIView):
-    """Read-only directory of internal user accounts (`GET /api/v1/auth/users/`)."""
+class UserListAPIView(generics.ListCreateAPIView):
+    """Directory of internal user accounts (`GET / POST /api/v1/auth/users/`)."""
 
     serializer_class = UserSerializer
     permission_classes = [IsActiveAuthenticated, HasModulePermission]
-    required_permission = "users.view"
     queryset = User.objects.all().order_by("full_name", "username")
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            self.required_permission = "users.manage"
+        else:
+            self.required_permission = "users.view"
+        return super().get_permissions()
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return CreateUserSerializer
+        return UserSerializer
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = CreateUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        created_user = serializer.save()
+
+        record_audit_log(
+            action="USER_CREATED",
+            module="accounts",
+            summary=f"Created user '{created_user.username}' with role '{created_user.role_label}'.",
+            actor=request.user,
+            target_type="User",
+            target_id=str(created_user.id),
+            request=request,
+        )
+
+        return Response(
+            UserSerializer(created_user, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     def get_serializer_context(self) -> dict:
         context = super().get_serializer_context()

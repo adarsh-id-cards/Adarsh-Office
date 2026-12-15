@@ -8,6 +8,7 @@ import type {
   CurrentUserResponse,
   LoginCredentials,
   LoginResponse,
+  UserRole,
 } from "@/types/auth";
 import type { PaginatedResponse } from "@/types/api";
 
@@ -63,6 +64,19 @@ export const authService = {
     const q = sp.toString();
     return apiRequest<PaginatedResponse<AuthUser>>(q ? `/auth/users/?${q}` : "/auth/users/", {
       method: "GET",
+    });
+  },
+
+  async createUser(payload: {
+    full_name: string;
+    username: string;
+    email?: string;
+    password: string;
+    role: UserRole;
+  }): Promise<AuthUser> {
+    return apiRequest<AuthUser>("/auth/users/", {
+      method: "POST",
+      body: payload,
     });
   },
 };

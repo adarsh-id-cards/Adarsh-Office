@@ -18,7 +18,8 @@ from .managers import UserManager
 
 class UserRole(models.TextChoices):
     OWNER_ADMIN = "owner_admin", "Owner / Admin"
-    OFFICE_WORKER = "office_worker", "Office Worker"
+    OFFICE_WORKER = "office_worker", "Manager"
+    LABOUR = "labour", "Labour"
 
 
 ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
@@ -49,6 +50,7 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "labour.view",
         "labour.manage",
     ],
+    UserRole.LABOUR: [],
 }
 
 MODULE_PERMISSION_CODES: tuple[str, ...] = tuple(ROLE_DEFAULT_PERMISSIONS[UserRole.OWNER_ADMIN])

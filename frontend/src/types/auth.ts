@@ -2,7 +2,7 @@
  * Authentication and internal user role types.
  */
 
-export type UserRole = "owner_admin" | "office_worker";
+export type UserRole = "owner_admin" | "office_worker" | "labour";
 
 export interface AuthUser {
   id: string;

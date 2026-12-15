@@ -2,11 +2,8 @@ import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowLeft,
   Edit3,
-  FilePlus2,
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
 import { ApiClientError } from "@/services/apiClient";
@@ -32,7 +29,6 @@ import {
 } from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { formatDateTimeIST, formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
-import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import type { OrderListItem } from "@/types/orders";
 
 export function ClientDetailPage(): React.ReactElement {
@@ -42,7 +38,6 @@ export function ClientDetailPage(): React.ReactElement {
   const addToast = useUiShellStore((state) => state.addToast);
 
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
-  const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
   const [renameError, setRenameError] = React.useState<string | null>(null);
 
@@ -139,7 +134,7 @@ export function ClientDetailPage(): React.ReactElement {
   }
 
   return (
-    <div className="flex flex-col space-y-5 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
       <PageHeader
         backLink={{ to: "/clients", label: "Clients" }}
         title={client.name}
@@ -152,49 +147,17 @@ export function ClientDetailPage(): React.ReactElement {
           client.last_order_date ? formatShortDate(client.last_order_date) : "None"
         }`}
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRenameValue(client.name);
-                setRenameError(null);
-                setIsRenameOpen(true);
-              }}
-            >
-              <Edit3 className="h-4 w-4" />
-              Rename
-            </Button>
-
-            <Button
-              variant="outline"
-              disabled={updateMutation.isPending}
-              onClick={() =>
-                updateMutation.mutate({
-                  is_archived: !client.is_archived,
-                  archive_reason: !client.is_archived ? "Archived from client profile" : "",
-                })
-              }
-            >
-              {client.is_archived ? (
-                <>
-                  <ArchiveRestore className="h-4 w-4 text-emerald-700" />
-                  Restore Client
-                </>
-              ) : (
-                <>
-                  <Archive className="h-4 w-4" />
-                  Archive
-                </>
-              )}
-            </Button>
-
-            {!client.is_archived ? (
-              <Button onClick={() => setIsNewOrderOpen(true)}>
-                <FilePlus2 className="h-4 w-4" />
-                New Order
-              </Button>
-            ) : null}
-          </>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setRenameValue(client.name);
+              setRenameError(null);
+              setIsRenameOpen(true);
+            }}
+          >
+            <Edit3 className="h-4 w-4" />
+            Rename
+          </Button>
         }
       />
 
@@ -398,12 +361,6 @@ export function ClientDetailPage(): React.ReactElement {
           </div>
         </form>
       </Drawer>
-
-      <CreateOrderDrawer
-        open={isNewOrderOpen}
-        onOpenChange={setIsNewOrderOpen}
-        preselectedClientId={client.id}
-      />
     </div>
   );
 }

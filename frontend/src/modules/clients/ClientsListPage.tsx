@@ -2,8 +2,6 @@ import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive,
-  ArchiveRestore,
   Building2,
   Plus,
 } from "lucide-react";
@@ -11,7 +9,6 @@ import { clientService } from "@/services/clientService";
 import { ApiClientError } from "@/services/apiClient";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Drawer } from "@/components/ui/drawer";
@@ -31,8 +28,6 @@ import {
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
 import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
-import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
-import type { ClientRecord } from "@/types/clients";
 
 export function ClientsListPage(): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -41,11 +36,9 @@ export function ClientsListPage(): React.ReactElement {
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const debouncedSearch = useDebouncedValue(searchQuery, 220);
-  const [archiveFilter, setArchiveFilter] = React.useState<"active" | "all" | "archived">("active");
 
   // Create client drawer state
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
-  const [orderDrawerClientId, setOrderDrawerClientId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (searchParams.get("action") === "new") {
@@ -67,14 +60,12 @@ export function ClientsListPage(): React.ReactElement {
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["clients", "list", { search: debouncedSearch, archiveFilter }],
+    queryKey: ["clients", "list", { search: debouncedSearch }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       clientService.listClients({
         search: debouncedSearch.trim() || undefined,
-        include_archived: archiveFilter === "all" ? true : undefined,
-        is_archived:
-          archiveFilter === "archived" ? true : archiveFilter === "active" ? false : undefined,
+        is_archived: false,
         page: pageParam,
         page_size: 25,
       }),
@@ -109,30 +100,6 @@ export function ClientsListPage(): React.ReactElement {
     },
   });
 
-  const archiveMutation = useMutation({
-    mutationFn: ({ client, archive }: { client: ClientRecord; archive: boolean }) =>
-      clientService.updateClient(client.id, {
-        is_archived: archive,
-        archive_reason: archive ? "Archived from client directory" : "",
-      }),
-    onSuccess: (updated) => {
-      void queryClient.invalidateQueries({ queryKey: ["clients"] });
-      addToast({
-        title: updated.is_archived ? "Client Archived" : "Client Restored",
-        description: `'${updated.name}' is now ${updated.is_archived ? "archived" : "active"}.`,
-        variant: "default",
-      });
-    },
-    onError: (err) => {
-      addToast({
-        title: "Client Update Failed",
-        description:
-          err instanceof Error ? err.message : "Could not update client archive status.",
-        variant: "error",
-      });
-    },
-  });
-
   const handleCreateSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     setCreateError(null);
@@ -145,10 +112,10 @@ export function ClientsListPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
       {/* Unified Toolbar + Directory Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-3.5 py-2.5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             {/* Left: Search */}
             <div className="w-full sm:w-72 lg:w-80">
@@ -166,31 +133,8 @@ export function ClientsListPage(): React.ReactElement {
               />
             </div>
 
-            {/* Right: Filter Tabs + Add Client */}
+            {/* Right: Add Client */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="inline-flex h-9 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
-                {(["active", "all", "archived"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setArchiveFilter(mode);
-                    }}
-                    className={`inline-flex h-full items-center justify-center rounded-[3px] px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap ${
-                      archiveFilter === mode
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {mode === "active"
-                      ? "Active Clients"
-                      : mode === "all"
-                        ? "All Clients"
-                        : "Archived"}
-                  </button>
-                ))}
-              </div>
-
               <Button
                 onClick={() => {
                   setNewClientName("");
@@ -260,19 +204,18 @@ export function ClientsListPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-5 text-left">Client Name</TableHead>
+                      <TableHead className="px-4 text-left">Client Name</TableHead>
                       <TableHead className="px-3 text-left">Order #</TableHead>
                       <TableHead className="px-3 text-left">Orders</TableHead>
                       <TableHead className="px-3 text-left">Last Order</TableHead>
                       <TableHead className="px-3 text-left">Created</TableHead>
-                      <TableHead className="px-3 text-center">Status</TableHead>
-                      <TableHead className="px-5 text-center">Actions</TableHead>
+                      <TableHead className="px-4 text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {clients.map((client) => (
                     <TableRow key={client.id}>
-                      <TableCell className="px-5 text-left">
+                      <TableCell className="px-4 text-left">
                         <Link
                           to={`/clients/${client.id}`}
                           className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
@@ -314,48 +257,13 @@ export function ClientsListPage(): React.ReactElement {
                       <TableCell className="px-3 text-left text-[12.5px] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
-                      <TableCell className="px-3 text-center whitespace-nowrap">
-                        <Badge dot variant={client.is_archived ? "warning" : "success"}>
-                          {client.is_archived ? "Archived" : "Active"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="px-5 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center justify-center gap-1.5">
-                          <Link
-                            to={`/clients/${client.id}`}
-                            className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-                          >
-                            Profile
-                          </Link>
-                          {!client.is_archived ? (
-                            <button
-                              type="button"
-                              onClick={() => setOrderDrawerClientId(client.id)}
-                              className="inline-flex h-7 items-center rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-                            >
-                              + Order
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            disabled={archiveMutation.isPending}
-                            onClick={() =>
-                              archiveMutation.mutate({
-                                client,
-                                archive: !client.is_archived,
-                              })
-                            }
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
-                            title={client.is_archived ? "Restore Client" : "Archive Client"}
-                            aria-label={client.is_archived ? `Restore ${client.name}` : `Archive ${client.name}`}
-                          >
-                            {client.is_archived ? (
-                              <ArchiveRestore className="h-3.5 w-3.5 text-emerald-600" />
-                            ) : (
-                              <Archive className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                        </div>
+                      <TableCell className="px-4 text-center whitespace-nowrap">
+                        <Link
+                          to={`/clients/${client.id}`}
+                          className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                        >
+                          Profile
+                        </Link>
                       </TableCell>
                       </TableRow>
                     ))}
@@ -413,14 +321,6 @@ export function ClientsListPage(): React.ReactElement {
           </div>
         </form>
       </Drawer>
-
-      <CreateOrderDrawer
-        open={Boolean(orderDrawerClientId)}
-        onOpenChange={(open) => {
-          if (!open) setOrderDrawerClientId(null);
-        }}
-        preselectedClientId={orderDrawerClientId}
-      />
     </div>
   );
 }

@@ -3,7 +3,7 @@
  *
  * Primary Navigation:
  * - Dashboard (/dashboard)
- * - OPERATIONS (Core Working Modules): Clients, Orders
+ * - OPERATIONS (Core Working Modules): Clients, Labour
  *
  * Secondary Navigation:
  * - ADMINISTRATION: Settings, Users, Logs
@@ -11,7 +11,6 @@
 import {
   Activity,
   Building2,
-  FileSpreadsheet,
   HardHat,
   LayoutDashboard,
   Settings,
@@ -38,16 +37,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     section: "OPERATIONS",
     description: "Client directory, profiles, and order history.",
     requiredPermission: "clients.view",
-  },
-  {
-    id: "orders",
-    label: "Orders",
-    path: "/orders",
-    matchPaths: ["/orders", "/production"],
-    icon: FileSpreadsheet,
-    section: "OPERATIONS",
-    description: "Orders, multi-item specifications, and production jobs.",
-    requiredPermission: "orders.view",
   },
   {
     id: "labour",

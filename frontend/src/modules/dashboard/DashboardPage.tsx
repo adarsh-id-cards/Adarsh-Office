@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -41,6 +42,9 @@ export function DashboardPage(): React.ReactElement {
   const canViewClients = hasPermission("clients.view");
   const canViewProduction = hasPermission("production.view");
 
+  const [orderSearch, setOrderSearch] = React.useState("");
+  const [orderStageFilter, setOrderStageFilter] = React.useState("all");
+
   const {
     data: ordersData,
     isLoading: isOrdersLoading,
@@ -49,7 +53,7 @@ export function DashboardPage(): React.ReactElement {
   } = useQuery({
     queryKey: ["orders", "dashboard-recent"],
     queryFn: async () =>
-      (await orderService.listOrders({ page_size: 20 })) ?? { count: 0, results: [] },
+      (await orderService.listOrders({ page_size: 100 })) ?? { count: 0, results: [] },
     enabled: canViewOrders,
     staleTime: 30_000,
   });
@@ -128,7 +132,20 @@ export function DashboardPage(): React.ReactElement {
     0,
     totalOrdersCount - completedOrdersCount - cancelledOrdersCount,
   );
-  const recentOrders = allOrders.slice(0, 8);
+  const filteredOrders = React.useMemo(() => {
+    const query = orderSearch.trim().toLowerCase();
+    return allOrders.filter((order) => {
+      if (orderStageFilter === "active") {
+        if (order.status === "completed" || order.status === "cancelled") return false;
+      } else if (orderStageFilter !== "all" && order.stage_key !== orderStageFilter) {
+        return false;
+      }
+      if (!query) return true;
+      if (order.order_number.toLowerCase().includes(query)) return true;
+      if (order.client_name.toLowerCase().includes(query)) return true;
+      return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
+    });
+  }, [allOrders, orderSearch, orderStageFilter]);
 
   const filteredPendingClients = React.useMemo(() => {
     const clients = pendingSummary?.clients || [];
@@ -165,7 +182,11 @@ export function DashboardPage(): React.ReactElement {
     <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6rem-2px)] lg:overflow-hidden">
       {/* 4 Primary Operational Metric Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <Link to="/orders" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+        <button
+          type="button"
+          onClick={() => setOrderStageFilter("active")}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]"
+        >
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
@@ -186,7 +207,7 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </CardContent>
           </Card>
-        </Link>
+        </button>
 
         <Link to="/clients" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
@@ -238,7 +259,11 @@ export function DashboardPage(): React.ReactElement {
           </Card>
         </Link>
 
-        <Link to="/orders?stage=completed" className="block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]">
+        <button
+          type="button"
+          onClick={() => setOrderStageFilter("completed")}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[6px]"
+        >
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
@@ -259,7 +284,7 @@ export function DashboardPage(): React.ReactElement {
               </div>
             </CardContent>
           </Card>
-        </Link>
+        </button>
       </div>
 
       {/* Main Grid: Recent Orders & Remaining in Office */}
@@ -267,11 +292,18 @@ export function DashboardPage(): React.ReactElement {
         {/* Recent Orders Table (7 cols on lg) */}
         <div className="flex min-w-0 flex-col lg:col-span-7 lg:min-h-0">
           <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-            <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3 px-4 py-3">
-              <CardTitle className="text-[15px] font-semibold text-slate-900">
-                Recent Orders
-              </CardTitle>
-              <div className="flex items-center gap-2">
+            <CardHeader className="shrink-0 space-y-2.5 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-[15px] font-semibold text-slate-900">
+                    Recent Orders
+                  </CardTitle>
+                  {canViewOrders ? (
+                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                      ({filteredOrders.length})
+                    </span>
+                  ) : null}
+                </div>
                 {canManageOrders ? (
                   <Button
                     size="sm"
@@ -282,15 +314,35 @@ export function DashboardPage(): React.ReactElement {
                     New Order
                   </Button>
                 ) : null}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigate("/orders")}
-                >
-                  View All
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
               </div>
+
+              {canViewOrders && allOrders.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-[160px] flex-1">
+                    <SearchInput
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      onClear={() => setOrderSearch("")}
+                      placeholder="Search order #, client, or item..."
+                    />
+                  </div>
+                  <Select
+                    value={orderStageFilter}
+                    onChange={(e) => setOrderStageFilter(e.target.value)}
+                    className="h-9 w-auto min-w-[140px]"
+                    aria-label="Filter orders by stage"
+                  >
+                    <option value="all">All Stages</option>
+                    <option value="active">Active Only</option>
+                    <option value="in_queue">In Queue</option>
+                    <option value="in_printing">Printing</option>
+                    <option value="in_making">At Making</option>
+                    <option value="ready_to_dispatch">Ready to Dispatch</option>
+                    <option value="partial_dispatch">Partial Dispatch</option>
+                    <option value="completed">Completed</option>
+                  </Select>
+                </div>
+              ) : null}
             </CardHeader>
             <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
               {!canViewOrders ? (
@@ -308,18 +360,35 @@ export function DashboardPage(): React.ReactElement {
                     Retry
                   </Button>
                 </div>
-              ) : recentOrders.length === 0 ? (
+              ) : filteredOrders.length === 0 ? (
                 <div className="py-12 text-center">
                   <FileSpreadsheet className="mx-auto h-8 w-8 text-slate-300" />
-                  <p className="mt-2 text-sm font-medium text-slate-700">No orders placed yet</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Create your first original order to begin operations.
+                  <p className="mt-2 text-sm font-medium text-slate-700">
+                    {allOrders.length === 0 ? "No orders placed yet" : "No matching orders"}
                   </p>
-                  {canManageOrders ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {allOrders.length === 0
+                      ? "Create your first original order to begin operations."
+                      : "Try clearing the search or stage filter."}
+                  </p>
+                  {allOrders.length === 0 && canManageOrders ? (
                     <div className="mt-4">
                       <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
                         <FilePlus2 className="h-3.5 w-3.5" />
                         Create Order
+                      </Button>
+                    </div>
+                  ) : allOrders.length > 0 ? (
+                    <div className="mt-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setOrderSearch("");
+                          setOrderStageFilter("all");
+                        }}
+                      >
+                        Reset Filter
                       </Button>
                     </div>
                   ) : null}
@@ -334,13 +403,14 @@ export function DashboardPage(): React.ReactElement {
                     <TableRow>
                       <TableHead className="px-2.5 sm:px-4">Order #</TableHead>
                       <TableHead className="px-2 sm:px-3">Client</TableHead>
+                      <TableHead className="hidden px-3 xl:table-cell">Items</TableHead>
                       <TableHead className="px-2 text-right sm:px-3">Qty</TableHead>
-                      <TableHead className="hidden px-3 md:table-cell">Stage</TableHead>
-                      <TableHead className="px-2.5 text-right sm:px-4">Action</TableHead>
+                      <TableHead className="hidden px-3 text-center md:table-cell">Stage</TableHead>
+                      <TableHead className="px-2.5 text-center sm:px-4">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {recentOrders.map((order) => (
+                    {filteredOrders.map((order) => (
                       <TableRow key={order.id}>
                         <TableCell className="px-2.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
                           <Link to={`/orders/${order.id}`} className="hover:underline">
@@ -350,21 +420,39 @@ export function DashboardPage(): React.ReactElement {
                         <TableCell className="px-2 font-medium text-slate-900 sm:px-3">
                           <Link
                             to={`/clients/${order.client}`}
-                            className="block max-w-[104px] sm:max-w-[185px] xl:max-w-[230px] truncate hover:text-blue-600 hover:underline"
+                            className="block max-w-[104px] sm:max-w-[180px] truncate hover:text-blue-600 hover:underline"
                             title={order.client_name}
                           >
                             {order.client_name}
                           </Link>
                         </TableCell>
+                        <TableCell className="hidden px-3 text-xs text-slate-700 xl:table-cell">
+                          {order.items_summary && order.items_summary.length > 1 ? (
+                            <div className="space-y-0.5">
+                              {order.items_summary.map((it) => (
+                                <div key={it.id} className="flex items-center justify-between gap-3">
+                                  <span className="truncate">{it.item_name}</span>
+                                  <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                    {it.ordered_quantity.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span>{order.items_summary?.[0]?.item_name || "—"}</span>
+                          )}
+                        </TableCell>
                         <TableCell className="px-2 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
                           {order.total_ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
-                        <TableCell className="hidden px-3 whitespace-nowrap md:table-cell">
-                          <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
-                            {order.stage_label || order.status_label}
-                          </Badge>
+                        <TableCell className="hidden px-3 text-center whitespace-nowrap md:table-cell">
+                          <Link to={`/orders/${order.id}`} className="inline-block">
+                            <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                              {order.stage_label || order.status_label}
+                            </Badge>
+                          </Link>
                         </TableCell>
-                        <TableCell className="px-2.5 text-right whitespace-nowrap sm:px-4">
+                        <TableCell className="px-2.5 text-center whitespace-nowrap sm:px-4">
                           <Link
                             to={`/orders/${order.id}`}
                             className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"

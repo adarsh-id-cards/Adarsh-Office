@@ -31,9 +31,8 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
       page.getByText("Recent Orders"),
     ).toBeVisible();
 
-    // 3. Create Order (Student ID Cards 1,000 + School Lanyards 16mm 1,000)
-    await page.getByRole("link", { name: /^Orders$/i }).first().click();
-    await page.getByTestId("create-order-button").click();
+    // 3. Create Order directly from Dashboard Recent Orders (Student ID Cards 1,000 + School Lanyards 16mm 1,000)
+    await page.getByTestId("qa-new-order").click();
     await page.getByLabel(/Client Name/i).fill(uniqueSchoolName);
 
     // ID Card form: 1,000

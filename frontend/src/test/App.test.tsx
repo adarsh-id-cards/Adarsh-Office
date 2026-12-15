@@ -114,6 +114,7 @@ const mockAdminUser: AuthUser = {
     "orders.manage",
     "production.view",
     "production.manage",
+    "labour.view",
     "users.view",
     "audit_logs.view",
   ],
@@ -241,10 +242,10 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByText(/Notifications \(Planned\)/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Application & Infrastructure Health/i)).not.toBeInTheDocument();
 
-    // Primary nav uses Clients and Orders cleanly; System Health moved to Settings
+    // Primary nav uses Clients and Labour cleanly; Orders are managed from Dashboard
     expect(screen.getAllByRole("link", { name: /^Clients$/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /^Orders$/i }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: /^Labour$/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Labour$/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: /^Orders$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
   });

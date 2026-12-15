@@ -160,9 +160,9 @@ export function OrderDetailPage(): React.ReactElement {
           <CardDescription>The requested order could not be loaded.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" size="sm" onClick={() => navigate("/orders")}>
+          <Button variant="outline" size="sm" onClick={() => navigate("/dashboard")}>
             <ArrowLeft className="h-3.5 w-3.5" />
-            Return to Orders
+            Return to Dashboard
           </Button>
         </CardContent>
       </Card>
@@ -198,11 +198,11 @@ export function OrderDetailPage(): React.ReactElement {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
-                to="/orders"
+                to="/dashboard"
                 className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Orders
+                Dashboard
               </Link>
 
               <h1 className="text-xl font-bold tracking-[-0.02em] text-slate-900 tabular-nums sm:text-2xl">

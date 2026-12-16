@@ -511,7 +511,8 @@ export function DashboardPage(): React.ReactElement {
                       (it) =>
                         it.production_job &&
                         it.production_job.printing_status === "completed" &&
-                        !it.production_job.is_production_completed,
+                        !it.production_job.is_production_completed &&
+                        it.production_job.making_location === "by_labour",
                     );
                   const isDispatchActive =
                     canManageOrders &&
@@ -602,7 +603,7 @@ export function DashboardPage(): React.ReactElement {
                               title={
                                 isLanyardMakingActive
                                   ? "Send lanyards to labour & track materials"
-                                  : "Available when lanyards are in the Making stage"
+                                  : "Active when lanyards are at Making and assigned By Labour"
                               }
                               data-testid={`send-to-labour-btn-${order.order_number}`}
                             >

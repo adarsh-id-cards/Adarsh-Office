@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, CreditCard, HardHat, Tag, X } from "lucide-react";
+import { Building2, Check, ChevronDown, CreditCard, HardHat, Tag, X } from "lucide-react";
 import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
@@ -79,7 +79,6 @@ export function OrderStageDropdown({
     () => order.items_summary?.[0]?.id || "",
   );
   const [localError, setLocalError] = React.useState<string | null>(null);
-  const [makingExpanded, setMakingExpanded] = React.useState(false);
 
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -100,8 +99,8 @@ export function OrderStageDropdown({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const menuWidth = 310;
-    const estimatedHeight = 360;
+    const menuWidth = 316;
+    const estimatedHeight = 350;
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
     const spaceBelow = window.innerHeight - rect.bottom;
     const top =
@@ -169,11 +168,8 @@ export function OrderStageDropdown({
   const printingStatusMutation = useMutation({
     mutationFn: (status: "not_started" | "in_progress" | "completed") =>
       productionService.updatePrintingStatus(activeJobId, status),
-    onSuccess: (_data, status) => {
+    onSuccess: () => {
       setLocalError(null);
-      if (status === "completed") {
-        setMakingExpanded(true);
-      }
       invalidateAll();
     },
     onError: handleError,
@@ -204,7 +200,6 @@ export function OrderStageDropdown({
     onError: handleError,
   });
 
-  // Derive live stage flags from liveJob or summary fallback
   const summaryJob = activeSummaryItem?.production_job;
   const printingStatus = liveJob?.printing_status ?? summaryJob?.printing_status ?? "not_started";
   const makingLocation = (liveJob?.making_location ??
@@ -228,8 +223,8 @@ export function OrderStageDropdown({
     activeSummaryItem.dispatched_quantity >= activeSummaryItem.ordered_quantity;
   const alreadyDispatchedAny = (activeSummaryItem?.dispatched_quantity ?? 0) > 0;
 
-  // Assigned gate: cannot confirm Making Done until assigned In Office OR By Labour (with labourer selected)
-  const isAssigned =
+  // Assign gate: Making is only assigned when In Office is chosen OR By Labour with a labourer chosen
+  const isAssignedReadyToConfirm =
     makingLocation === "in_office" ||
     (makingLocation === "by_labour" && Boolean(makingLabourerId || makingLabourerName));
 
@@ -243,19 +238,24 @@ export function OrderStageDropdown({
         type="button"
         onClick={() => {
           setLocalError(null);
-          setMakingExpanded(isPrintingDone && !isMakingDone);
           setIsOpen((prev) => !prev);
         }}
-        title="Click to select stage"
+        title="Click to manage stage"
         data-testid={`stage-btn-${order.order_number}`}
-        className="inline-block rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+        className="group inline-flex items-center rounded-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         <Badge
           dot
           variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
-          className="cursor-pointer hover:brightness-95"
+          className="cursor-pointer gap-1.5 px-2.5 py-0.5 text-[11.5px] font-medium shadow-2xs transition-all group-hover:brightness-95"
         >
-          {order.stage_label || order.status_label}
+          <span>{order.stage_label || order.status_label}</span>
+          <ChevronDown
+            className={cn(
+              "h-3 w-3 opacity-65 transition-transform duration-150",
+              isOpen && "rotate-180 opacity-100",
+            )}
+          />
         </Badge>
       </button>
 
@@ -267,15 +267,24 @@ export function OrderStageDropdown({
               aria-label={`Stage checklist for ${order.order_number}`}
               data-testid={`stage-dropdown-${order.order_number}`}
               style={{ top: coords.top, left: coords.left }}
-              className="fixed z-50 w-[310px] rounded-[6px] border border-slate-200 bg-white p-2.5 shadow-lg"
+              className="fixed z-50 w-[316px] rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
             >
               {/* Header */}
-              <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+              <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900">
-                    {order.order_number} · Select Stage
-                  </p>
-                  <p className="truncate text-[11px] text-slate-500">{order.client_name}</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                      {order.order_number}
+                    </span>
+                    <Badge
+                      dot
+                      variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
+                      className="h-4 px-1.5 py-0 text-[10px]"
+                    >
+                      {order.stage_label || order.status_label}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">{order.client_name}</p>
                 </div>
                 <button
                   type="button"
@@ -289,7 +298,7 @@ export function OrderStageDropdown({
 
               {/* Multi-item switcher if needed */}
               {items.length > 1 ? (
-                <div className="mb-2 flex flex-wrap gap-1 border-b border-slate-100 pb-2">
+                <div className="mb-2.5 flex flex-wrap gap-1.5 border-b border-slate-100 pb-2.5">
                   {items.map((it) => {
                     const active = it.id === activeSummaryItem?.id;
                     return (
@@ -299,13 +308,9 @@ export function OrderStageDropdown({
                         onClick={() => {
                           setLocalError(null);
                           setSelectedItemId(it.id);
-                          const j = it.production_job;
-                          setMakingExpanded(
-                            j?.printing_status === "completed" && !j?.is_production_completed,
-                          );
                         }}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors",
+                          "inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[11px] font-medium transition-colors",
                           active
                             ? "border-blue-500 bg-blue-50 text-blue-800"
                             : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
@@ -335,12 +340,12 @@ export function OrderStageDropdown({
                 </p>
               ) : (
                 <div className="space-y-1">
-                  {/* 1. Printing (Sent / In Progress) */}
+                  {/* 1. Printing (Sent to Print) */}
                   <StageCheckboxRow
                     checked={isPrintingStarted}
                     disabled={!canEdit || isBusy || isMakingDone || alreadyDispatchedAny}
-                    label="1. Printing (Sent to Print)"
-                    hint={isPrintingDone ? "Printing completed" : undefined}
+                    label="1. Printing"
+                    hint={isPrintingDone ? "Printed in full" : "Sent for printing"}
                     testId="stage-check-printing-start"
                     onToggle={() => {
                       if (isPrintingStarted) {
@@ -351,13 +356,23 @@ export function OrderStageDropdown({
                     }}
                   />
 
-                  {/* 2. Printed (Moves to Making) */}
+                  {/* 2. At Making (Printing Completed -> Move ahead to Making) */}
                   <StageCheckboxRow
                     checked={isPrintingDone}
                     disabled={!canEdit || isBusy || isMakingDone || alreadyDispatchedAny}
-                    label="2. Printed (Start Making)"
-                    hint="Required before assigning Making"
-                    testId="stage-check-printed"
+                    label="2. At Making"
+                    hint={
+                      isPrintingDone
+                        ? isAssignedReadyToConfirm
+                          ? makingLocation === "by_labour"
+                            ? `By Labour (${makingLabourerName || "Selected"})`
+                            : "In Office"
+                          : makingLocation === "by_labour"
+                            ? "By Labour — select labourer or use Send To Labour"
+                            : "Choose In Office or By Labour below"
+                        : "Moves order from Printing to Making"
+                    }
+                    testId="stage-check-making"
                     onToggle={() => {
                       if (isPrintingDone) {
                         printingStatusMutation.mutate("not_started");
@@ -367,33 +382,25 @@ export function OrderStageDropdown({
                     }}
                   />
 
-                  {/* 3. Making Assignment (opens when Making is active/selected) */}
-                  <StageCheckboxRow
-                    checked={isPrintingDone && (makingExpanded || Boolean(makingLocation) || isMakingDone)}
-                    disabled={!canEdit || !isPrintingDone || isBusy}
-                    label="3. Assign Making (Office / Labour)"
-                    hint={
-                      !isPrintingDone
-                        ? "Complete Printed first"
-                        : isAssigned
-                          ? makingLocation === "by_labour"
-                            ? `Assigned: Labour (${makingLabourerName || "Selected"})`
-                            : "Assigned: In Office"
-                          : "Choose In Office or Labourer"
-                    }
-                    testId="stage-check-making-assign"
-                    onToggle={() => setMakingExpanded((prev) => !prev)}
-                  />
-
-                  {isPrintingDone && (makingExpanded || !isMakingDone) ? (
+                  {/* Assign block ONLY appears once moved ahead into Making */}
+                  {isPrintingDone && !isMakingDone ? (
                     <div
-                      className="ml-6 space-y-2 rounded-[5px] border border-slate-200 bg-slate-50/80 p-2"
+                      className="ml-6 space-y-2 rounded-[6px] border border-slate-200 bg-slate-50/90 p-2.5"
                       data-testid="stage-assign-box"
                     >
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <span>Assign Making To</span>
+                        {makingLocation === "by_labour" ? (
+                          <span className="text-amber-700">Labour</span>
+                        ) : makingLocation === "in_office" ? (
+                          <span className="text-blue-700">In Office</span>
+                        ) : null}
+                      </div>
+
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
-                          disabled={!canEdit || isBusy || isMakingDone}
+                          disabled={!canEdit || isBusy}
                           onClick={() =>
                             makingMutation.mutate({
                               making_location: "in_office",
@@ -403,19 +410,19 @@ export function OrderStageDropdown({
                           }
                           data-testid="stage-assign-office-btn"
                           className={cn(
-                            "inline-flex h-7 items-center justify-center gap-1 rounded-[4px] border text-[11px] font-medium transition-colors",
+                            "inline-flex h-8 items-center justify-center gap-1.5 rounded-[4px] border text-xs font-medium transition-colors",
                             makingLocation === "in_office"
-                              ? "border-blue-600 bg-blue-600 text-white"
+                              ? "border-blue-600 bg-blue-600 text-white shadow-2xs"
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100",
-                            (!canEdit || isMakingDone) && "cursor-not-allowed opacity-55",
+                            !canEdit && "cursor-not-allowed opacity-55",
                           )}
                         >
-                          <Building2 className="h-3 w-3" />
+                          <Building2 className="h-3.5 w-3.5" />
                           In Office
                         </button>
                         <button
                           type="button"
-                          disabled={!canEdit || isBusy || isMakingDone}
+                          disabled={!canEdit || isBusy}
                           onClick={() =>
                             makingMutation.mutate({
                               making_location: "by_labour",
@@ -425,14 +432,14 @@ export function OrderStageDropdown({
                           }
                           data-testid="stage-assign-labour-btn"
                           className={cn(
-                            "inline-flex h-7 items-center justify-center gap-1 rounded-[4px] border text-[11px] font-medium transition-colors",
+                            "inline-flex h-8 items-center justify-center gap-1.5 rounded-[4px] border text-xs font-medium transition-colors",
                             makingLocation === "by_labour"
-                              ? "border-blue-600 bg-blue-600 text-white"
+                              ? "border-amber-600 bg-amber-600 text-white shadow-2xs"
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100",
-                            (!canEdit || isMakingDone) && "cursor-not-allowed opacity-55",
+                            !canEdit && "cursor-not-allowed opacity-55",
                           )}
                         >
-                          <HardHat className="h-3 w-3" />
+                          <HardHat className="h-3.5 w-3.5" />
                           By Labour
                         </button>
                       </div>
@@ -440,8 +447,8 @@ export function OrderStageDropdown({
                       {makingLocation === "by_labour" ? (
                         <Select
                           value={makingLabourerId}
-                          disabled={!canEdit || isBusy || isMakingDone}
-                          className="h-8 text-xs"
+                          disabled={!canEdit || isBusy}
+                          className="h-8 bg-white text-xs"
                           aria-label="Select labourer"
                           data-testid="stage-assign-labourer-select"
                           onChange={(e) => {
@@ -453,7 +460,7 @@ export function OrderStageDropdown({
                             });
                           }}
                         >
-                          <option value="">Select labourer...</option>
+                          <option value="">Select labourer (or use Send To Labour)...</option>
                           {(activeLabourers?.results || []).map((l) => (
                             <option key={l.id} value={l.id}>
                               {l.name}
@@ -464,7 +471,7 @@ export function OrderStageDropdown({
                     </div>
                   ) : null}
 
-                  {/* 4. Next Gate: Confirm Making Done -> Ready to Dispatch */}
+                  {/* 3. Next Gate: Ready to Dispatch (Confirm Done) */}
                   <StageCheckboxRow
                     checked={isMakingDone}
                     disabled={
@@ -472,19 +479,21 @@ export function OrderStageDropdown({
                       isBusy ||
                       alreadyDispatchedAny ||
                       !isPrintingDone ||
-                      (!isMakingDone && !isAssigned)
+                      (!isMakingDone && !isAssignedReadyToConfirm)
                     }
-                    label="4. Ready to Dispatch (Confirm Done)"
+                    label="3. Ready to Dispatch"
                     hint={
                       !isPrintingDone
-                        ? "Requires Printing completed"
-                        : !isMakingDone && !isAssigned
-                          ? "Assign In Office or Labourer first"
+                        ? "Move to At Making first"
+                        : !isMakingDone && !isAssignedReadyToConfirm
+                          ? makingLocation === "by_labour"
+                            ? "Select labourer above to confirm done"
+                            : "Assign In Office or By Labour first"
                           : isMakingDone
                             ? alreadyDispatchedAny
-                              ? "Already partially/fully dispatched"
-                              : "Confirmed done — ready in office"
-                            : "Confirm labour/office making is done"
+                              ? "Dispatched items already recorded"
+                              : "Confirmed done — ready for dispatch"
+                            : "Confirm office/labour making is done"
                     }
                     testId="stage-check-making-done"
                     onToggle={() => {

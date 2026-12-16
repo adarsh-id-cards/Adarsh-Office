@@ -1,15 +1,13 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
   Building2,
   CheckCircle2,
   FilePlus2,
   FileSpreadsheet,
   Package,
   Printer,
-  UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { orderService } from "@/services/orderService";
@@ -34,7 +32,6 @@ import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
-  const navigate = useNavigate();
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
 
   const canViewOrders = hasPermission("orders.view");
@@ -147,11 +144,49 @@ export function DashboardPage(): React.ReactElement {
     });
   }, [allOrders, orderSearch, orderStageFilter]);
 
-  const filteredPendingClients = React.useMemo(() => {
+  const officeReadyClients = React.useMemo(() => {
     const clients = pendingSummary?.clients || [];
-    const query = pendingSearch.trim().toLowerCase();
+    const READY_OR_DISPATCHED_STAGES = new Set([
+      "ready_to_dispatch",
+      "partial_dispatch",
+      "completed",
+    ]);
 
     return clients
+      .map((client) => {
+        const readyOrders = client.orders.filter(
+          (ord) => ord.stage_key && READY_OR_DISPATCHED_STAGES.has(ord.stage_key),
+        );
+        if (readyOrders.length === 0) return null;
+        const idCardQty = readyOrders.reduce((s, o) => s + o.id_card_remaining_quantity, 0);
+        const lanyardQty = readyOrders.reduce((s, o) => s + o.lanyard_remaining_quantity, 0);
+        const totalQty = readyOrders.reduce((s, o) => s + o.total_remaining_quantity, 0);
+        return {
+          ...client,
+          orders: readyOrders,
+          id_card_remaining_quantity: idCardQty,
+          lanyard_remaining_quantity: lanyardQty,
+          total_remaining_quantity: totalQty,
+        };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+  }, [pendingSummary?.clients]);
+
+  const officeTotals = React.useMemo(() => {
+    return officeReadyClients.reduce(
+      (acc, client) => ({
+        total: acc.total + client.total_remaining_quantity,
+        idCards: acc.idCards + client.id_card_remaining_quantity,
+        lanyards: acc.lanyards + client.lanyard_remaining_quantity,
+      }),
+      { total: 0, idCards: 0, lanyards: 0 },
+    );
+  }, [officeReadyClients]);
+
+  const filteredPendingClients = React.useMemo(() => {
+    const query = pendingSearch.trim().toLowerCase();
+
+    return officeReadyClients
       .filter((client) => {
         if (pendingCategoryFilter === "id_card" && client.id_card_remaining_quantity <= 0) {
           return false;
@@ -176,7 +211,7 @@ export function DashboardPage(): React.ReactElement {
         }
         return b.total_remaining_quantity - a.total_remaining_quantity;
       });
-  }, [pendingSummary?.clients, pendingSearch, pendingCategoryFilter]);
+  }, [officeReadyClients, pendingSearch, pendingCategoryFilter]);
 
   return (
     <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
@@ -317,8 +352,8 @@ export function DashboardPage(): React.ReactElement {
               </div>
 
               {canViewOrders && allOrders.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-[160px] flex-1">
+                <div className="flex flex-nowrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
                     <SearchInput
                       value={orderSearch}
                       onChange={(e) => setOrderSearch(e.target.value)}
@@ -329,7 +364,7 @@ export function DashboardPage(): React.ReactElement {
                   <Select
                     value={orderStageFilter}
                     onChange={(e) => setOrderStageFilter(e.target.value)}
-                    className="h-9 w-auto min-w-[140px]"
+                    className="h-9 w-40 shrink-0"
                     aria-label="Filter orders by stage"
                   >
                     <option value="all">All Stages</option>
@@ -485,41 +520,20 @@ export function DashboardPage(): React.ReactElement {
                     {canViewOrders && pendingSummary ? (
                       <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
                         <span className="font-semibold text-slate-700">
-                          {pendingSummary.total_remaining_quantity.toLocaleString("en-IN")} total
+                          {officeTotals.total.toLocaleString("en-IN")} total
                         </span>
                         <span className="text-slate-300">&bull;</span>
                         <span className="inline-flex items-center gap-1">
                           <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
-                          ID {pendingSummary.total_id_card_remaining.toLocaleString("en-IN")}
+                          ID {officeTotals.idCards.toLocaleString("en-IN")}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
-                          Lanyards {pendingSummary.total_lanyard_remaining.toLocaleString("en-IN")}
+                          Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
                         </span>
                       </div>
                     ) : null}
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {canViewClients ? (
-                    <Button
-                      size="sm"
-                      onClick={() => navigate("/clients?action=new")}
-                      data-testid="qa-add-client"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Add Client
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate("/clients")}
-                    data-testid="qa-pending-clients"
-                  >
-                    Clients
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
                 </div>
               </div>
 

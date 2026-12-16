@@ -195,6 +195,8 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
               order_date: "2026-12-02",
               status: "confirmed",
               status_label: "Confirmed",
+              stage_key: "ready_to_dispatch",
+              stage_label: "Ready to Dispatch",
               total_remaining_quantity: 250,
               id_card_remaining_quantity: 100,
               lanyard_remaining_quantity: 150,
@@ -229,7 +231,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     });
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-add-client")).toBeInTheDocument();
+    expect(screen.getByTestId("navbar-add-client-btn")).toBeInTheDocument();
     expect(screen.getByTestId("pending-office-panel")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();

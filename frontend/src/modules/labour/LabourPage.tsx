@@ -349,7 +349,7 @@ export function LabourPage(): React.ReactElement {
                                         className="inline-flex items-center gap-0.5 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
                                       >
                                         <Check className="h-3 w-3" />
-                                        Done
+                                        Received
                                       </button>
                                     ) : null}
                                   </div>

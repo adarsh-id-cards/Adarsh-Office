@@ -104,7 +104,7 @@ export function getItemStageMeta(
             stageKey: "in_making",
             label:
               doneCount > 0
-                ? `Fitting · ${doneCount}/${splitCount} Done`
+                ? `Fitting · ${doneCount}/${splitCount} Received`
                 : `Fitting · Split (${splitCount})`,
           };
         }

@@ -1173,7 +1173,7 @@ export function OrderItemProductionPanel({
           {(job.making_assignments?.length ?? 0) > 1 ? (
             <div className="space-y-2">
               <p className="text-xs text-slate-500">
-                Divided across {job.making_assignments!.length} workers. Mark each Done as they finish.
+                Divided across {job.making_assignments!.length} workers. Mark each Received as they finish.
               </p>
               <div className="divide-y divide-slate-100 rounded-[6px] border border-slate-200">
                 {job.making_assignments!.map((asg) => {
@@ -1236,7 +1236,7 @@ export function OrderItemProductionPanel({
                               }
                             >
                               <CheckCircle2 className="h-3 w-3" />
-                              Done
+                              Received
                             </Button>
                           )
                         ) : null}
@@ -1330,7 +1330,7 @@ export function OrderItemProductionPanel({
                   data-testid="making-complete-panel-btn"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Mark Making Done
+                  Mark Received
                 </Button>
               </div>
             </div>

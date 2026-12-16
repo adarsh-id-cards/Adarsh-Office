@@ -488,13 +488,13 @@ export function LabourerDetailPage(): React.ReactElement {
                               size="sm"
                               className="h-7 gap-1 px-2.5 text-xs"
                               disabled={toggleJobDoneMutation.isPending || !isPrinted}
-                              title={!isPrinted ? "Finish printing first" : "Mark Making Done"}
+                              title={!isPrinted ? "Finish printing first" : "Mark Fitting Received"}
                               onClick={() =>
                                 toggleJobDoneMutation.mutate({ assignment: a, done: true })
                               }
                             >
                               <Check className="h-3 w-3" />
-                              <span>Mark Done</span>
+                              <span>Mark Received</span>
                             </Button>
                           )}
                           <Link

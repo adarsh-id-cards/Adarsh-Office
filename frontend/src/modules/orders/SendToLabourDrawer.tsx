@@ -261,7 +261,7 @@ function LabourerWorkspacePanel({
             <span className="text-xs font-semibold text-slate-800">Fitting Items</span>
             {showWorkerStatusBadge ? (
               <Badge variant={workerStatus === "completed" ? "success" : "default"}>
-                {workerStatus === "completed" ? `${labourerName} · Done` : `${labourerName} · Pending`}
+                {workerStatus === "completed" ? `${labourerName} · Received` : `${labourerName} · Pending`}
               </Badge>
             ) : null}
           </div>
@@ -756,7 +756,7 @@ export function SendToLabourDrawer({
       if (vars.targetStatus === "completed") {
         if (updatedJob.is_production_completed) {
           addToast({
-            title: "Fitting Completed",
+            title: "Fitting Received",
             description: `${order?.order_number || orderNumber} lanyards marked Ready to Dispatch.`,
             variant: "success",
           });
@@ -770,10 +770,10 @@ export function SendToLabourDrawer({
           setActiveTabId(nextPending.labourerId);
         }
         addToast({
-          title: `${vars.labourerName} Marked Done`,
+          title: `${vars.labourerName} Marked Received`,
           description: nextPending
             ? `${nextPending.name} still pending before Ready to Dispatch.`
-            : "Worker completion saved.",
+            : "Worker receipt saved.",
           variant: "success",
         });
       } else {
@@ -865,7 +865,7 @@ export function SendToLabourDrawer({
       <div className="text-xs text-slate-500">
         {isSplitMulti && hasSavedAssignment && step === "materials" ? (
           <span>
-            Completed:{" "}
+            Received:{" "}
             <strong className="font-semibold text-slate-800">
               {completedWorkerCount}/{tabLabourers.length}
             </strong>{" "}
@@ -919,7 +919,7 @@ export function SendToLabourDrawer({
                 data-testid={`mark-worker-done-btn-${selectedTab.labourerId}`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Mark {selectedTab.name} Done
+                Mark {selectedTab.name} Received
               </Button>
             )
           ) : canAssign ? (
@@ -938,7 +938,7 @@ export function SendToLabourDrawer({
               data-testid="mark-fitting-done-btn"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Mark Fitting Done (Ready for Dispatch)
+              Mark Received (Ready for Dispatch)
             </Button>
           ) : null
         ) : null}
@@ -1295,7 +1295,7 @@ export function SendToLabourDrawer({
                         <span>{t.name}</span>
                         {isDone ? (
                           <span className="rounded-[3px] bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                            Done
+                            Received
                           </span>
                         ) : null}
                       </button>

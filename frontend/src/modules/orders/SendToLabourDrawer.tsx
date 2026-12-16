@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   HardHat,
@@ -55,6 +55,7 @@ function formatShortDateTime(iso: string): string {
   }).format(dt);
 }
 
+/** Fitting-only materials (never Lanyards themselves — only Jointer, Hook, Holder). */
 function buildExpectedFittingTemplates(
   lanyardItem: OrderItemRecord,
   idCardItem: OrderItemRecord | null,
@@ -69,12 +70,6 @@ function buildExpectedFittingTemplates(
 
   const templates: ExpectedMaterialTemplate[] = [
     {
-      key: "printed_lanyards",
-      name: sizeName ? `Printed Lanyards (${sizeName})` : "Printed Lanyards",
-      matchPrefix: "printed lanyards",
-      unit: "pcs",
-    },
-    {
       key: "jointer",
       name: sizeName ? `Jointer (${sizeName})` : "Jointer",
       matchPrefix: "jointer",
@@ -85,9 +80,9 @@ function buildExpectedFittingTemplates(
   if (lanyardItem.hook_requirement !== "not_required") {
     templates.push({
       key: "hook",
-      name: hookName ? `Hook (${hookName})` : "Hook",
+      name: hookName || "Hook",
       matchPrefix: "hook",
-      altMatchNames: hookName ? [hookName.toLowerCase()] : [],
+      altMatchNames: hookName ? [hookName.toLowerCase(), `hook (${hookName.toLowerCase()})`] : [],
       unit: "pcs",
     });
   }
@@ -99,9 +94,11 @@ function buildExpectedFittingTemplates(
   ) {
     templates.push({
       key: "holder",
-      name: holderName ? `Holder (${holderName})` : "Holder",
+      name: holderName || "Holder",
       matchPrefix: "holder",
-      altMatchNames: holderName ? [holderName.toLowerCase()] : [],
+      altMatchNames: holderName
+        ? [holderName.toLowerCase(), `holder (${holderName.toLowerCase()})`]
+        : [],
       unit: "pcs",
     });
   }
@@ -137,7 +134,7 @@ function LabourerDropdownCard({
   const [giveQtyMap, setGiveQtyMap] = React.useState<Record<string, string>>({});
   const [customName, setCustomName] = React.useState("");
   const [customQty, setCustomQty] = React.useState("");
-  const [showHistory, setShowHistory] = React.useState(true);
+  const [showHistory, setShowHistory] = React.useState(false);
 
   const { data: materialsData, isLoading } = useQuery({
     queryKey: ["labourers", labourerId, "materials"],
@@ -174,7 +171,7 @@ function LabourerDropdownCard({
         title:
           res.transaction.transaction_type === "returned"
             ? "Got Back Recorded"
-            : "Material Given",
+            : "Fitting Item Given",
         description: `${labourerName}: ${res.transaction.quantity} ${res.transaction.unit} ${res.transaction.material_name}`,
         variant: "success",
       });
@@ -212,8 +209,10 @@ function LabourerDropdownCard({
       };
     });
 
+    // Include custom/other fitting accessories, but exclude "Printed Lanyards"
     for (const bal of balances) {
       if (matchedKeys.has(bal.key)) continue;
+      if (bal.name.trim().toLowerCase().startsWith("printed lanyards")) continue;
       if (bal.required_quantity <= 0 && bal.on_hand_quantity <= 0) continue;
       const needToGiveNow = Math.max(0, bal.required_quantity - bal.on_hand_quantity);
       rows.push({
@@ -230,7 +229,9 @@ function LabourerDropdownCard({
   }, [templates, materialsData?.balances, assignedQty]);
 
   const anyDeficit = fittingRows.some((r) => r.needToGiveNow > 0);
-  const transactions = materialsData?.transactions || [];
+  const transactions = (materialsData?.transactions || []).filter(
+    (tx) => !tx.material_name.trim().toLowerCase().startsWith("printed lanyards"),
+  );
 
   return (
     <div
@@ -242,20 +243,17 @@ function LabourerDropdownCard({
         onClick={onToggleExpand}
         aria-expanded={isExpanded}
         data-testid={`labourer-accordion-toggle-${labourerId}`}
-        className="flex w-full items-center justify-between gap-2 bg-slate-50/80 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-100/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+        className="flex w-full items-center justify-between gap-2 bg-slate-50/80 px-3 py-2 text-left transition-colors hover:bg-slate-100/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
       >
         <div className="flex min-w-0 items-center gap-2">
           <HardHat className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span className="truncate text-xs font-semibold text-slate-900">{labourerName}</span>
-          <Badge variant="neutral" className="tabular-nums">
-            {assignedQty.toLocaleString("en-IN")} pcs
-          </Badge>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
           {!isLoading ? (
             anyDeficit ? (
-              <Badge variant="warning">Items Needed</Badge>
+              <Badge variant="warning">Need Items</Badge>
             ) : (
               <Badge variant="success">Sufficient</Badge>
             )
@@ -270,126 +268,117 @@ function LabourerDropdownCard({
       </button>
 
       {isExpanded ? (
-        <div className="space-y-3 border-t border-slate-200 p-3">
+        <div className="space-y-2.5 border-t border-slate-200 p-2.5">
           {isLoading ? (
             <div className="py-4 text-center">
               <Spinner label={`Loading ${labourerName}'s records...`} />
             </div>
           ) : (
             <>
-              {/* Fitting materials comparison table */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-700">
-                    Materials Check for {assignedQty.toLocaleString("en-IN")} pcs
-                  </span>
-                  <span>Edit Give Now for packs / leftovers</span>
-                </div>
-                <div className="overflow-x-auto rounded-[5px] border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                      <tr>
-                        <th className="px-2.5 py-2">Item</th>
-                        <th className="px-2 py-2 text-right">Needs</th>
-                        <th className="px-2 py-2 text-right">Has Now</th>
-                        <th className="px-2 py-2 text-center">Status</th>
-                        <th className="px-2 py-2 text-right">Give Now</th>
-                        <th className="px-2.5 py-2 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {fittingRows.map((row) => {
-                        const rawVal = giveQtyMap[row.key] ?? String(row.needToGiveNow);
-                        const parsedQty = parseInt(rawVal.trim(), 10);
-                        const canGive = Number.isFinite(parsedQty) && parsedQty > 0;
-                        return (
-                          <tr key={row.key}>
-                            <td className="px-2.5 py-2 font-medium text-slate-900">{row.name}</td>
-                            <td className="px-2 py-2 text-right font-mono text-slate-700 tabular-nums">
-                              {row.needed.toLocaleString("en-IN")}
-                            </td>
-                            <td className="px-2 py-2 text-right font-mono tabular-nums">
-                              {row.withLabour > 0 ? (
-                                <span className="font-semibold text-blue-700">
-                                  {row.withLabour.toLocaleString("en-IN")}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">0</span>
-                              )}
-                            </td>
-                            <td className="px-2 py-2 text-center whitespace-nowrap">
-                              {row.isSufficient ? (
-                                <Badge variant="success">Sufficient</Badge>
-                              ) : (
-                                <Badge variant="warning">
-                                  Need {row.needToGiveNow.toLocaleString("en-IN")}
-                                </Badge>
-                              )}
-                            </td>
-                            <td className="px-2 py-2 text-right">
-                              <Input
-                                type="number"
-                                min={0}
-                                value={rawVal}
-                                onChange={(e) =>
-                                  setGiveQtyMap((prev) => ({
-                                    ...prev,
-                                    [row.key]: e.target.value,
-                                  }))
+              <div className="overflow-x-auto rounded-[5px] border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-2.5 py-1.5">Fitting Item</th>
+                      <th className="px-2 py-1.5 text-right">Needs</th>
+                      <th className="px-2 py-1.5 text-right">Has Now</th>
+                      <th className="px-2 py-1.5 text-center">Status</th>
+                      <th className="px-2 py-1.5 text-right">Give Now</th>
+                      <th className="px-2.5 py-1.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {fittingRows.map((row) => {
+                      const rawVal = giveQtyMap[row.key] ?? String(row.needToGiveNow);
+                      const parsedQty = parseInt(rawVal.trim(), 10);
+                      const canGive = Number.isFinite(parsedQty) && parsedQty > 0;
+                      return (
+                        <tr key={row.key}>
+                          <td className="px-2.5 py-1.5 font-medium text-slate-900">{row.name}</td>
+                          <td className="px-2 py-1.5 text-right font-mono text-slate-700 tabular-nums">
+                            {row.needed.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-mono tabular-nums">
+                            {row.withLabour > 0 ? (
+                              <span className="font-semibold text-blue-700">
+                                {row.withLabour.toLocaleString("en-IN")}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">0</span>
+                            )}
+                          </td>
+                          <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                            {row.isSufficient ? (
+                              <Badge variant="success">Sufficient</Badge>
+                            ) : (
+                              <Badge variant="warning">
+                                Need {row.needToGiveNow.toLocaleString("en-IN")}
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <Input
+                              type="number"
+                              min={0}
+                              value={rawVal}
+                              onChange={(e) =>
+                                setGiveQtyMap((prev) => ({
+                                  ...prev,
+                                  [row.key]: e.target.value,
+                                }))
+                              }
+                              className="ml-auto h-7 w-16 text-right font-mono text-xs tabular-nums"
+                              aria-label={`Give quantity for ${row.name}`}
+                            />
+                          </td>
+                          <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={row.needToGiveNow > 0 ? "default" : "outline"}
+                                className="h-7 px-2 text-[11px]"
+                                disabled={materialMutation.isPending || !canGive}
+                                onClick={() =>
+                                  materialMutation.mutate({
+                                    material_name: row.name,
+                                    unit: row.unit,
+                                    quantity: parsedQty,
+                                    transaction_type: "given",
+                                  })
                                 }
-                                className="ml-auto h-7 w-16 text-right font-mono text-xs tabular-nums"
-                                aria-label={`Give quantity for ${row.name}`}
-                              />
-                            </td>
-                            <td className="px-2.5 py-2 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1">
+                              >
+                                Give
+                              </Button>
+                              {row.withLabour > 0 ? (
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant={row.needToGiveNow > 0 ? "default" : "outline"}
+                                  variant="outline"
                                   className="h-7 px-2 text-[11px]"
-                                  disabled={materialMutation.isPending || !canGive}
+                                  disabled={materialMutation.isPending}
                                   onClick={() =>
                                     materialMutation.mutate({
                                       material_name: row.name,
                                       unit: row.unit,
-                                      quantity: parsedQty,
-                                      transaction_type: "given",
+                                      quantity: row.withLabour,
+                                      transaction_type: "returned",
                                     })
                                   }
                                 >
-                                  Give
+                                  Got Back
                                 </Button>
-                                {row.withLabour > 0 ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 px-2 text-[11px]"
-                                    disabled={materialMutation.isPending}
-                                    onClick={() =>
-                                      materialMutation.mutate({
-                                        material_name: row.name,
-                                        unit: row.unit,
-                                        quantity: row.withLabour,
-                                        transaction_type: "returned",
-                                      })
-                                    }
-                                  >
-                                    Got Back
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
 
-              {/* Previously Given / Returned Ledger Table */}
+              {/* Previously Given / Returned Ledger Dropdown */}
               <div className="rounded-[5px] border border-slate-200 bg-slate-50/60">
                 <button
                   type="button"
@@ -410,30 +399,30 @@ function LabourerDropdownCard({
                 {showHistory ? (
                   transactions.length === 0 ? (
                     <p className="border-t border-slate-200 px-2.5 py-2 text-[11px] text-slate-500">
-                      No previous items given or returned yet for {labourerName}.
+                      No previous fitting items given yet for {labourerName}.
                     </p>
                   ) : (
-                    <div className="max-h-36 overflow-y-auto border-t border-slate-200 bg-white">
+                    <div className="max-h-32 overflow-y-auto border-t border-slate-200 bg-white">
                       <table className="w-full text-left text-[11px]">
                         <thead className="border-b border-slate-100 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           <tr>
-                            <th className="px-2.5 py-1.5">When</th>
-                            <th className="px-2 py-1.5">Item</th>
-                            <th className="px-2 py-1.5">Type</th>
-                            <th className="px-2 py-1.5 text-right">Qty</th>
-                            <th className="px-2.5 py-1.5 text-right">Order</th>
+                            <th className="px-2.5 py-1">When</th>
+                            <th className="px-2 py-1">Item</th>
+                            <th className="px-2 py-1">Type</th>
+                            <th className="px-2 py-1 text-right">Qty</th>
+                            <th className="px-2.5 py-1 text-right">Order</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {transactions.slice(0, 12).map((tx) => (
                             <tr key={tx.id}>
-                              <td className="px-2.5 py-1.5 text-slate-500 whitespace-nowrap tabular-nums">
+                              <td className="px-2.5 py-1 text-slate-500 whitespace-nowrap tabular-nums">
                                 {formatShortDateTime(tx.recorded_at)}
                               </td>
-                              <td className="px-2 py-1.5 font-medium text-slate-800">
+                              <td className="px-2 py-1 font-medium text-slate-800">
                                 {tx.material_name}
                               </td>
-                              <td className="px-2 py-1.5">
+                              <td className="px-2 py-1">
                                 <Badge
                                   variant={
                                     tx.transaction_type === "given"
@@ -446,10 +435,10 @@ function LabourerDropdownCard({
                                   {tx.transaction_type_label || tx.transaction_type}
                                 </Badge>
                               </td>
-                              <td className="px-2 py-1.5 text-right font-mono text-slate-800 tabular-nums">
+                              <td className="px-2 py-1 text-right font-mono text-slate-800 tabular-nums">
                                 {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                               </td>
-                              <td className="px-2.5 py-1.5 text-right font-mono text-slate-500">
+                              <td className="px-2.5 py-1 text-right font-mono text-slate-500">
                                 {tx.order_number || "—"}
                               </td>
                             </tr>
@@ -461,16 +450,16 @@ function LabourerDropdownCard({
                 ) : null}
               </div>
 
-              {/* Extra / Custom material entry */}
-              <div className="grid gap-1.5 rounded-[5px] border border-slate-200 bg-slate-50/40 p-2 sm:grid-cols-[1fr_76px_auto_auto]">
+              {/* Extra / Custom fitting item */}
+              <div className="grid gap-1.5 rounded-[5px] border border-slate-200 bg-slate-50/40 p-2 sm:grid-cols-[1fr_72px_auto_auto]">
                 <Input
                   value={customName}
                   onChange={(e) => {
                     onError(null);
                     setCustomName(e.target.value);
                   }}
-                  placeholder="Other item name..."
-                  className="h-8 bg-white text-xs"
+                  placeholder="Other fitting item..."
+                  className="h-7 bg-white text-xs"
                 />
                 <Input
                   type="number"
@@ -481,12 +470,12 @@ function LabourerDropdownCard({
                     setCustomQty(e.target.value);
                   }}
                   placeholder="Qty"
-                  className="h-8 bg-white text-xs"
+                  className="h-7 bg-white text-xs"
                 />
                 <Button
                   type="button"
                   size="sm"
-                  className="h-8"
+                  className="h-7"
                   disabled={materialMutation.isPending}
                   onClick={() => {
                     const name = customName.trim();
@@ -509,7 +498,7 @@ function LabourerDropdownCard({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8"
+                  className="h-7"
                   disabled={materialMutation.isPending}
                   onClick={() => {
                     const name = customName.trim();
@@ -545,6 +534,7 @@ export function SendToLabourDrawer({
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
 
+  const [step, setStep] = React.useState<"assign" | "materials">("assign");
   const [assignMode, setAssignMode] = React.useState<"single" | "split">("single");
   const [singleLabourerId, setSingleLabourerId] = React.useState("");
   const [splitRows, setSplitRows] = React.useState<SplitRowDraft[]>([]);
@@ -588,7 +578,7 @@ export function SendToLabourDrawer({
     return map;
   }, [activeLabourers, lanyardJob?.making_assignments]);
 
-  // Initialize Single vs Split state from saved job assignments
+  // Initialize Step (assign vs materials) + Single vs Split state from saved job assignments
   React.useEffect(() => {
     if (!lanyardJob || !lanyardItem) return;
     setErrorMsg(null);
@@ -604,8 +594,9 @@ export function SendToLabourDrawer({
           quantityText: String(a.quantity),
         })),
       );
+      setStep("materials");
       const firstId = labourAssignments[0]?.labourer;
-      if (firstId) setExpandedMap({ [firstId]: true });
+      setExpandedMap(firstId ? { [firstId]: true } : {});
     } else {
       const existingSingle =
         lanyardJob.making_labourer || labourAssignments[0]?.labourer || "";
@@ -616,15 +607,21 @@ export function SendToLabourDrawer({
         {
           localId: "row-1",
           labourerId: existingSingle,
-          quantityText: existingSingle ? String(half) : String(orderedQty),
+          quantityText: String(half),
         },
         {
           localId: "row-2",
           labourerId: "",
-          quantityText: existingSingle ? String(orderedQty - half) : "0",
+          quantityText: String(orderedQty - half),
         },
       ]);
-      if (existingSingle) setExpandedMap({ [existingSingle]: true });
+      if (existingSingle) {
+        setStep("materials");
+        setExpandedMap({ [existingSingle]: true });
+      } else {
+        setStep("assign");
+        setExpandedMap({});
+      }
     }
   }, [
     lanyardJob?.id,
@@ -653,13 +650,18 @@ export function SendToLabourDrawer({
     ) => productionService.setMakingAssignments(lanyardJob!.id, assignments),
     onSuccess: (_data, vars) => {
       setErrorMsg(null);
+      const firstLab = vars[0]?.labourer;
+      if (firstLab) {
+        setExpandedMap({ [firstLab]: true });
+      }
+      setStep("materials");
       invalidateAll();
       addToast({
-        title: vars.length > 1 ? "Split Assignment Saved" : "Sent to Labour",
+        title: vars.length > 1 ? "Split Assignment Saved" : "Labourer Assigned",
         description:
           vars.length > 1
-            ? `Split across ${vars.length} labourers cleanly.`
-            : `Assigned ${order?.order_number || orderNumber} lanyards to labour.`,
+            ? `Split across ${vars.length} labourers.`
+            : "Now check and give fitting items.",
         variant: "success",
       });
     },
@@ -713,7 +715,6 @@ export function SendToLabourDrawer({
     return false;
   }, [splitRows]);
 
-  // Compute active list of labourer accordion cards
   const accordionLabourers = React.useMemo(() => {
     if (assignMode === "single") {
       if (!singleLabourerId) return [];
@@ -729,7 +730,10 @@ export function SendToLabourDrawer({
     for (const r of splitRows) {
       if (!r.labourerId) continue;
       const q = parseInt(r.quantityText.trim(), 10);
-      merged.set(r.labourerId, (merged.get(r.labourerId) || 0) + (Number.isFinite(q) && q > 0 ? q : 0));
+      merged.set(
+        r.labourerId,
+        (merged.get(r.labourerId) || 0) + (Number.isFinite(q) && q > 0 ? q : 0),
+      );
     }
     return Array.from(merged.entries()).map(([labourerId, assignedQty]) => ({
       labourerId,
@@ -763,7 +767,7 @@ export function SendToLabourDrawer({
         status: "in_progress" as const,
       }));
     if (valid.length === 0) {
-      setErrorMsg("Select at least one labourer for fitting.");
+      setErrorMsg("Select at least one labourer.");
       return;
     }
     if (splitDuplicateExists) {
@@ -771,7 +775,7 @@ export function SendToLabourDrawer({
       return;
     }
     if (valid.some((v) => v.quantity <= 0)) {
-      setErrorMsg("Enter quantity greater than 0 for each selected labourer.");
+      setErrorMsg("Enter share quantity greater than 0.");
       return;
     }
     if (totalSplitAssigned > orderedQty) {
@@ -800,12 +804,16 @@ export function SendToLabourDrawer({
         (lanyardJob.making_assignments || []).some((a) => Boolean(a.labourer))),
   );
 
+  const sizeSub = lanyardItem?.lanyard_size_option_detail?.name
+    ? ` · ${lanyardItem.lanyard_size_option_detail.name}`
+    : "";
+
   return (
     <Drawer
       open={Boolean(orderId)}
       onOpenChange={onOpenChange}
       title={`Send To Labour — ${order?.order_number || orderNumber || "Order"}`}
-      description={order ? `Client: ${order.client_name}` : undefined}
+      description={order ? `${order.client_name}${sizeSub}` : undefined}
       size="lg"
     >
       {isOrderLoading ? (
@@ -817,7 +825,7 @@ export function SendToLabourDrawer({
           No lanyard item found on this order.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {errorMsg ? (
             <div
               className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
@@ -827,249 +835,231 @@ export function SendToLabourDrawer({
             </div>
           ) : null}
 
-          {/* Lanyard Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-slate-50/70 p-3 text-xs">
-            <div>
-              <p className="text-[13px] font-semibold text-slate-900">{lanyardItem.item_name}</p>
-              <p className="text-slate-600 tabular-nums">
-                Total Quantity: <strong>{orderedQty.toLocaleString("en-IN")} pcs</strong>
-                {lanyardItem.lanyard_size_option_detail?.name
-                  ? ` · ${lanyardItem.lanyard_size_option_detail.name}`
-                  : ""}
-              </p>
-            </div>
-            <Badge variant={isMakingDone ? "success" : isPrintingDone ? "info" : "neutral"}>
-              {isMakingDone
-                ? "Fitting Done"
-                : isPrintingDone
-                  ? "At Fitting"
-                  : `Printing: ${lanyardJob.printing_status_label}`}
-            </Badge>
-          </div>
-
-          {/* Single vs Split Assignment Box */}
-          <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-[5px] border border-slate-200 bg-slate-100/80 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setAssignMode("single");
-                  }}
-                  data-testid="labour-mode-single-btn"
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors",
-                    assignMode === "single"
-                      ? "bg-white text-slate-900 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900",
-                  )}
-                >
-                  <HardHat className="h-3.5 w-3.5" />
-                  Single Labour
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setAssignMode("split");
-                  }}
-                  data-testid="labour-mode-split-btn"
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors",
-                    assignMode === "split"
-                      ? "bg-white text-slate-900 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900",
-                  )}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Split Between Labours
-                </button>
-              </div>
-
-              <Link
-                to="/labour"
-                onClick={() => onOpenChange(false)}
-                className="text-[11px] font-medium text-blue-700 hover:underline"
-              >
-                Labour Directory
-              </Link>
-            </div>
-
-            {assignMode === "single" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <Select
-                    id="send-labour-select"
-                    value={singleLabourerId}
-                    disabled={!canAssign || saveSplitMutation.isPending}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSingleLabourerId(val);
-                      if (val) setExpandedMap({ [val]: true });
+          {step === "assign" ? (
+            /* STEP 1: Decide Single vs Split Labour */
+            <div
+              className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-3.5"
+              data-testid="labour-step-assign"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-800">
+                  Step 1: Assign Fitting Labour
+                </span>
+                <div className="inline-flex rounded-[5px] border border-slate-200 bg-slate-100/80 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setAssignMode("single");
                     }}
+                    data-testid="labour-mode-single-btn"
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors",
+                      assignMode === "single"
+                        ? "bg-white text-slate-900 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
                   >
-                    <option value="">Choose labourer...</option>
-                    {activeLabourers.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                        {l.contact_number ? ` (${l.contact_number})` : ""} —{" "}
-                        {l.active_jobs_count > 0 ? `${l.active_jobs_count} active` : "Free"}
-                      </option>
-                    ))}
-                  </Select>
+                    <HardHat className="h-3.5 w-3.5" />
+                    Single Labour
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setAssignMode("split");
+                    }}
+                    data-testid="labour-mode-split-btn"
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors",
+                      assignMode === "split"
+                        ? "bg-white text-slate-900 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Split Between Labours
+                  </button>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!canAssign || !singleLabourerId || saveSplitMutation.isPending}
-                  onClick={handleSaveSingle}
-                  data-testid="confirm-send-to-labour-btn"
-                >
-                  <HardHat className="h-3.5 w-3.5" />
-                  Save Labourer
-                </Button>
               </div>
-            ) : (
-              <div className="space-y-2.5" data-testid="labour-split-panel">
-                <div className="space-y-2">
-                  {splitRows.map((row, idx) => (
-                    <div
-                      key={row.localId}
-                      className="grid grid-cols-[1fr_92px_auto] items-center gap-2"
+
+              {assignMode === "single" ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Select
+                      id="send-labour-select"
+                      value={singleLabourerId}
+                      disabled={!canAssign || saveSplitMutation.isPending}
+                      onChange={(e) => setSingleLabourerId(e.target.value)}
                     >
-                      <Select
-                        value={row.labourerId}
-                        disabled={!canAssign || saveSplitMutation.isPending}
-                        aria-label={`Split labourer ${idx + 1}`}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSplitRows((prev) =>
-                            prev.map((r) =>
-                              r.localId === row.localId ? { ...r, labourerId: val } : r,
-                            ),
-                          );
-                          if (val) {
-                            setExpandedMap((prev) => ({ ...prev, [val]: true }));
+                      <option value="">Choose labourer...</option>
+                      {activeLabourers.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                          {l.contact_number ? ` (${l.contact_number})` : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canAssign || !singleLabourerId || saveSplitMutation.isPending}
+                    onClick={handleSaveSingle}
+                    data-testid="confirm-send-to-labour-btn"
+                  >
+                    Next: Give Fitting Items
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2.5" data-testid="labour-split-panel">
+                  <div className="space-y-2">
+                    {splitRows.map((row, idx) => (
+                      <div
+                        key={row.localId}
+                        className="grid grid-cols-[1fr_84px_auto] items-center gap-2"
+                      >
+                        <Select
+                          value={row.labourerId}
+                          disabled={!canAssign || saveSplitMutation.isPending}
+                          aria-label={`Split labourer ${idx + 1}`}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setSplitRows((prev) =>
+                              prev.map((r) =>
+                                r.localId === row.localId ? { ...r, labourerId: val } : r,
+                              ),
+                            );
+                          }}
+                        >
+                          <option value="">Choose labourer...</option>
+                          {activeLabourers.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
+                            </option>
+                          ))}
+                        </Select>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={orderedQty}
+                          value={row.quantityText}
+                          disabled={!canAssign || saveSplitMutation.isPending}
+                          aria-label={`Split quantity ${idx + 1}`}
+                          onChange={(e) =>
+                            setSplitRows((prev) =>
+                              prev.map((r) =>
+                                r.localId === row.localId
+                                  ? { ...r, quantityText: e.target.value }
+                                  : r,
+                              ),
+                            )
                           }
+                          placeholder="Share"
+                          className="text-right font-mono text-xs tabular-nums"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={
+                            !canAssign || splitRows.length <= 1 || saveSplitMutation.isPending
+                          }
+                          onClick={() =>
+                            setSplitRows((prev) => prev.filter((r) => r.localId !== row.localId))
+                          }
+                          aria-label="Remove labourer row"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!canAssign || saveSplitMutation.isPending}
+                        onClick={() => {
+                          const remaining = Math.max(0, orderedQty - totalSplitAssigned);
+                          setSplitRows((prev) => [
+                            ...prev,
+                            {
+                              localId: `row-${Date.now()}`,
+                              labourerId: "",
+                              quantityText: String(remaining),
+                            },
+                          ]);
                         }}
                       >
-                        <option value="">Choose labourer...</option>
-                        {activeLabourers.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={orderedQty}
-                        value={row.quantityText}
-                        disabled={!canAssign || saveSplitMutation.isPending}
-                        aria-label={`Split quantity ${idx + 1}`}
-                        onChange={(e) =>
-                          setSplitRows((prev) =>
-                            prev.map((r) =>
-                              r.localId === row.localId
-                                ? { ...r, quantityText: e.target.value }
-                                : r,
-                            ),
-                          )
-                        }
-                        placeholder="Qty"
-                        className="text-right font-mono text-xs tabular-nums"
-                      />
+                        <Plus className="h-3 w-3" />
+                        Add
+                      </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={!canAssign || splitRows.length <= 1 || saveSplitMutation.isPending}
-                        onClick={() =>
-                          setSplitRows((prev) => prev.filter((r) => r.localId !== row.localId))
-                        }
-                        aria-label="Remove labourer row"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!canAssign || splitRows.length < 2}
+                        onClick={handleSplitEvenly}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                        Split Evenly
                       </Button>
                     </div>
-                  ))}
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2 text-[11px]"
-                      disabled={!canAssign || saveSplitMutation.isPending}
-                      onClick={() => {
-                        const remaining = Math.max(0, orderedQty - totalSplitAssigned);
-                        setSplitRows((prev) => [
-                          ...prev,
-                          {
-                            localId: `row-${Date.now()}`,
-                            labourerId: "",
-                            quantityText: String(remaining),
-                          },
-                        ]);
-                      }}
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add Labourer
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-[11px]"
-                      disabled={!canAssign || splitRows.length < 2}
-                      onClick={handleSplitEvenly}
-                    >
-                      Split Evenly
-                    </Button>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 tabular-nums">
-                    <span
-                      className={cn(
-                        "text-[11.5px] font-medium",
-                        totalSplitAssigned === orderedQty
-                          ? "text-emerald-700"
-                          : totalSplitAssigned > orderedQty
-                            ? "text-red-600"
-                            : "text-amber-700",
-                      )}
-                    >
-                      {totalSplitAssigned.toLocaleString("en-IN")} /{" "}
-                      {orderedQty.toLocaleString("en-IN")} pcs
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={!canAssign || saveSplitMutation.isPending}
-                      onClick={handleSaveSplit}
-                      data-testid="confirm-send-to-labour-btn"
-                    >
-                      Save Split
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {hasSavedAssignment ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setStep("materials")}
+                        >
+                          Cancel
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canAssign || saveSplitMutation.isPending}
+                        onClick={handleSaveSplit}
+                        data-testid="confirm-send-to-labour-btn"
+                      >
+                        Next: Give Fitting Items
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Per-Labourer Expandable Dropdown Cards */}
-          {accordionLabourers.length > 0 ? (
+              )}
+            </div>
+          ) : (
+            /* STEP 2: Compact Assigned Strip + Per-Labour Dropdowns Right on Top */
             <div className="space-y-2.5" data-testid="send-labour-materials-panel">
-              <div className="flex items-center justify-between px-0.5 text-xs">
-                <span className="font-semibold text-slate-800">
-                  Labourer Material Check &amp; History
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  Click each labourer to check given items &amp; issue materials
-                </span>
+              <div className="flex items-center justify-between gap-2 rounded-[5px] border border-slate-200 bg-slate-50/75 px-3 py-1.5 text-xs">
+                <div className="min-w-0 truncate text-slate-700">
+                  <span className="font-medium text-slate-500">
+                    {accordionLabourers.length > 1 ? "Split Between:" : "Labour:"}
+                  </span>{" "}
+                  <span className="font-semibold text-slate-900">
+                    {accordionLabourers.map((l) => l.name).join(", ")}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStep("assign");
+                  }}
+                  data-testid="change-labour-assignment-btn"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                  Change
+                </button>
               </div>
 
               {accordionLabourers.map((entry) => (
@@ -1092,14 +1082,10 @@ export function SendToLabourDrawer({
                 />
               ))}
             </div>
-          ) : (
-            <div className="rounded-[6px] border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
-              Select a labourer (or split quantities above) to view their previously given items, sufficiency check, and give materials.
-            </div>
           )}
 
-          {canAssign && hasSavedAssignment ? (
-            <div className="flex justify-end border-t border-slate-100 pt-3">
+          {canAssign && hasSavedAssignment && step === "materials" ? (
+            <div className="flex justify-end border-t border-slate-100 pt-2.5">
               <Button
                 type="button"
                 size="sm"

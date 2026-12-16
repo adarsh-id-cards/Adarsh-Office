@@ -37,6 +37,21 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5178,
       strictPort: true,
+      allowedHosts: [
+        ".trycloudflare.com",
+        ".lhr.life",
+        ".free.pinggy.net",
+        ".pinggy-free.link",
+        "localhost",
+        "127.0.0.1",
+      ],
+      proxy: {
+        "/api": {
+          target: proxyTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+      },
     },
     test: {
       globals: true,

@@ -35,7 +35,7 @@ export function setCsrfToken(token: string | null): void {
   inMemoryCsrfToken = token;
 }
 
-export function getCookieValue(name: string): string | null {
+function getCookieValue(name: string): string | null {
   if (typeof document === "undefined") {
     return null;
   }
@@ -43,11 +43,11 @@ export function getCookieValue(name: string): string | null {
   return match && match[2] ? decodeURIComponent(match[2]) : null;
 }
 
-export function resolveCsrfToken(): string | null {
+function resolveCsrfToken(): string | null {
   return getCookieValue("pro_office_csrftoken") || getCookieValue("csrftoken") || inMemoryCsrfToken;
 }
 
-export async function ensureCsrfToken(): Promise<string | null> {
+async function ensureCsrfToken(): Promise<string | null> {
   const existing = resolveCsrfToken();
   if (existing) {
     return existing;

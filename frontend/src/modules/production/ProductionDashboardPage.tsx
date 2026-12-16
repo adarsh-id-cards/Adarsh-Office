@@ -37,27 +37,9 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { formatShortDate } from "@/lib/utils";
 import type { ItemCategory } from "@/types/orders";
 import type {
-  AssemblyStatus,
-  DesignStatus,
   PrintingStatus,
   ProductionOverviewCounts,
 } from "@/types/production";
-
-export function getDesignBadgeVariant(
-  status: DesignStatus,
-): "default" | "neutral" | "success" | "warning" {
-  switch (status) {
-    case "completed":
-    case "approved":
-      return "success";
-    case "review_required":
-      return "warning";
-    case "in_progress":
-      return "default";
-    default:
-      return "neutral";
-  }
-}
 
 export function getPrintingBadgeVariant(
   status: PrintingStatus,
@@ -69,22 +51,6 @@ export function getPrintingBadgeVariant(
       return "warning";
     case "in_progress":
       return "default";
-    default:
-      return "neutral";
-  }
-}
-
-export function getAssemblyBadgeVariant(
-  status: AssemblyStatus,
-): "default" | "neutral" | "success" | "warning" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "ready_for_assembly":
-    case "in_progress":
-      return "default";
-    case "partially_completed":
-      return "warning";
     default:
       return "neutral";
   }

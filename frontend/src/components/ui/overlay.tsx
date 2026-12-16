@@ -187,7 +187,7 @@ export function OverlaySurface({
             type="button"
             disabled={preventClose}
             onClick={() => !preventClose && onOpenChange(false)}
-            className="shrink-0 rounded-[4px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-200 bg-slate-50 text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
             aria-label={closeLabel || (isDrawer ? "Close drawer" : "Close dialog")}
           >
             <X className="h-4 w-4" />

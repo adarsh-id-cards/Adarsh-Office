@@ -4,7 +4,7 @@ import { authService } from "@/services/authService";
 import { ApiClientError } from "@/services/apiClient";
 import type { AuthUser, LoginCredentials } from "@/types/auth";
 
-export const AUTH_QUERY_KEY = ["auth", "me"] as const;
+const AUTH_QUERY_KEY = ["auth", "me"] as const;
 
 interface AuthContextValue {
   user: AuthUser | null;

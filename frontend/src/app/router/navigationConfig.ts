@@ -103,7 +103,3 @@ export function isNavigationItemActive(item: NavigationItem, pathname: string): 
   const prefixes = item.matchPaths && item.matchPaths.length > 0 ? item.matchPaths : [item.path];
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
-
-export function findNavigationItemByPath(pathname: string): NavigationItem | undefined {
-  return NAVIGATION_ITEMS.find((item) => isNavigationItemActive(item, pathname));
-}

@@ -243,10 +243,10 @@ function LabourerWorkspacePanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       {/* Fitting Items Section */}
       <div className="shrink-0 overflow-hidden rounded-[6px] border border-slate-200 bg-white">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3 py-2">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
           <span className="text-xs font-semibold text-slate-800">Fitting Items</span>
           <button
             type="button"
@@ -255,7 +255,7 @@ function LabourerWorkspacePanel({
               setShowOtherInput((prev) => !prev);
             }}
             data-testid="toggle-other-fitting-item-btn"
-            className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
           >
             <Plus className="h-3 w-3" />
             {showOtherInput ? "Hide Other" : "Add Other"}
@@ -264,14 +264,14 @@ function LabourerWorkspacePanel({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50/50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-slate-200 bg-slate-50/60 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-2.5 py-1.5">Fitting Item</th>
-                <th className="px-2 py-1.5 text-right">Needs</th>
-                <th className="px-2 py-1.5 text-right">Has Now</th>
-                <th className="px-2 py-1.5 text-center">Status</th>
-                <th className="px-2 py-1.5 text-right">Give Now</th>
-                <th className="px-2.5 py-1.5 text-right">Action</th>
+                <th className="px-3.5 py-2">Fitting Item</th>
+                <th className="px-2.5 py-2 text-right">Needs</th>
+                <th className="px-2.5 py-2 text-right">Has Now</th>
+                <th className="px-2.5 py-2 text-center">Status</th>
+                <th className="px-2.5 py-2 text-right">Give Now</th>
+                <th className="px-3.5 py-2 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -280,12 +280,12 @@ function LabourerWorkspacePanel({
                 const parsedQty = parseInt(rawVal.trim(), 10);
                 const canGive = Number.isFinite(parsedQty) && parsedQty > 0;
                 return (
-                  <tr key={row.key}>
-                    <td className="px-2.5 py-1.5 font-medium text-slate-900">{row.name}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-slate-700 tabular-nums">
+                  <tr key={row.key} className="hover:bg-slate-50/40">
+                    <td className="px-3.5 py-2.5 font-medium text-slate-900">{row.name}</td>
+                    <td className="px-2.5 py-2.5 text-right font-mono text-slate-700 tabular-nums">
                       {row.needed.toLocaleString("en-IN")}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">
+                    <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
                       {row.withLabour > 0 ? (
                         <span className="font-semibold text-blue-700">
                           {row.withLabour.toLocaleString("en-IN")}
@@ -294,7 +294,7 @@ function LabourerWorkspacePanel({
                         <span className="text-slate-400">0</span>
                       )}
                     </td>
-                    <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
                       {row.isSufficient ? (
                         <Badge variant="success">Sufficient</Badge>
                       ) : (
@@ -303,7 +303,7 @@ function LabourerWorkspacePanel({
                         </Badge>
                       )}
                     </td>
-                    <td className="px-2 py-1.5 text-right">
+                    <td className="px-2.5 py-2.5 text-right">
                       <Input
                         type="number"
                         min={0}
@@ -318,7 +318,7 @@ function LabourerWorkspacePanel({
                         aria-label={`Give quantity for ${row.name}`}
                       />
                     </td>
-                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                       <Button
                         type="button"
                         size="sm"
@@ -405,19 +405,19 @@ function LabourerWorkspacePanel({
 
       {/* Remaining Height: Scrollable Past Given History Table */}
       <div
-        className="flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+        className="flex min-h-[180px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
         data-testid="labourer-past-history-section"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3 py-2">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
             <History className="h-3.5 w-3.5 text-slate-500" />
             Past Given History ({transactions.length})
           </span>
-          <span className="text-[11px] text-slate-500">{labourerName}</span>
+          <span className="text-[11px] font-medium text-slate-500">{labourerName}</span>
         </div>
 
         {transactions.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center p-4 text-xs text-slate-500">
+          <div className="flex flex-1 items-center justify-center p-5 text-xs text-slate-500">
             No fitting items given yet for {labourerName}.
           </div>
         ) : (
@@ -425,23 +425,23 @@ function LabourerWorkspacePanel({
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-2.5 py-1.5">When</th>
-                  <th className="px-2 py-1.5">Item</th>
-                  <th className="px-2 py-1.5 text-right">Qty</th>
-                  <th className="px-2.5 py-1.5 text-right">Order</th>
+                  <th className="w-[136px] px-3.5 py-2.5">When</th>
+                  <th className="px-3 py-2.5">Item</th>
+                  <th className="w-[96px] px-3 py-2.5 text-right">Qty</th>
+                  <th className="w-[100px] px-3.5 py-2.5 text-right">Order</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {transactions.map((tx) => (
-                  <tr key={tx.id}>
-                    <td className="px-2.5 py-1.5 text-slate-500 whitespace-nowrap tabular-nums">
+                  <tr key={tx.id} className="hover:bg-slate-50/50">
+                    <td className="px-3.5 py-2.5 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">
                       {formatShortDateTime(tx.recorded_at)}
                     </td>
-                    <td className="px-2 py-1.5 font-medium text-slate-800">{tx.material_name}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-slate-800 tabular-nums">
+                    <td className="px-3 py-2.5 font-medium text-slate-900">{tx.material_name}</td>
+                    <td className="px-3 py-2.5 text-right font-mono font-medium text-slate-800 whitespace-nowrap tabular-nums">
                       {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right font-mono text-slate-500">
+                    <td className="px-3.5 py-2.5 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
                       {tx.order_number || "—"}
                     </td>
                   </tr>

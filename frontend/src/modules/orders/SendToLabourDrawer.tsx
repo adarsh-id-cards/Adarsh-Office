@@ -187,14 +187,18 @@ function LabourerWorkspacePanel({
     const matchedKeys = new Set<string>();
 
     const rows = templates.map((tpl) => {
-      const bal = balances.find((b) => {
-        const lower = b.name.trim().toLowerCase();
-        return (
-          lower === tpl.name.trim().toLowerCase() ||
-          lower.startsWith(tpl.matchPrefix) ||
-          (tpl.altMatchNames || []).some((alt) => Boolean(alt) && lower === alt)
-        );
-      });
+      const targetLower = tpl.name.trim().toLowerCase();
+      const bal =
+        balances.find((b) => {
+          const lower = b.name.trim().toLowerCase();
+          return (
+            lower === targetLower ||
+            (tpl.altMatchNames || []).some((alt) => Boolean(alt) && lower === alt)
+          );
+        }) ||
+        (!targetLower.includes("(")
+          ? balances.find((b) => b.name.trim().toLowerCase().startsWith(tpl.matchPrefix))
+          : undefined);
       if (bal) matchedKeys.add(bal.key);
       const withLabour = bal?.on_hand_quantity ?? 0;
       const needed = Math.max(0, assignedQty);
@@ -213,6 +217,7 @@ function LabourerWorkspacePanel({
     for (const bal of balances) {
       if (matchedKeys.has(bal.key)) continue;
       if (bal.name.trim().toLowerCase().startsWith("printed lanyards")) continue;
+      if (!bal.is_custom) continue;
       if (bal.required_quantity <= 0 && bal.on_hand_quantity <= 0) continue;
       const needToGiveNow = Math.max(0, bal.required_quantity - bal.on_hand_quantity);
       rows.push({

@@ -29,10 +29,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDrawer } from "@/modules/orders/OrderStageDrawer";
+import { OrderStageDropdown } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
 import type { OrderListItem } from "@/types/orders";
 
@@ -560,23 +561,10 @@ export function DashboardPage(): React.ReactElement {
                         {order.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="hidden px-3 text-center whitespace-nowrap sm:table-cell">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStageTargetOrder({ id: order.id, order_number: order.order_number })
-                          }
-                          title="Manage order stages"
-                          data-testid={`stage-btn-${order.order_number}`}
-                          className="inline-block rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-                        >
-                          <Badge
-                            dot
-                            variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
-                            className="cursor-pointer hover:brightness-95"
-                          >
-                            {order.stage_label || order.status_label}
-                          </Badge>
-                        </button>
+                        <OrderStageDropdown
+                          order={order}
+                          canManage={canManageProduction || canManageOrders}
+                        />
                       </TableCell>
                       <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
                         {!office.eligible ? (

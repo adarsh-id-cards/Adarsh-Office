@@ -135,10 +135,10 @@ export function LabourPage(): React.ReactElement {
       setContactNumber("");
       setFormError(null);
       await queryClient.cancelQueries({ queryKey: ["labourers"] });
-      queryClient.setQueriesData<{ count: number; results: LabourerRecord[] }>(
+      queryClient.setQueriesData<{ count?: number; results?: LabourerRecord[] }>(
         { queryKey: ["labourers"] },
         (old) => {
-          if (!old) return { count: 1, results: [saved] };
+          if (!old || !Array.isArray(old.results)) return old;
           const exists = old.results.some((r) => r.id === saved.id);
           const nextResults = exists
             ? old.results.map((r) => (r.id === saved.id ? saved : r))
@@ -146,6 +146,7 @@ export function LabourPage(): React.ReactElement {
           return { count: nextResults.length, results: nextResults };
         },
       );
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
       invalidateAll();
       addToast({
         title: wasEditing ? "Labourer Updated" : "Labourer Added",

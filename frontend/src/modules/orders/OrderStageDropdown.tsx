@@ -2,12 +2,10 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Building2, Check, ChevronDown, CreditCard, HardHat, Tag, X } from "lucide-react";
-import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
 import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
 import type { OrderListItem, OrderListSummaryItem, OrderStageKey } from "@/types/orders";
 import type { MakingLocation } from "@/types/production";
@@ -98,9 +96,15 @@ export function getItemStageMeta(
   if (job?.printing_status === "completed") {
     if (isLanyard) {
       if (job.making_location === "by_labour") {
+        const splitCount = (job.making_assignments || []).filter((a) => Boolean(a.labourer)).length;
         return {
           stageKey: "in_making",
-          label: job.making_labourer_name ? `Fitting · ${job.making_labourer_name}` : "Fitting · Labour",
+          label:
+            splitCount > 1
+              ? `Fitting · Split (${splitCount})`
+              : job.making_labourer_name
+                ? `Fitting · ${job.making_labourer_name}`
+                : "Fitting · By Labour",
         };
       }
       if (job.making_location === "in_office") {
@@ -192,12 +196,6 @@ export function OrderStageDropdown({
     enabled: Boolean(isOpen && activeJobId),
   });
 
-  const { data: activeLabourers } = useQuery({
-    queryKey: ["labourers", "active-for-panel"],
-    queryFn: () => labourService.listLabourers({ is_active: true }),
-    enabled: Boolean(isOpen && isLanyard),
-  });
-
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     void queryClient.invalidateQueries({ queryKey: ["production"] });
@@ -228,6 +226,7 @@ export function OrderStageDropdown({
       making_location?: MakingLocation;
       making_status?: "not_started" | "in_progress" | "completed";
       making_labourer?: string | null;
+      closeAfter?: boolean;
     }) =>
       productionService.updateMaking(activeJobId, {
         making_location: payload.making_location,
@@ -245,6 +244,9 @@ export function OrderStageDropdown({
           variant: "success",
         });
       }
+      if (vars.closeAfter) {
+        setIsOpen(false);
+      }
     },
     onError: handleError,
   });
@@ -258,6 +260,12 @@ export function OrderStageDropdown({
   const makingLabourerId = liveJob?.making_labourer ?? "";
   const makingLabourerName =
     liveJob?.making_labourer_name ?? summaryJob?.making_labourer_name ?? "";
+  const hasAnyLabourAssigned = Boolean(
+    makingLabourerId ||
+      makingLabourerName ||
+      (liveJob?.making_assignments || []).some((a) => Boolean(a.labourer)) ||
+      (summaryJob?.making_assignments || []).some((a) => Boolean(a.labourer)),
+  );
   const isPrintingStarted =
     printingStatus === "in_progress" ||
     printingStatus === "partially_printed" ||
@@ -270,11 +278,10 @@ export function OrderStageDropdown({
     item.ordered_quantity > 0 && item.dispatched_quantity >= item.ordered_quantity;
   const alreadyDispatchedAny = item.dispatched_quantity > 0;
 
-  // For Lanyard Fitting: must choose In Office or By Labour (+ labourer) before Confirm Done.
-  // For ID Card Making: never goes to Labour or Office/Labour assign — directly confirm Ready to Dispatch once Printed.
+  // For Lanyard Fitting: choose In Office or By Labour (+ assign via Send To Labour) before Ready to Dispatch.
+  // For ID Card Making: internal office making directly confirms Ready to Dispatch once Printed.
   const isFittingAssignedReady = isLanyard
-    ? makingLocation === "in_office" ||
-      (makingLocation === "by_labour" && Boolean(makingLabourerId || makingLabourerName))
+    ? makingLocation === "in_office" || (makingLocation === "by_labour" && hasAnyLabourAssigned)
     : true;
 
   const isBusy = printingStatusMutation.isPending || makingMutation.isPending;
@@ -413,6 +420,7 @@ export function OrderStageDropdown({
                                     making_location: "in_office",
                                     making_labourer: null,
                                     making_status: "in_progress",
+                                    closeAfter: true,
                                   });
                                 } else {
                                   makingMutation.mutate({
@@ -479,10 +487,10 @@ export function OrderStageDropdown({
                             : isPrintingDone
                               ? isFittingAssignedReady
                                 ? makingLocation === "by_labour"
-                                  ? `By Labour (${makingLabourerName || "Selected"})`
+                                  ? `By Labour${makingLabourerName ? ` (${makingLabourerName})` : ""}`
                                   : "Fitting In Office"
                                 : makingLocation === "by_labour"
-                                  ? "By Labour — select labourer or use Send To Labour"
+                                  ? "By Labour — click Send To Labour"
                                   : "Choose Fitting: In Office or By Labour"
                               : "Moves Lanyard from Printing to Fitting"
                     }
@@ -526,6 +534,7 @@ export function OrderStageDropdown({
                               making_location: "in_office",
                               making_labourer: null,
                               making_status: "in_progress",
+                              closeAfter: true,
                             });
                           }}
                           data-testid="stage-assign-office-btn"
@@ -549,6 +558,7 @@ export function OrderStageDropdown({
                               making_location: "by_labour",
                               making_labourer: makingLabourerId || null,
                               making_status: "in_progress",
+                              closeAfter: true,
                             });
                           }}
                           data-testid="stage-assign-labour-btn"
@@ -564,32 +574,6 @@ export function OrderStageDropdown({
                           By Labour
                         </button>
                       </div>
-
-                      {makingLocation === "by_labour" ? (
-                        <Select
-                          value={makingLabourerId}
-                          disabled={!canEdit || isBusy}
-                          className="h-8 bg-white text-xs"
-                          aria-label="Select labourer"
-                          data-testid="stage-assign-labourer-select"
-                          onChange={(e) => {
-                            const nextId = e.target.value;
-                            setPendingUndo(null);
-                            makingMutation.mutate({
-                              making_location: "by_labour",
-                              making_labourer: nextId || null,
-                              making_status: "in_progress",
-                            });
-                          }}
-                        >
-                          <option value="">Select labourer (or use Send To Labour)...</option>
-                          {(activeLabourers?.results || []).map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.name}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : null}
                     </div>
                   ) : null}
 
@@ -611,7 +595,7 @@ export function OrderStageDropdown({
                           : "Move to Making first"
                         : isLanyard && !isMakingDone && !isFittingAssignedReady
                           ? makingLocation === "by_labour"
-                            ? "Select labourer or use Send To Labour first"
+                            ? "Use Send To Labour button first"
                             : "Assign In Office or By Labour first"
                           : isMakingDone
                             ? alreadyDispatchedAny

@@ -80,7 +80,7 @@ def build_order_list_queryset() -> QuerySet[Order]:
                     "holder_option",
                     "production_job",
                     "production_job__making_labourer",
-                ),
+                ).prefetch_related("production_job__making_assignments__labourer"),
             ),
             Prefetch(
                 "items__replacement_items",

@@ -568,6 +568,17 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
                             "making_labourer_name": (
                                 job.making_labourer.name if job.making_labourer else ""
                             ),
+                            "making_assignments": [
+                                {
+                                    "id": str(asg.id),
+                                    "location": asg.location,
+                                    "labourer": str(asg.labourer_id) if asg.labourer_id else None,
+                                    "labourer_name": asg.labourer.name if asg.labourer else "",
+                                    "quantity": asg.quantity,
+                                    "status": asg.status,
+                                }
+                                for asg in job.making_assignments.all()
+                            ],
                             "is_production_completed": bool(job.is_production_completed),
                             "is_ready_for_dispatch": bool(job.is_ready_for_dispatch),
                         }

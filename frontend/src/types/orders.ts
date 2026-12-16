@@ -206,6 +206,14 @@ export interface OrderListSummaryItem {
     making_status: string;
     making_location: string;
     making_labourer_name: string;
+    making_assignments?: Array<{
+      id: string;
+      location: string;
+      labourer: string | null;
+      labourer_name: string;
+      quantity: number;
+      status: string;
+    }>;
     is_production_completed: boolean;
     is_ready_for_dispatch: boolean;
   } | null;

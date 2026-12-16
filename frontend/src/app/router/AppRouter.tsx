@@ -7,7 +7,6 @@ import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { ClientsListPage } from "@/modules/clients/ClientsListPage";
 import { ClientDetailPage } from "@/modules/clients/ClientDetailPage";
 import { OrderCreatePage } from "@/modules/orders/OrderCreatePage";
-import { OrderDetailPage } from "@/modules/orders/OrderDetailPage";
 import { LabourPage } from "@/modules/labour/LabourPage";
 import { LabourerDetailPage } from "@/modules/labour/LabourerDetailPage";
 import { ProductionDashboardPage } from "@/modules/production/ProductionDashboardPage";
@@ -30,11 +29,11 @@ export function AppRouter(): React.ReactElement {
           <Route path="/clients" element={<ClientsListPage />} />
           <Route path="/clients/:clientId" element={<ClientDetailPage />} />
 
-          {/* Orders are managed from Dashboard Recent Orders; detail & create routes remain */}
+          {/* Orders are managed via Dashboard Orders & drawers */}
           <Route path="/orders" element={<Navigate to="/dashboard" replace />} />
           <Route path="/orders/new" element={<OrderCreatePage />} />
           <Route path="/orders/replacements/new" element={<Navigate to="/orders/new" replace />} />
-          <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="/orders/:orderId" element={<Navigate to="/dashboard" replace />} />
 
           {/* Primary Module C: Labour */}
           <Route path="/labour" element={<LabourPage />} />

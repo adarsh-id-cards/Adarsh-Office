@@ -73,7 +73,9 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .prefetch_related(
             Prefetch(
                 "items",
-                queryset=OrderItem.objects.select_related("order", "production_job"),
+                queryset=OrderItem.objects.select_related(
+                    "order", "production_job", "production_job__making_labourer"
+                ),
             ),
             Prefetch(
                 "items__replacement_items",

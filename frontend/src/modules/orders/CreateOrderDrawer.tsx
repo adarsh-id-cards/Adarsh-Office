@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
 import { Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -18,7 +17,6 @@ export function CreateOrderDrawer({
   preselectedClientId = null,
   preselectedContinueOrderId = null,
 }: CreateOrderDrawerProps): React.ReactElement {
-  const navigate = useNavigate();
   const [footerState, setFooterState] = React.useState({
     cardQty: 0,
     lanyardQty: 0,
@@ -78,9 +76,8 @@ export function CreateOrderDrawer({
           preselectedContinueOrderId={preselectedContinueOrderId}
           renderInDrawer
           onFooterStateChange={setFooterState}
-          onSuccess={(createdOrderId) => {
+          onSuccess={() => {
             onOpenChange(false);
-            navigate(`/orders/${createdOrderId}`);
           }}
         />
       ) : null}

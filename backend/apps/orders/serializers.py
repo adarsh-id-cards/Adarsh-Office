@@ -539,19 +539,38 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_items_summary(self, obj: Order) -> list[dict[str, Any]]:
-        return [
-            {
-                "id": str(item.id),
-                "item_name": item.item_name,
-                "category": item.category,
-                "category_label": item.get_category_display(),
-                "ordered_quantity": item.ordered_quantity,
-                "dispatched_quantity": item.dispatched_quantity,
-                "allocated_from_surplus_quantity": item.allocated_from_surplus_quantity,
-                "available_surplus_quantity": item.available_surplus_quantity,
-            }
-            for item in obj.items.all()
-        ]
+        result = []
+        for item in obj.items.all():
+            job = getattr(item, "production_job", None)
+            result.append(
+                {
+                    "id": str(item.id),
+                    "item_name": item.item_name,
+                    "category": item.category,
+                    "category_label": item.get_category_display(),
+                    "ordered_quantity": item.ordered_quantity,
+                    "dispatched_quantity": item.dispatched_quantity,
+                    "allocated_from_surplus_quantity": item.allocated_from_surplus_quantity,
+                    "available_surplus_quantity": item.available_surplus_quantity,
+                    "production_job": (
+                        {
+                            "id": str(job.id),
+                            "current_stage": job.current_stage,
+                            "printing_status": job.printing_status,
+                            "making_status": job.making_status,
+                            "making_location": job.making_location,
+                            "making_labourer_name": (
+                                job.making_labourer.name if job.making_labourer else ""
+                            ),
+                            "is_production_completed": bool(job.is_production_completed),
+                            "is_ready_for_dispatch": bool(job.is_ready_for_dispatch),
+                        }
+                        if job is not None
+                        else None
+                    ),
+                }
+            )
+        return result
 
 
 class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):

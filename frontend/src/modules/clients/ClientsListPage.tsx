@@ -229,7 +229,7 @@ export function ClientsListPage(): React.ReactElement {
                             {client.recent_orders.slice(0, 3).map((ord) => (
                               <Link
                                 key={ord.id}
-                                to={`/orders/${ord.id}`}
+                                to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
                                 className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
                                 {ord.order_number}

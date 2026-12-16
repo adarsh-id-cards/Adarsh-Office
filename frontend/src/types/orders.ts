@@ -195,6 +195,16 @@ export interface OrderListSummaryItem {
   dispatched_quantity: number;
   allocated_from_surplus_quantity?: number;
   available_surplus_quantity?: number;
+  production_job?: {
+    id: string;
+    current_stage: string;
+    printing_status: string;
+    making_status: string;
+    making_location: string;
+    making_labourer_name: string;
+    is_production_completed: boolean;
+    is_ready_for_dispatch: boolean;
+  } | null;
 }
 
 export type OrderStageKey =

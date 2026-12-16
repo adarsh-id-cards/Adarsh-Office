@@ -197,7 +197,7 @@ export function TopHeader(): React.ReactElement {
                         {orderHits.map((o) => (
                           <Link
                             key={o.id}
-                            to={`/orders/${o.id}`}
+                            to={`/dashboard?search=${encodeURIComponent(o.order_number)}`}
                             onClick={() => setIsSearchOpen(false)}
                             className="flex items-center justify-between rounded-[4px] px-2.5 py-1.5 hover:bg-slate-100"
                           >

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpDown,
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   FilePlus2,
   FileSpreadsheet,
+  HardHat,
   PackageCheck,
   Printer,
 } from "lucide-react";
@@ -31,6 +32,8 @@ import {
 import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
+import { OrderStageDrawer } from "@/modules/orders/OrderStageDrawer";
+import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
 import type { OrderListItem } from "@/types/orders";
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
@@ -65,20 +68,40 @@ function getOrderOfficeRemaining(order: OrderListItem): {
 
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
   const [dispatchTargetOrder, setDispatchTargetOrder] = React.useState<{
+    id: string;
+    order_number: string;
+  } | null>(null);
+  const [sendLabourTargetOrder, setSendLabourTargetOrder] = React.useState<{
+    id: string;
+    order_number: string;
+  } | null>(null);
+  const [stageTargetOrder, setStageTargetOrder] = React.useState<{
     id: string;
     order_number: string;
   } | null>(null);
 
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
+  const canManageProduction = hasPermission("production.manage");
   const canViewClients = hasPermission("clients.view");
   const canViewProduction = hasPermission("production.view");
 
-  const [orderSearch, setOrderSearch] = React.useState("");
+  const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(false);
+
+  React.useEffect(() => {
+    const q = searchParams.get("search");
+    if (q) {
+      setOrderSearch(q);
+      const next = new URLSearchParams(searchParams);
+      next.delete("search");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const {
     data: ordersData,
@@ -477,17 +500,36 @@ export function DashboardPage(): React.ReactElement {
               <TableBody>
                 {filteredOrders.map((order) => {
                   const office = getOrderOfficeRemaining(order);
+                  const lanyardItems = (order.items_summary || []).filter(
+                    (it) => it.category === "lanyard",
+                  );
+                  const hasLanyard = lanyardItems.length > 0;
+                  const isLanyardMakingActive =
+                    canManageProduction &&
+                    lanyardItems.some(
+                      (it) =>
+                        it.production_job &&
+                        it.production_job.printing_status === "completed" &&
+                        !it.production_job.is_production_completed,
+                    );
                   const isDispatchActive =
                     canManageOrders &&
                     (order.stage_key === "ready_to_dispatch" ||
                       order.stage_key === "partial_dispatch") &&
                     office.total > 0;
+
                   return (
                     <TableRow key={order.id}>
                       <TableCell className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
-                        <Link to={`/orders/${order.id}`} className="hover:underline">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStageTargetOrder({ id: order.id, order_number: order.order_number })
+                          }
+                          className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[3px]"
+                        >
                           {order.order_number}
-                        </Link>
+                        </button>
                       </TableCell>
                       <TableCell className="px-2.5 font-medium text-slate-900 sm:px-3">
                         <Link
@@ -518,11 +560,23 @@ export function DashboardPage(): React.ReactElement {
                         {order.total_ordered_quantity.toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell className="hidden px-3 text-center whitespace-nowrap sm:table-cell">
-                        <Link to={`/orders/${order.id}`} className="inline-block">
-                          <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStageTargetOrder({ id: order.id, order_number: order.order_number })
+                          }
+                          title="Manage order stages"
+                          data-testid={`stage-btn-${order.order_number}`}
+                          className="inline-block rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+                        >
+                          <Badge
+                            dot
+                            variant={getOrderStageBadgeVariant(order.stage_key, order.status)}
+                            className="cursor-pointer hover:brightness-95"
+                          >
                             {order.stage_label || order.status_label}
                           </Badge>
-                        </Link>
+                        </button>
                       </TableCell>
                       <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
                         {!office.eligible ? (
@@ -545,12 +599,29 @@ export function DashboardPage(): React.ReactElement {
                       </TableCell>
                       <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          <Link
-                            to={`/orders/${order.id}`}
-                            className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-                          >
-                            Details
-                          </Link>
+                          {hasLanyard ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isLanyardMakingActive ? "outline" : "ghost"}
+                              disabled={!isLanyardMakingActive}
+                              onClick={() =>
+                                setSendLabourTargetOrder({
+                                  id: order.id,
+                                  order_number: order.order_number,
+                                })
+                              }
+                              title={
+                                isLanyardMakingActive
+                                  ? "Send lanyards to labour & track materials"
+                                  : "Available when lanyards are in the Making stage"
+                              }
+                              data-testid={`send-to-labour-btn-${order.order_number}`}
+                            >
+                              <HardHat className="h-3.5 w-3.5" />
+                              Send To Labour
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             size="sm"
@@ -585,6 +656,22 @@ export function DashboardPage(): React.ReactElement {
         orderNumber={dispatchTargetOrder?.order_number}
         onOpenChange={(open) => {
           if (!open) setDispatchTargetOrder(null);
+        }}
+      />
+
+      <SendToLabourDrawer
+        orderId={sendLabourTargetOrder?.id ?? null}
+        orderNumber={sendLabourTargetOrder?.order_number}
+        onOpenChange={(open) => {
+          if (!open) setSendLabourTargetOrder(null);
+        }}
+      />
+
+      <OrderStageDrawer
+        orderId={stageTargetOrder?.id ?? null}
+        orderNumber={stageTargetOrder?.order_number}
+        onOpenChange={(open) => {
+          if (!open) setStageTargetOrder(null);
         }}
       />
     </div>

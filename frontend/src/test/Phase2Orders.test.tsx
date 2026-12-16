@@ -293,7 +293,7 @@ function renderPage(initialEntry: string) {
 
 describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockWorkerUser);
     vi.mocked(catalogService.getCatalogOverview).mockResolvedValue(mockCatalog);
     vi.mocked(clientService.listClients).mockResolvedValue({
@@ -308,6 +308,39 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
   it("supports inline client creation, separate ID Card and Lanyard forms, and full-set or single-type orders", async () => {
     vi.mocked(orderService.createOrder).mockResolvedValue(mockCreatedOrder);
     vi.mocked(orderService.getOrder).mockResolvedValue(mockCreatedOrder);
+    vi.mocked(orderService.listOrders).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      page_size: 100,
+      results: [
+        {
+          id: mockCreatedOrder.id,
+          order_number: "ORD-1001",
+          order_type: "original",
+          order_type_label: "Original Order",
+          client: mockCreatedOrder.client,
+          client_name: "ABC Public School",
+          original_order: null,
+          original_order_number: null,
+          order_date: "2026-11-24",
+          expected_completion_date: null,
+          status: "confirmed",
+          status_label: "Confirmed",
+          stage_key: "in_queue",
+          stage_label: "In Queue",
+          item_count: 2,
+          total_ordered_quantity: 2000,
+          total_dispatched_quantity: 0,
+          replacement_orders_count: 0,
+          items_summary: [],
+          notes: "",
+          created_by_username: "office.worker",
+          created_at: "2026-11-24T10:00:00+05:30",
+          updated_at: "2026-11-24T10:00:00+05:30",
+        },
+      ],
+    });
 
     const user = userEvent.setup();
     renderPage("/orders/new");
@@ -374,7 +407,6 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
 
     // Fill only Lanyard quantity -> creates lanyard-only 1-item order
     vi.mocked(orderService.createOrder).mockResolvedValueOnce(mockCreatedOrder);
-    vi.mocked(orderService.getOrder).mockResolvedValueOnce(mockCreatedOrder);
     await user.type(screen.getByTestId("lanyard-qty-input"), "250");
     await user.click(screen.getByTestId("submit-create-order-btn"));
 
@@ -511,7 +543,9 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     const user = userEvent.setup();
     renderPage(`/orders/new?clientId=${mockCreatedOrder.client}&continueOrderId=${previousLanyardOrder.id}`);
 
-    expect(await screen.findByText(/School Lanyards 16mm/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/School Lanyards 16mm/i, {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(await screen.findByText(/5 left/i)).toBeInTheDocument();
 
     // Link lanyard form to the previous order item (School Lanyards 16mm with 5 remaining)

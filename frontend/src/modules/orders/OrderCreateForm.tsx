@@ -427,7 +427,7 @@ export function OrderCreateForm({
       if (onSuccess) {
         onSuccess(createdOrder.id);
       } else {
-        navigate(`/orders/${createdOrder.id}`, { replace: true });
+        navigate("/dashboard", { replace: true });
       }
     },
     onError: (err) => {

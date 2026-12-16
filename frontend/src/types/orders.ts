@@ -195,6 +195,10 @@ export interface OrderListSummaryItem {
   dispatched_quantity: number;
   allocated_from_surplus_quantity?: number;
   available_surplus_quantity?: number;
+  lanyard_size_name?: string;
+  hook_name?: string;
+  holder_name?: string;
+  attachment_party?: string;
   production_job?: {
     id: string;
     current_stage: string;

@@ -77,7 +77,7 @@ function createDefaultLanyardState(defaultSizeId: string | null = null): DraftSl
     hook_option: null,
     holder_requirement: "not_required",
     holder_option: null,
-    attachment_party: "completed_by_client",
+    attachment_party: "completed_by_adarsh",
     accessory_ids: [],
     notes: "",
   };

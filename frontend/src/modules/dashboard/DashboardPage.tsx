@@ -33,9 +33,9 @@ import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDrawer } from "@/modules/orders/OrderStageDrawer";
-import { OrderStageDropdown } from "@/modules/orders/OrderStageDropdown";
+import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
-import type { OrderListItem } from "@/types/orders";
+import type { OrderListItem, OrderListSummaryItem } from "@/types/orders";
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
   "ready_to_dispatch",
@@ -43,28 +43,49 @@ const OFFICE_ELIGIBLE_STAGES = new Set([
   "completed",
 ]);
 
+function getItemOfficeInfo(
+  order: OrderListItem,
+  item: OrderListSummaryItem,
+): { eligible: boolean; left: number } {
+  const stageMeta = getItemStageMeta(order, item);
+  const eligible =
+    OFFICE_ELIGIBLE_STAGES.has(stageMeta.stageKey) ||
+    Boolean(item.production_job?.is_ready_for_dispatch);
+  const left = Math.max(0, item.ordered_quantity - item.dispatched_quantity);
+  return { eligible, left };
+}
+
 function getOrderOfficeRemaining(order: OrderListItem): {
   eligible: boolean;
   total: number;
   idCards: number;
   lanyards: number;
 } {
-  if (!order.stage_key || !OFFICE_ELIGIBLE_STAGES.has(order.stage_key)) {
-    return { eligible: false, total: 0, idCards: 0, lanyards: 0 };
-  }
   const items = order.items_summary || [];
+  if (items.length === 0) {
+    if (!order.stage_key || !OFFICE_ELIGIBLE_STAGES.has(order.stage_key)) {
+      return { eligible: false, total: 0, idCards: 0, lanyards: 0 };
+    }
+    const total = Math.max(0, order.total_ordered_quantity - order.total_dispatched_quantity);
+    return { eligible: true, total, idCards: 0, lanyards: 0 };
+  }
+
+  let eligible = false;
   let idCards = 0;
   let lanyards = 0;
+  let total = 0;
   for (const item of items) {
-    const rem = Math.max(0, item.ordered_quantity - item.dispatched_quantity);
+    const info = getItemOfficeInfo(order, item);
+    if (!info.eligible) continue;
+    eligible = true;
+    total += info.left;
     if (item.category === "id_card") {
-      idCards += rem;
+      idCards += info.left;
     } else if (item.category === "lanyard") {
-      lanyards += rem;
+      lanyards += info.left;
     }
   }
-  const total = Math.max(0, order.total_ordered_quantity - order.total_dispatched_quantity);
-  return { eligible: true, total, idCards, lanyards };
+  return { eligible, total, idCards, lanyards };
 }
 
 export function DashboardPage(): React.ReactElement {
@@ -192,8 +213,13 @@ export function DashboardPage(): React.ReactElement {
       }
       if (orderStageFilter === "active") {
         if (order.status === "completed" || order.status === "cancelled") return false;
-      } else if (orderStageFilter !== "all" && order.stage_key !== orderStageFilter) {
-        return false;
+      } else if (orderStageFilter !== "all") {
+        const hasItemStage = (order.items_summary || []).some(
+          (it) => getItemStageMeta(order, it).stageKey === orderStageFilter,
+        );
+        if (order.stage_key !== orderStageFilter && !hasItemStage) {
+          return false;
+        }
       }
       if (!query) return true;
       if (order.order_number.toLowerCase().includes(query)) return true;
@@ -398,7 +424,7 @@ export function DashboardPage(): React.ReactElement {
                   <option value="active">Active Only</option>
                   <option value="in_queue">In Queue</option>
                   <option value="in_printing">Printing</option>
-                  <option value="in_making">At Making</option>
+                  <option value="in_making">At Making / Fitting</option>
                   <option value="ready_to_dispatch">Ready to Dispatch</option>
                   <option value="partial_dispatch">Partial Dispatch</option>
                   <option value="completed">Completed</option>
@@ -500,137 +526,152 @@ export function DashboardPage(): React.ReactElement {
               </TableHeader>
               <TableBody>
                 {filteredOrders.map((order) => {
-                  const office = getOrderOfficeRemaining(order);
-                  const lanyardItems = (order.items_summary || []).filter(
-                    (it) => it.category === "lanyard",
-                  );
-                  const hasLanyard = lanyardItems.length > 0;
-                  const isLanyardMakingActive =
-                    canManageProduction &&
-                    lanyardItems.some(
-                      (it) =>
-                        it.production_job &&
-                        it.production_job.printing_status === "completed" &&
-                        !it.production_job.is_production_completed &&
-                        it.production_job.making_location === "by_labour",
-                    );
-                  const isDispatchActive =
-                    canManageOrders &&
-                    (order.stage_key === "ready_to_dispatch" ||
-                      order.stage_key === "partial_dispatch") &&
-                    office.total > 0;
+                  const rowItems: OrderListSummaryItem[] =
+                    order.items_summary && order.items_summary.length > 0
+                      ? order.items_summary
+                      : [
+                          {
+                            id: `${order.id}-fallback`,
+                            item_name: "—",
+                            category: "id_card",
+                            category_label: "ID Card",
+                            ordered_quantity: order.total_ordered_quantity,
+                            dispatched_quantity: order.total_dispatched_quantity,
+                            production_job: null,
+                          },
+                        ];
 
-                  return (
-                    <TableRow key={order.id}>
-                      <TableCell className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStageTargetOrder({ id: order.id, order_number: order.order_number })
-                          }
-                          className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[3px]"
-                        >
-                          {order.order_number}
-                        </button>
-                      </TableCell>
-                      <TableCell className="px-2.5 font-medium text-slate-900 sm:px-3">
-                        <Link
-                          to={`/clients/${order.client}`}
-                          className="block max-w-[120px] sm:max-w-[200px] md:max-w-[240px] truncate hover:text-blue-600 hover:underline"
-                          title={order.client_name}
-                        >
-                          {order.client_name}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="hidden px-3 text-xs text-slate-700 md:table-cell">
-                        {order.items_summary && order.items_summary.length > 1 ? (
-                          <div className="space-y-0.5">
-                            {order.items_summary.map((it) => (
-                              <div key={it.id} className="flex items-center justify-between gap-3 max-w-[210px]">
-                                <span className="truncate">{it.item_name}</span>
-                                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                  {it.ordered_quantity.toLocaleString("en-IN")}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span>{order.items_summary?.[0]?.item_name || "—"}</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
-                        {order.total_ordered_quantity.toLocaleString("en-IN")}
-                      </TableCell>
-                      <TableCell className="hidden px-3 text-center whitespace-nowrap sm:table-cell">
-                        <OrderStageDropdown
-                          order={order}
-                          canManage={canManageProduction || canManageOrders}
-                        />
-                      </TableCell>
-                      <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
-                        {!office.eligible ? (
-                          <span className="text-xs text-slate-400">—</span>
-                        ) : office.total === 0 ? (
-                          <Badge variant="success">0 left</Badge>
-                        ) : (
-                          <div className="inline-flex flex-col items-start gap-0.5 tabular-nums">
-                            <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
-                              {office.total.toLocaleString("en-IN")} left
-                            </span>
-                            {office.idCards > 0 && office.lanyards > 0 ? (
-                              <span className="text-[10.5px] text-slate-500">
-                                ID {office.idCards.toLocaleString("en-IN")} · Lanyard{" "}
-                                {office.lanyards.toLocaleString("en-IN")}
-                              </span>
-                            ) : null}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {hasLanyard ? (
-                            <Button
+                  return rowItems.map((item, idx) => {
+                    const isFirstRow = idx === 0;
+                    const itemOffice = getItemOfficeInfo(order, item);
+                    const job = item.production_job;
+                    const isLanyard = item.category === "lanyard";
+                    const isLanyardFittingByLabourActive =
+                      canManageProduction &&
+                      isLanyard &&
+                      Boolean(
+                        job &&
+                          job.printing_status === "completed" &&
+                          !job.is_production_completed &&
+                          job.making_location === "by_labour",
+                      );
+                    const isDispatchActive =
+                      canManageOrders && itemOffice.eligible && itemOffice.left > 0;
+
+                    return (
+                      <TableRow
+                        key={`${order.id}-${item.id}`}
+                        className={cn(!isFirstRow && "bg-slate-50/35")}
+                      >
+                        {isFirstRow ? (
+                          <TableCell
+                            rowSpan={rowItems.length}
+                            className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 sm:px-4"
+                          >
+                            <button
                               type="button"
-                              size="sm"
-                              variant={isLanyardMakingActive ? "outline" : "ghost"}
-                              disabled={!isLanyardMakingActive}
                               onClick={() =>
-                                setSendLabourTargetOrder({
+                                setStageTargetOrder({
                                   id: order.id,
                                   order_number: order.order_number,
                                 })
                               }
-                              title={
-                                isLanyardMakingActive
-                                  ? "Send lanyards to labour & track materials"
-                                  : "Active when lanyards are at Making and assigned By Labour"
-                              }
-                              data-testid={`send-to-labour-btn-${order.order_number}`}
+                              className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[3px]"
                             >
-                              <HardHat className="h-3.5 w-3.5" />
-                              Send To Labour
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={isDispatchActive ? "default" : "outline"}
-                            disabled={!isDispatchActive}
-                            onClick={() =>
-                              setDispatchTargetOrder({
-                                id: order.id,
-                                order_number: order.order_number,
-                              })
-                            }
-                            data-testid={`dispatch-order-btn-${order.order_number}`}
+                              {order.order_number}
+                            </button>
+                          </TableCell>
+                        ) : null}
+
+                        {isFirstRow ? (
+                          <TableCell
+                            rowSpan={rowItems.length}
+                            className="px-2.5 font-medium text-slate-900 align-middle border-r border-slate-100 sm:px-3"
                           >
-                            <PackageCheck className="h-3.5 w-3.5" />
-                            Dispatch
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
+                            <Link
+                              to={`/clients/${order.client}`}
+                              className="block max-w-[120px] sm:max-w-[200px] md:max-w-[240px] truncate hover:text-blue-600 hover:underline"
+                              title={order.client_name}
+                            >
+                              {order.client_name}
+                            </Link>
+                          </TableCell>
+                        ) : null}
+
+                        <TableCell className="hidden px-3 text-xs text-slate-700 md:table-cell">
+                          <span className="font-medium text-slate-800">{item.item_name}</span>
+                        </TableCell>
+
+                        <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
+                          {item.ordered_quantity.toLocaleString("en-IN")}
+                        </TableCell>
+
+                        <TableCell className="hidden px-3 text-center whitespace-nowrap sm:table-cell">
+                          <OrderStageDropdown
+                            order={order}
+                            item={item}
+                            canManage={canManageProduction || canManageOrders}
+                          />
+                        </TableCell>
+
+                        <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
+                          {!itemOffice.eligible ? (
+                            <span className="text-xs text-slate-400">—</span>
+                          ) : itemOffice.left === 0 ? (
+                            <Badge variant="success">0 left</Badge>
+                          ) : (
+                            <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
+                              {itemOffice.left.toLocaleString("en-IN")} left
+                            </span>
+                          )}
+                        </TableCell>
+
+                        <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {isLanyard ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={isLanyardFittingByLabourActive ? "outline" : "ghost"}
+                                disabled={!isLanyardFittingByLabourActive}
+                                onClick={() =>
+                                  setSendLabourTargetOrder({
+                                    id: order.id,
+                                    order_number: order.order_number,
+                                  })
+                                }
+                                title={
+                                  isLanyardFittingByLabourActive
+                                    ? "Send lanyards & fitting materials to labour"
+                                    : "Active when lanyards are At Fitting and assigned By Labour"
+                                }
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <HardHat className="h-3.5 w-3.5" />
+                                Send To Labour
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isDispatchActive ? "default" : "outline"}
+                              disabled={!isDispatchActive}
+                              onClick={() =>
+                                setDispatchTargetOrder({
+                                  id: order.id,
+                                  order_number: order.order_number,
+                                })
+                              }
+                              data-testid={`dispatch-order-btn-${order.order_number}-${item.category}`}
+                            >
+                              <PackageCheck className="h-3.5 w-3.5" />
+                              Dispatch
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  });
                 })}
               </TableBody>
             </Table>

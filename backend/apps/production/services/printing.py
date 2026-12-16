@@ -366,6 +366,7 @@ def complete_printing_run(
     return run
 
 
+@transaction.atomic
 def update_printing_status_quick(
     *,
     job: ProductionJob,

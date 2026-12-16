@@ -84,27 +84,67 @@ def calculate_required_materials(
             }
         )
 
-    if not client_attaches_own and item.hook_requirement == AccessoryRequirement.REQUIRED:
-        hook_name = item.hook_option.name if item.hook_option else "Hook"
-        materials.append(
-            {
-                "key": f"hook:{hook_name}",
-                "name": hook_name,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
+    if item.category == ItemCategory.LANYARD and not client_attaches_own:
+        if item.hook_requirement != AccessoryRequirement.NOT_REQUIRED:
+            hook_name = item.hook_option.name if item.hook_option else "Hook"
+            materials.append(
+                {
+                    "key": f"hook:{hook_name}",
+                    "name": hook_name,
+                    "quantity": qty,
+                    "unit": "pcs",
+                }
+            )
 
-    if not client_attaches_own and item.holder_requirement == AccessoryRequirement.REQUIRED:
-        holder_name = item.holder_option.name if item.holder_option else "ID Card Holder"
-        materials.append(
-            {
-                "key": f"holder:{holder_name}",
-                "name": holder_name,
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
+        # Holder type may be set on the lanyard item itself or on a sibling ID Card item in the same order.
+        holder_opt = item.holder_option
+        holder_req = item.holder_requirement
+        if holder_opt is None and holder_req != AccessoryRequirement.NOT_REQUIRED:
+            sibling_card = next(
+                (
+                    sib
+                    for sib in item.order.items.all()
+                    if sib.category == ItemCategory.ID_CARD
+                    and (sib.holder_option_id or sib.holder_requirement == AccessoryRequirement.REQUIRED)
+                ),
+                None,
+            )
+            if sibling_card is not None:
+                holder_opt = sibling_card.holder_option
+                holder_req = sibling_card.holder_requirement
+
+        if holder_opt is not None or holder_req == AccessoryRequirement.REQUIRED:
+            holder_name = holder_opt.name if holder_opt else "ID Card Holder"
+            materials.append(
+                {
+                    "key": f"holder:{holder_name}",
+                    "name": holder_name,
+                    "quantity": qty,
+                    "unit": "pcs",
+                }
+            )
+    elif not client_attaches_own:
+        if item.hook_requirement == AccessoryRequirement.REQUIRED:
+            hook_name = item.hook_option.name if item.hook_option else "Hook"
+            materials.append(
+                {
+                    "key": f"hook:{hook_name}",
+                    "name": hook_name,
+                    "quantity": qty,
+                    "unit": "pcs",
+                }
+            )
+
+        if item.holder_requirement == AccessoryRequirement.REQUIRED:
+            holder_name = item.holder_option.name if item.holder_option else "ID Card Holder"
+            materials.append(
+                {
+                    "key": f"holder:{holder_name}",
+                    "name": holder_name,
+                    "quantity": qty,
+                    "unit": "pcs",
+                }
+            )
 
     if not client_attaches_own:
         for acc in item.accessories.all():
@@ -136,12 +176,16 @@ def compute_labourer_material_balances(
             labourer.making_assignments.select_related(
                 "production_job",
                 "production_job__order_item",
+                "production_job__order_item__order",
                 "production_job__order_item__lanyard_size_option",
                 "production_job__order_item__hook_option",
                 "production_job__order_item__holder_option",
                 "production_job__order_item__card_type_option",
             )
-            .prefetch_related("production_job__order_item__accessories")
+            .prefetch_related(
+                "production_job__order_item__accessories",
+                "production_job__order_item__order__items__holder_option",
+            )
             .filter(location=MakingLocation.BY_LABOUR)
             .exclude(status=MakingStatus.COMPLETED)
             .exclude(production_job__order_item__order__status=OrderStatus.CANCELLED)

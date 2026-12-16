@@ -552,6 +552,12 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
                     "dispatched_quantity": item.dispatched_quantity,
                     "allocated_from_surplus_quantity": item.allocated_from_surplus_quantity,
                     "available_surplus_quantity": item.available_surplus_quantity,
+                    "lanyard_size_name": (
+                        item.lanyard_size_option.name if item.lanyard_size_option else ""
+                    ),
+                    "hook_name": item.hook_option.name if item.hook_option else "",
+                    "holder_name": item.holder_option.name if item.holder_option else "",
+                    "attachment_party": item.attachment_party,
                     "production_job": (
                         {
                             "id": str(job.id),

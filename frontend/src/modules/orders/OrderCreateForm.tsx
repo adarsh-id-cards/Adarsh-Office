@@ -279,6 +279,20 @@ export function OrderCreateForm({
     setSelectedParentOrderId("");
   };
 
+  const syncHolderSelection = (optId: string | null) => {
+    const req = optId ? "required" : "not_required";
+    setCardState((prev) => ({
+      ...prev,
+      holder_option: optId,
+      holder_requirement: req,
+    }));
+    setLanyardState((prev) => ({
+      ...prev,
+      holder_option: optId,
+      holder_requirement: req,
+    }));
+  };
+
   const updateSlot = (slot: FormSlot, updater: (prev: DraftSlotState) => DraftSlotState) => {
     if (slot === "id_card") {
       setCardState(updater);
@@ -314,25 +328,27 @@ export function OrderCreateForm({
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
       if (catalogModal) {
-        updateSlot(catalogModal.slot, (prev) => {
-          switch (created.category) {
-            case "card_type":
-              return { ...prev, card_type_option: created.id };
-            case "lanyard_size":
-              return { ...prev, lanyard_size_option: created.id };
-            case "holder":
-              return { ...prev, holder_requirement: "required", holder_option: created.id };
-            case "hook":
-              return {
-                ...prev,
-                hook_requirement: "required",
-                hook_option: created.id,
-                attachment_party: "completed_by_adarsh",
-              };
-            default:
-              return prev;
-          }
-        });
+        if (created.category === "holder") {
+          syncHolderSelection(created.id);
+        } else {
+          updateSlot(catalogModal.slot, (prev) => {
+            switch (created.category) {
+              case "card_type":
+                return { ...prev, card_type_option: created.id };
+              case "lanyard_size":
+                return { ...prev, lanyard_size_option: created.id };
+              case "hook":
+                return {
+                  ...prev,
+                  hook_requirement: "required",
+                  hook_option: created.id,
+                  attachment_party: "completed_by_adarsh",
+                };
+              default:
+                return prev;
+            }
+          });
+        }
       }
       addToast({
         title: `${created.name} Added`,
@@ -918,14 +934,7 @@ export function OrderCreateForm({
                   <Select
                     id="card-holder"
                     value={cardState.holder_option || ""}
-                    onChange={(e) => {
-                      const optId = e.target.value || null;
-                      setCardState((prev) => ({
-                        ...prev,
-                        holder_option: optId,
-                        holder_requirement: optId ? "required" : "not_required",
-                      }));
-                    }}
+                    onChange={(e) => syncHolderSelection(e.target.value || null)}
                   >
                     <option value="">— No Holder —</option>
                     {(catalog?.holders || []).map((h) => (
@@ -1067,14 +1076,7 @@ export function OrderCreateForm({
                   <Select
                     id="lanyard-holder"
                     value={lanyardState.holder_option || ""}
-                    onChange={(e) => {
-                      const optId = e.target.value || null;
-                      setLanyardState((prev) => ({
-                        ...prev,
-                        holder_option: optId,
-                        holder_requirement: optId ? "required" : "not_required",
-                      }));
-                    }}
+                    onChange={(e) => syncHolderSelection(e.target.value || null)}
                   >
                     <option value="">— No Holder —</option>
                     {(catalog?.holders || []).map((h) => (

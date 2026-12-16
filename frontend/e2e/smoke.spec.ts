@@ -28,7 +28,7 @@ test.describe("Pro Office Phase 3 End-to-End Browser Smoke Suite", () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
-      page.getByText("Recent Orders"),
+      page.getByTestId("orders-dashboard-panel"),
     ).toBeVisible();
 
     // 3. Create Order directly from Dashboard Recent Orders (Student ID Cards 1,000 + School Lanyards 16mm 1,000)

@@ -165,11 +165,54 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       results: [],
     });
     vi.mocked(orderService.listOrders).mockResolvedValue({
-      count: 2,
+      count: 1,
       next: null,
       previous: null,
-      page_size: 25,
-      results: [],
+      page_size: 100,
+      results: [
+        {
+          id: "ord-pending-1",
+          order_number: "ORD-2001",
+          order_type: "original",
+          order_type_label: "Original Order",
+          client: "cli-pending-1",
+          client_name: "Sunrise Academy",
+          original_order: null,
+          original_order_number: null,
+          order_date: "2026-12-02",
+          expected_completion_date: null,
+          status: "confirmed",
+          status_label: "Confirmed",
+          stage_key: "ready_to_dispatch",
+          stage_label: "Ready to Dispatch",
+          item_count: 2,
+          total_ordered_quantity: 250,
+          total_dispatched_quantity: 0,
+          replacement_orders_count: 0,
+          items_summary: [
+            {
+              id: "item-1",
+              item_name: "ID Cards",
+              category: "id_card",
+              category_label: "ID Card",
+              ordered_quantity: 100,
+              dispatched_quantity: 0,
+            },
+            {
+              id: "item-2",
+              item_name: "Lanyards",
+              category: "lanyard",
+              category_label: "Lanyard",
+              ordered_quantity: 150,
+              dispatched_quantity: 0,
+            },
+          ],
+          notes: "",
+          created_by_username: "admin",
+          created_at: "2026-12-02T08:00:00+05:30",
+          updated_at: "2026-12-02T08:00:00+05:30",
+        },
+      ],
     });
     vi.mocked(orderService.getPendingSummary).mockResolvedValue({
       total_remaining_quantity: 250,
@@ -227,14 +270,16 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     renderWithRouter(["/dashboard"]);
 
     await waitFor(() => {
-      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+      expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
     });
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
     expect(screen.getByTestId("navbar-add-client-btn")).toBeInTheDocument();
-    expect(screen.getByTestId("pending-office-panel")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();
+    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("250 left");
+    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("ID 100");
+    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("Lanyards 150");
 
     expect(screen.getByText("Active Orders")).toBeInTheDocument();
     expect(screen.getByText("Registered Clients")).toBeInTheDocument();
@@ -302,7 +347,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
         username: "admin",
         password: "StrongPassword123!",
       });
-      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+      expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
     });
   });
 
@@ -329,7 +374,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     renderWithRouter(["/system/activity-logs"]);
 
     await waitFor(() => {
-      expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+      expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
     });
     expect(systemService.getAuditLogs).not.toHaveBeenCalled();
 

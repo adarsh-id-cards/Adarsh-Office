@@ -462,15 +462,26 @@ def update_printing_status_quick(
             locked_job.refresh_from_db()
         elif prev_status in {PrintingStatus.COMPLETED, PrintingStatus.PARTIALLY_PRINTED}:
             locked_job.printing_runs.all().delete()
+            locked_job.making_assignments.all().delete()
+            locked_job.labour_material_transactions.all().delete()
             locked_job.total_printed_quantity = 0
             locked_job.total_rejected_quantity = 0
             locked_job.successful_printed_quantity = 0
             locked_job.printing_status = PrintingStatus.NOT_STARTED
             locked_job.printing_completed_at = None
+            locked_job.making_location = ""
+            locked_job.making_status = MakingStatus.NOT_STARTED
+            locked_job.making_labourer = None
+            locked_job.making_assigned_at = None
+            locked_job.making_completed_at = None
+            locked_job.is_production_completed = False
+            locked_job.is_ready_for_dispatch = False
             if is_lanyard:
                 locked_job.assembly_status = AssemblyStatus.NOT_READY
                 locked_job.is_assembly_ready = False
-                locked_job.current_stage = ProductionStage.PRINTING
+                locked_job.completed_assembly_quantity = 0
+                locked_job.assembly_completed_at = None
+            locked_job.current_stage = ProductionStage.PRINTING
             locked_job.save()
             planned_qty = max(
                 1,
@@ -496,6 +507,7 @@ def update_printing_status_quick(
     # printing_status == PrintingStatus.NOT_STARTED
     locked_job.printing_runs.all().delete()
     locked_job.making_assignments.all().delete()
+    locked_job.labour_material_transactions.all().delete()
     locked_job.total_printed_quantity = 0
     locked_job.total_rejected_quantity = 0
     locked_job.successful_printed_quantity = 0

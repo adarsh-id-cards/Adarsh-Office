@@ -72,6 +72,9 @@ def update_making_stage(
             )
         locked_job.making_location = making_location
         if making_location in {MakingLocation.IN_OFFICE, MakingLocation.UNASSIGNED}:
+            if prev_loc == MakingLocation.BY_LABOUR or prev_labourer_id is not None:
+                locked_job.making_assignments.all().delete()
+                locked_job.labour_material_transactions.all().delete()
             locked_job.making_labourer = None
             locked_job.making_assigned_at = None
 

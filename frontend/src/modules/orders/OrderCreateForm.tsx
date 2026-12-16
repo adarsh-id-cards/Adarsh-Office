@@ -856,7 +856,7 @@ export function OrderCreateForm({
                 ? renderContinuationLink("id_card", cardState, cardQty, parentOrderDetail)
                 : null}
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <FormField id="card-qty" label="Quantity">
                   <Input
                     id="card-qty"
@@ -898,41 +898,6 @@ export function OrderCreateForm({
                   >
                     <option value="double_sided">Double-Sided</option>
                     <option value="single_sided">Single-Sided</option>
-                  </Select>
-                </FormField>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FormField
-                  id="card-type"
-                  label="Card Type"
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => openQuickAddCatalog("card_type", "id_card")}
-                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:underline"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add
-                    </button>
-                  }
-                >
-                  <Select
-                    id="card-type"
-                    value={cardState.card_type_option || ""}
-                    onChange={(e) =>
-                      setCardState((prev) => ({
-                        ...prev,
-                        card_type_option: e.target.value || null,
-                      }))
-                    }
-                  >
-                    <option value="">— Standard —</option>
-                    {(catalog?.card_types || []).map((ct) => (
-                      <option key={ct.id} value={ct.id}>
-                        {ct.name}
-                      </option>
-                    ))}
                   </Select>
                 </FormField>
 
@@ -1003,7 +968,7 @@ export function OrderCreateForm({
                 ? renderContinuationLink("lanyard", lanyardState, lanyardQty, parentOrderDetail)
                 : null}
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <FormField id="lanyard-qty" label="Quantity">
                   <Input
                     id="lanyard-qty"
@@ -1072,7 +1037,7 @@ export function OrderCreateForm({
                         ...prev,
                         hook_option: optId,
                         hook_requirement: optId ? "required" : "not_required",
-                        attachment_party: optId ? "completed_by_adarsh" : "completed_by_client",
+                        attachment_party: "completed_by_adarsh",
                       }));
                     }}
                   >
@@ -1080,6 +1045,41 @@ export function OrderCreateForm({
                     {(catalog?.hooks || []).map((hk) => (
                       <option key={hk.id} value={hk.id}>
                         {hk.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+
+                <FormField
+                  id="lanyard-holder"
+                  label="Holder"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => openQuickAddCatalog("holder", "lanyard")}
+                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:underline"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add
+                    </button>
+                  }
+                >
+                  <Select
+                    id="lanyard-holder"
+                    value={lanyardState.holder_option || ""}
+                    onChange={(e) => {
+                      const optId = e.target.value || null;
+                      setLanyardState((prev) => ({
+                        ...prev,
+                        holder_option: optId,
+                        holder_requirement: optId ? "required" : "not_required",
+                      }));
+                    }}
+                  >
+                    <option value="">— No Holder —</option>
+                    {(catalog?.holders || []).map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name}
                       </option>
                     ))}
                   </Select>

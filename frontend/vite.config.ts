@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5178,
       strictPort: true,
-      allowedHosts: [".trycloudflare.com", "localhost", "127.0.0.1"],
+      allowedHosts: [".trycloudflare.com", ".lhr.life", "localhost", "127.0.0.1"],
       proxy: {
         "/api": {
           target: proxyTarget,

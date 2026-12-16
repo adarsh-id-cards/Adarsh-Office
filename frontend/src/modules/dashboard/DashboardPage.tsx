@@ -352,7 +352,7 @@ export function DashboardPage(): React.ReactElement {
               </div>
 
               {canViewOrders && allOrders.length > 0 ? (
-                <div className="flex flex-nowrap items-center gap-2">
+                <div className="flex w-full flex-nowrap items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <SearchInput
                       value={orderSearch}
@@ -361,21 +361,23 @@ export function DashboardPage(): React.ReactElement {
                       placeholder="Search order #, client, or item..."
                     />
                   </div>
-                  <Select
-                    value={orderStageFilter}
-                    onChange={(e) => setOrderStageFilter(e.target.value)}
-                    className="h-9 w-40 shrink-0"
-                    aria-label="Filter orders by stage"
-                  >
-                    <option value="all">All Stages</option>
-                    <option value="active">Active Only</option>
-                    <option value="in_queue">In Queue</option>
-                    <option value="in_printing">Printing</option>
-                    <option value="in_making">At Making</option>
-                    <option value="ready_to_dispatch">Ready to Dispatch</option>
-                    <option value="partial_dispatch">Partial Dispatch</option>
-                    <option value="completed">Completed</option>
-                  </Select>
+                  <div className="w-40 shrink-0">
+                    <Select
+                      value={orderStageFilter}
+                      onChange={(e) => setOrderStageFilter(e.target.value)}
+                      className="h-9"
+                      aria-label="Filter orders by stage"
+                    >
+                      <option value="all">All Stages</option>
+                      <option value="active">Active Only</option>
+                      <option value="in_queue">In Queue</option>
+                      <option value="in_printing">Printing</option>
+                      <option value="in_making">At Making</option>
+                      <option value="ready_to_dispatch">Ready to Dispatch</option>
+                      <option value="partial_dispatch">Partial Dispatch</option>
+                      <option value="completed">Completed</option>
+                    </Select>
+                  </div>
                 </div>
               ) : null}
             </CardHeader>

@@ -257,7 +257,7 @@ export function ClientDetailPage(): React.ReactElement {
                     <TableRow key={order.id}>
                       <TableCell className="px-5">
                         <Link
-                          to={`/orders/${order.id}`}
+                          to={`/dashboard?search=${encodeURIComponent(order.order_number)}`}
                           className="font-semibold text-blue-600 tabular-nums hover:underline"
                         >
                           {order.order_number}
@@ -266,7 +266,7 @@ export function ClientDetailPage(): React.ReactElement {
                           <div className="mt-0.5 text-xs text-slate-500">
                             Cont. of{" "}
                             <Link
-                              to={`/orders/${order.original_order}`}
+                              to={`/dashboard?search=${encodeURIComponent(order.original_order_number)}`}
                               className="font-medium text-blue-600 hover:underline"
                             >
                               {order.original_order_number}
@@ -296,7 +296,7 @@ export function ClientDetailPage(): React.ReactElement {
                       </TableCell>
                       <TableCell className="px-5 text-right whitespace-nowrap">
                         <Link
-                          to={`/orders/${order.id}`}
+                          to={`/dashboard?search=${encodeURIComponent(order.order_number)}`}
                           className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
                           View Order

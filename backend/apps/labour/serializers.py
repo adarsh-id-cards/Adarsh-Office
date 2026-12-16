@@ -307,13 +307,19 @@ class LabourMakingAssignmentSerializer(serializers.ModelSerializer):
                 item.get_card_orientation_display(),
                 item.get_card_printing_display(),
             ]
-            if item.holder_requirement not in {"not_selected", "not_required"}:
-                parts.append(item.get_holder_requirement_display())
+            if item.holder_option:
+                parts.append(item.holder_option.name)
+            elif item.holder_requirement == "required":
+                parts.append("Holder")
             return " • ".join(p for p in parts if p)
         size_name = item.lanyard_size_option.name if item.lanyard_size_option else "16 mm"
         parts = [size_name]
-        if item.hook_requirement not in {"not_selected", "not_required"}:
-            parts.append(item.get_hook_requirement_display())
+        if item.hook_option:
+            parts.append(item.hook_option.name)
+        elif item.hook_requirement == "required":
+            parts.append("Hook")
+        if item.holder_option:
+            parts.append(item.holder_option.name)
         return " • ".join(p for p in parts if p)
 
 

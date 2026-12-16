@@ -52,7 +52,7 @@ function getJobStageLabel(job: { printing_status: string; making_status: string 
       variant: "warning",
     };
   }
-  return { label: "In Making", variant: "default" };
+  return { label: "At Fitting", variant: "default" };
 }
 
 export function LabourPage(): React.ReactElement {
@@ -266,8 +266,14 @@ export function LabourPage(): React.ReactElement {
               <TableBody>
                 {labourers.map((lab) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
-                  const balances = lab.material_balances || [];
-                  const legacyMaterials = lab.active_materials_summary || [];
+                  const balances = (lab.material_balances || []).filter(
+                    (b) =>
+                      !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+                      (b.required_quantity > 0 || b.on_hand_quantity > 0),
+                  );
+                  const legacyMaterials = (lab.active_materials_summary || []).filter(
+                    (m) => !m.name.trim().toLowerCase().startsWith("printed lanyards"),
+                  );
                   return (
                     <TableRow key={lab.id}>
                       <TableCell className="px-4 align-top">
@@ -307,7 +313,7 @@ export function LabourPage(): React.ReactElement {
                                 >
                                   <div className="min-w-0">
                                     <Link
-                                      to={`/orders/${aj.order_id}`}
+                                      to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
                                       className="font-mono font-semibold text-blue-700 hover:underline"
                                     >
                                       {aj.order_number}

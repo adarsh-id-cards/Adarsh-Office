@@ -395,7 +395,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                         <TableCell className="px-5">
                           <div className="flex items-center gap-1.5">
                             <Link
-                              to={`/orders/${job.item.order_id}`}
+                              to={`/dashboard?search=${encodeURIComponent(job.item.order_number)}`}
                               className="font-semibold text-blue-600 tabular-nums hover:underline"
                             >
                               {job.item.order_number}

@@ -1134,7 +1134,7 @@ class TestOrdersAndReplacements:
             reverse("v1:labour:labourer-detail", kwargs={"labourer_id": lab2["id"]})
         ).json()
         cf_names = {m["name"] for m in cf_detail["material_balances"]}
-        assert "Printed Lanyards (16 mm)" in cf_names
+        assert "Printed Lanyards (16 mm)" not in cf_names
         assert "Jointer (16 mm)" not in cf_names
         assert "Carabiner Metal Hook" not in cf_names
         assert self.holder_soft.name not in cf_names

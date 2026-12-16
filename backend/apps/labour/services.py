@@ -51,15 +51,7 @@ def calculate_required_materials(
 
     if item.category == ItemCategory.LANYARD:
         size_name = item.lanyard_size_option.name if item.lanyard_size_option else "16 mm"
-        materials.append(
-            {
-                "key": f"lanyard_strip:{size_name}",
-                "name": f"Printed Lanyards ({size_name})",
-                "quantity": qty,
-                "unit": "pcs",
-            }
-        )
-        # Only need jointers / clamps if Adarsh / Labour performs the fitting/assembly
+        # Only fitting materials (Jointer, Hook, Holder, Accessories) are issued to labour when Adarsh/Labour handles fitting
         if not client_attaches_own:
             materials.append(
                 {

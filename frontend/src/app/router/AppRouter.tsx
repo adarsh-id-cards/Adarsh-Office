@@ -47,6 +47,7 @@ export function AppRouter(): React.ReactElement {
           <Route path="/system/settings" element={<SettingsPage />} />
           <Route path="/system/users" element={<UsersPage />} />
           <Route path="/system/activity-logs" element={<ActivityLogsPage />} />
+          <Route path="/system/logs" element={<Navigate to="/system/activity-logs" replace />} />
 
           {/* Fallback inside authenticated shell */}
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

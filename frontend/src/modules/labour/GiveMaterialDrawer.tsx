@@ -86,21 +86,17 @@ export function GiveMaterialDrawer({
   const existingOnHand = balances.filter((b) => b.on_hand_quantity > 0);
   const activeJobs = labourer?.active_jobs || [];
 
-  // Build grouped fitting/making options directly from Order Configuration catalog
-  // (No raw unprinted rolls — Printing happens in Office; Labour receives printed pieces, hooks, clamps/jointers, holders & accessories)
+  // Build grouped fitting options directly from Order Configuration catalog
+  // (No printed lanyards/cards — Labour receives only fitting items: jointers, hooks, holders & accessories)
   const catalogMaterialGroups = React.useMemo(() => {
     const groups: Array<{ label: string; items: Array<{ name: string; unit: string }> }> = [];
     if (!catalog) return groups;
 
     if (catalog.lanyard_sizes.length > 0) {
-      const printedLanyards: Array<{ name: string; unit: string }> = [];
-      const jointers: Array<{ name: string; unit: string }> = [];
-      for (const sz of catalog.lanyard_sizes) {
-        printedLanyards.push({ name: `Printed Lanyards (${sz.name})`, unit: "pcs" });
-        jointers.push({ name: `Jointer (${sz.name})`, unit: "pcs" });
-      }
-      groups.push({ label: "Printed Lanyards (Ready for Fitting)", items: printedLanyards });
-      groups.push({ label: "Jointers / Clamps", items: jointers });
+      groups.push({
+        label: "Jointers / Clamps",
+        items: catalog.lanyard_sizes.map((sz) => ({ name: `Jointer (${sz.name})`, unit: "pcs" })),
+      });
     }
     if (catalog.hooks.length > 0) {
       groups.push({
@@ -112,12 +108,6 @@ export function GiveMaterialDrawer({
       groups.push({
         label: "ID Card Holders",
         items: catalog.holders.map((h) => ({ name: h.name, unit: "pcs" })),
-      });
-    }
-    if (catalog.card_types.length > 0) {
-      groups.push({
-        label: "Printed ID Cards",
-        items: catalog.card_types.map((c) => ({ name: c.name, unit: "pcs" })),
       });
     }
     if (catalog.accessories.length > 0) {

@@ -46,7 +46,7 @@ function getAssignmentStage(a: LabourMakingAssignmentRecord): {
     if (a.dispatched_quantity >= a.ordered_quantity) {
       return { label: "Done & Dispatched", variant: "success" };
     }
-    return { label: "Making Done", variant: "success" };
+    return { label: "Fitting Done", variant: "success" };
   }
   if (a.printing_status !== "completed") {
     return {
@@ -54,7 +54,7 @@ function getAssignmentStage(a: LabourMakingAssignmentRecord): {
       variant: "warning",
     };
   }
-  return { label: "In Making", variant: "default" };
+  return { label: "At Fitting", variant: "default" };
 }
 
 export function LabourerDetailPage(): React.ReactElement {
@@ -245,7 +245,13 @@ export function LabourerDetailPage(): React.ReactElement {
             <Layers className="h-3.5 w-3.5 text-amber-700" />
             Raw Materials:
           </span>
-          {materialBalances.map((b) =>
+          {materialBalances
+            .filter(
+              (b) =>
+                !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+                (b.required_quantity > 0 || b.on_hand_quantity > 0),
+            )
+            .map((b) =>
             b.more_to_give_quantity > 0 ? (
               <button
                 key={b.key}
@@ -404,7 +410,7 @@ export function LabourerDetailPage(): React.ReactElement {
                     <TableRow key={a.assignment_id}>
                       <TableCell className="px-4 align-top">
                         <Link
-                          to={`/orders/${a.order_id}`}
+                          to={`/dashboard?search=${encodeURIComponent(a.order_number)}`}
                           className="font-mono text-xs font-semibold text-blue-700 hover:underline"
                         >
                           {a.order_number}
@@ -492,7 +498,7 @@ export function LabourerDetailPage(): React.ReactElement {
                             </Button>
                           )}
                           <Link
-                            to={`/orders/${a.order_id}`}
+                            to={`/dashboard?search=${encodeURIComponent(a.order_number)}`}
                             className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <span>Order</span>
@@ -533,7 +539,13 @@ export function LabourerDetailPage(): React.ReactElement {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {materialBalances.map((b) => (
+                      {materialBalances
+            .filter(
+              (b) =>
+                !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+                (b.required_quantity > 0 || b.on_hand_quantity > 0),
+            )
+            .map((b) => (
                         <TableRow key={b.key}>
                           <TableCell className="px-4">
                             <span className="font-medium text-slate-900">{b.name}</span>

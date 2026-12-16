@@ -502,7 +502,7 @@ class TestProductionManagement:
         assert lab_detail["active_jobs_count"] == 1
         assert lab_detail["active_pieces_count"] == 1000
         mat_names = {m["name"]: m["quantity"] for m in lab_detail["active_materials_summary"]}
-        assert mat_names["Printed Lanyards (16 mm)"] == 1000
+        assert "Printed Lanyards (16 mm)" not in mat_names
         assert mat_names["Jointer (16 mm)"] == 1000
 
         lab_jobs = self.api.get(
@@ -600,7 +600,7 @@ class TestProductionManagement:
         ramesh_mats = {
             m["name"]: m["quantity"] for m in ramesh_detail["active_materials_summary"]
         }
-        assert ramesh_mats["Printed Lanyards (16 mm)"] == 400
+        assert "Printed Lanyards (16 mm)" not in ramesh_mats
         assert ramesh_mats["Jointer (16 mm)"] == 400
 
         suresh_detail = self.api.get(

@@ -1,29 +1,21 @@
 """Legacy Design and Lanyard Assembly / ID-card completion compatibility services."""
 from typing import Any
 
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import models, transaction
+from django.db import transaction
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
-from apps.audit_logs.services import record_audit_log
-from apps.labour.models import Labourer
-from apps.orders.models import ItemCategory, OrderItem, OrderItemStatus, OrderStatus, OrderStatusHistory
+from apps.orders.models import ItemCategory
 
 from ..models import (
     AssemblyStatus,
     DesignStatus,
-    MakingAssignment,
     MakingLocation,
     MakingStatus,
-    PrintingRun,
-    PrintingRunStatus,
     PrintingStatus,
     ProductionJob,
     ProductionStage,
-    ProductionStatusHistory,
-    resolve_lanyard_batch_capacity,
 )
 from .common import _ensure_lanyard_job, _ensure_order_eligible_for_production, _log_production_history, sync_order_and_item_from_production
 from .making import _mark_all_making_assignments_completed

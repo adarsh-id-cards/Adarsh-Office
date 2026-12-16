@@ -24,6 +24,7 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import type { OrderItemRecord } from "@/types/orders";
+import type { MakingStatus } from "@/types/production";
 
 interface SendToLabourDrawerProps {
   orderId: string | null;
@@ -111,6 +112,8 @@ interface LabourerWorkspacePanelProps {
   labourerId: string;
   labourerName: string;
   assignedQty: number;
+  workerStatus: MakingStatus;
+  showWorkerStatusBadge: boolean;
   jobId: string;
   templates: ExpectedMaterialTemplate[];
   onError: (msg: string | null) => void;
@@ -121,6 +124,8 @@ function LabourerWorkspacePanel({
   labourerId,
   labourerName,
   assignedQty,
+  workerStatus,
+  showWorkerStatusBadge,
   jobId,
   templates,
   onError,
@@ -252,7 +257,14 @@ function LabourerWorkspacePanel({
       {/* Fitting Items Section */}
       <div className="shrink-0 overflow-hidden rounded-[6px] border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-          <span className="text-xs font-semibold text-slate-800">Fitting Items</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-800">Fitting Items</span>
+            {showWorkerStatusBadge ? (
+              <Badge variant={workerStatus === "completed" ? "success" : "default"}>
+                {workerStatus === "completed" ? `${labourerName} · Done` : `${labourerName} · Pending`}
+              </Badge>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -624,7 +636,6 @@ export function SendToLabourDrawer({
         location: "by_labour";
         labourer: string;
         quantity: number;
-        status: "in_progress";
       }>,
     ) => productionService.setMakingAssignments(lanyardJob!.id, assignments),
     onSuccess: (_data, vars) => {
@@ -647,30 +658,19 @@ export function SendToLabourDrawer({
     },
   });
 
-  const completeFittingMutation = useMutation({
-    mutationFn: () =>
-      productionService.updateMaking(lanyardJob!.id, {
-        making_location: "by_labour",
-        making_status: "completed",
-      }),
-    onSuccess: () => {
-      setErrorMsg(null);
-      invalidateAll();
-      addToast({
-        title: "Fitting Completed",
-        description: `${order?.order_number || orderNumber} lanyards marked Ready to Dispatch.`,
-        variant: "success",
-      });
-      onOpenChange(false);
-    },
-    onError: (err) => {
-      setErrorMsg(err instanceof ApiClientError ? err.message : "Could not complete fitting.");
-    },
-  });
-
-  const isPrintingDone = lanyardJob?.printing_status === "completed";
-  const isMakingDone = Boolean(lanyardJob?.is_production_completed);
-  const canAssign = Boolean(lanyardJob && isPrintingDone && !isMakingDone);
+  const savedAssignmentByLabourer = React.useMemo(() => {
+    const map = new Map<string, { id: string; quantity: number; status: MakingStatus }>();
+    for (const a of lanyardJob?.making_assignments || []) {
+      if (a.location === "by_labour" && a.labourer) {
+        map.set(a.labourer, {
+          id: a.id,
+          quantity: a.quantity,
+          status: (a.status as MakingStatus) || "in_progress",
+        });
+      }
+    }
+    return map;
+  }, [lanyardJob?.making_assignments]);
 
   const templates = React.useMemo(
     () => (lanyardItem ? buildExpectedFittingTemplates(lanyardItem, idCardItem) : []),
@@ -695,11 +695,14 @@ export function SendToLabourDrawer({
   const tabLabourers = React.useMemo(() => {
     if (assignMode === "single") {
       if (!singleLabourerId) return [];
+      const saved = savedAssignmentByLabourer.get(singleLabourerId);
       return [
         {
           labourerId: singleLabourerId,
           name: labourerNameById.get(singleLabourerId) || "Labourer",
-          assignedQty: orderedQty,
+          assignedQty: saved?.quantity || orderedQty,
+          assignmentId: saved?.id || null,
+          status: (saved?.status || "in_progress") as MakingStatus,
         },
       ];
     }
@@ -712,15 +715,86 @@ export function SendToLabourDrawer({
         (merged.get(r.labourerId) || 0) + (Number.isFinite(q) && q > 0 ? q : 0),
       );
     }
-    return Array.from(merged.entries()).map(([labourerId, assignedQty]) => ({
-      labourerId,
-      name: labourerNameById.get(labourerId) || "Labourer",
-      assignedQty,
-    }));
-  }, [assignMode, singleLabourerId, splitRows, labourerNameById, orderedQty]);
+    return Array.from(merged.entries()).map(([labourerId, assignedQty]) => {
+      const saved = savedAssignmentByLabourer.get(labourerId);
+      return {
+        labourerId,
+        name: labourerNameById.get(labourerId) || "Labourer",
+        assignedQty: saved?.quantity || assignedQty,
+        assignmentId: saved?.id || null,
+        status: (saved?.status || "in_progress") as MakingStatus,
+      };
+    });
+  }, [assignMode, singleLabourerId, splitRows, labourerNameById, orderedQty, savedAssignmentByLabourer]);
 
   const selectedTab =
     tabLabourers.find((t) => t.labourerId === activeTabId) || tabLabourers[0] || null;
+  const isSplitMulti = tabLabourers.length > 1;
+  const completedWorkerCount = tabLabourers.filter((t) => t.status === "completed").length;
+
+  const workerStatusMutation = useMutation({
+    mutationFn: async (vars: {
+      assignmentId: string | null;
+      labourerId: string;
+      labourerName: string;
+      targetStatus: MakingStatus;
+    }) => {
+      if (vars.assignmentId) {
+        return productionService.updateMakingAssignmentStatus(
+          vars.assignmentId,
+          vars.targetStatus,
+        );
+      }
+      return productionService.updateMaking(lanyardJob!.id, {
+        making_location: "by_labour",
+        making_status: vars.targetStatus,
+      });
+    },
+    onSuccess: (updatedJob, vars) => {
+      setErrorMsg(null);
+      invalidateAll();
+      if (vars.targetStatus === "completed") {
+        if (updatedJob.is_production_completed) {
+          addToast({
+            title: "Fitting Completed",
+            description: `${order?.order_number || orderNumber} lanyards marked Ready to Dispatch.`,
+            variant: "success",
+          });
+          onOpenChange(false);
+          return;
+        }
+        const nextPending = tabLabourers.find(
+          (t) => t.labourerId !== vars.labourerId && t.status !== "completed",
+        );
+        if (nextPending) {
+          setActiveTabId(nextPending.labourerId);
+        }
+        addToast({
+          title: `${vars.labourerName} Marked Done`,
+          description: nextPending
+            ? `${nextPending.name} still pending before Ready to Dispatch.`
+            : "Worker completion saved.",
+          variant: "success",
+        });
+      } else {
+        addToast({
+          title: `${vars.labourerName} Reopened`,
+          description: "Marked in fitting again.",
+          variant: "default",
+        });
+      }
+    },
+    onError: (err) => {
+      setErrorMsg(err instanceof ApiClientError ? err.message : "Could not update fitting status.");
+    },
+  });
+
+  const isPrintingDone = lanyardJob?.printing_status === "completed";
+  const isMakingDone = Boolean(lanyardJob?.is_production_completed);
+  const canAssign = Boolean(lanyardJob && isPrintingDone && !isMakingDone);
+  const canEditWorkers = Boolean(
+    lanyardJob && isPrintingDone && (lanyardItem?.dispatched_quantity ?? 0) === 0,
+  );
 
   const handleSaveSingle = () => {
     if (!singleLabourerId) {
@@ -732,7 +806,6 @@ export function SendToLabourDrawer({
         location: "by_labour",
         labourer: singleLabourerId,
         quantity: Math.max(1, orderedQty),
-        status: "in_progress",
       },
     ]);
   };
@@ -744,7 +817,6 @@ export function SendToLabourDrawer({
         location: "by_labour" as const,
         labourer: r.labourerId,
         quantity: parseInt(r.quantityText.trim(), 10) || 0,
-        status: "in_progress" as const,
       }));
     if (valid.length === 0) {
       setErrorMsg("Select at least one labourer.");
@@ -789,28 +861,88 @@ export function SendToLabourDrawer({
     : "";
 
   const drawerFooter = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onOpenChange(false)}
-        data-testid="drawer-cancel-btn"
-      >
-        Cancel
-      </Button>
-      {canAssign && hasSavedAssignment && step === "materials" ? (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="text-xs text-slate-500">
+        {isSplitMulti && hasSavedAssignment && step === "materials" ? (
+          <span>
+            Completed:{" "}
+            <strong className="font-semibold text-slate-800">
+              {completedWorkerCount}/{tabLabourers.length}
+            </strong>{" "}
+            workers
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
+          variant="outline"
           size="sm"
-          disabled={completeFittingMutation.isPending}
-          onClick={() => completeFittingMutation.mutate()}
-          data-testid="mark-fitting-done-btn"
+          onClick={() => onOpenChange(false)}
+          data-testid="drawer-cancel-btn"
         >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          Mark Fitting Done (Ready for Dispatch)
+          Cancel
         </Button>
-      ) : null}
+        {canEditWorkers && hasSavedAssignment && step === "materials" && selectedTab ? (
+          isSplitMulti ? (
+            selectedTab.status === "completed" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={workerStatusMutation.isPending}
+                onClick={() =>
+                  workerStatusMutation.mutate({
+                    assignmentId: selectedTab.assignmentId,
+                    labourerId: selectedTab.labourerId,
+                    labourerName: selectedTab.name,
+                    targetStatus: "in_progress",
+                  })
+                }
+                data-testid={`undo-worker-done-btn-${selectedTab.labourerId}`}
+              >
+                Undo {selectedTab.name}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={workerStatusMutation.isPending}
+                onClick={() =>
+                  workerStatusMutation.mutate({
+                    assignmentId: selectedTab.assignmentId,
+                    labourerId: selectedTab.labourerId,
+                    labourerName: selectedTab.name,
+                    targetStatus: "completed",
+                  })
+                }
+                data-testid={`mark-worker-done-btn-${selectedTab.labourerId}`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Mark {selectedTab.name} Done
+              </Button>
+            )
+          ) : canAssign ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={workerStatusMutation.isPending}
+              onClick={() =>
+                workerStatusMutation.mutate({
+                  assignmentId: selectedTab.assignmentId,
+                  labourerId: selectedTab.labourerId,
+                  labourerName: selectedTab.name,
+                  targetStatus: "completed",
+                })
+              }
+              data-testid="mark-fitting-done-btn"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Mark Fitting Done (Ready for Dispatch)
+            </Button>
+          ) : null
+        ) : null}
+      </div>
     </div>
   );
 
@@ -1134,6 +1266,7 @@ export function SendToLabourDrawer({
                 >
                   {tabLabourers.map((t) => {
                     const isActive = selectedTab?.labourerId === t.labourerId;
+                    const isDone = t.status === "completed";
                     return (
                       <button
                         key={t.labourerId}
@@ -1149,13 +1282,22 @@ export function SendToLabourDrawer({
                             : "text-slate-600 hover:bg-white/60 hover:text-slate-900",
                         )}
                       >
-                        <HardHat
-                          className={cn(
-                            "h-3.5 w-3.5",
-                            isActive ? "text-amber-600" : "text-slate-400",
-                          )}
-                        />
+                        {isDone ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <HardHat
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              isActive ? "text-amber-600" : "text-slate-400",
+                            )}
+                          />
+                        )}
                         <span>{t.name}</span>
+                        {isDone ? (
+                          <span className="rounded-[3px] bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            Done
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -1168,6 +1310,8 @@ export function SendToLabourDrawer({
                   labourerId={selectedTab.labourerId}
                   labourerName={selectedTab.name}
                   assignedQty={selectedTab.assignedQty}
+                  workerStatus={selectedTab.status}
+                  showWorkerStatusBadge={isSplitMulti}
                   jobId={lanyardJob.id}
                   templates={templates}
                   onError={setErrorMsg}

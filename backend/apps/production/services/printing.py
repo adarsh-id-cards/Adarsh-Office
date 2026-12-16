@@ -7,25 +7,18 @@ from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
-from apps.audit_logs.services import record_audit_log
-from apps.labour.models import Labourer
-from apps.orders.models import ItemCategory, OrderItem, OrderItemStatus, OrderStatus, OrderStatusHistory
+from apps.orders.models import ItemCategory
 
 from ..models import (
     AssemblyStatus,
     DesignStatus,
-    MakingAssignment,
-    MakingLocation,
     MakingStatus,
     PrintingRun,
     PrintingRunStatus,
     PrintingStatus,
     ProductionJob,
     ProductionStage,
-    ProductionStatusHistory,
-    calculate_lanyard_batch_plan,
     local_today,
-    resolve_lanyard_batch_capacity,
 )
 from .common import _ensure_order_eligible_for_production, _log_production_history, sync_order_and_item_from_production
 

@@ -96,15 +96,23 @@ export function getItemStageMeta(
   if (job?.printing_status === "completed") {
     if (isLanyard) {
       if (job.making_location === "by_labour") {
-        const splitCount = (job.making_assignments || []).filter((a) => Boolean(a.labourer)).length;
+        const splitAssignments = (job.making_assignments || []).filter((a) => Boolean(a.labourer));
+        const splitCount = splitAssignments.length;
+        if (splitCount > 1) {
+          const doneCount = splitAssignments.filter((a) => a.status === "completed").length;
+          return {
+            stageKey: "in_making",
+            label:
+              doneCount > 0
+                ? `Fitting · ${doneCount}/${splitCount} Done`
+                : `Fitting · Split (${splitCount})`,
+          };
+        }
         return {
           stageKey: "in_making",
-          label:
-            splitCount > 1
-              ? `Fitting · Split (${splitCount})`
-              : job.making_labourer_name
-                ? `Fitting · ${job.making_labourer_name}`
-                : "Fitting · By Labour",
+          label: job.making_labourer_name
+            ? `Fitting · ${job.making_labourer_name}`
+            : "Fitting · By Labour",
         };
       }
       if (job.making_location === "in_office") {
@@ -487,7 +495,9 @@ export function OrderStageDropdown({
                             : isPrintingDone
                               ? isFittingAssignedReady
                                 ? makingLocation === "by_labour"
-                                  ? `By Labour${makingLabourerName ? ` (${makingLabourerName})` : ""}`
+                                  ? makingLabourerName
+                                    ? `By Labour (${makingLabourerName})`
+                                    : `By Labour (${(liveJob?.making_assignments ?? summaryJob?.making_assignments ?? []).filter((a) => Boolean(a.labourer)).length || "Split"})`
                                   : "Fitting In Office"
                                 : makingLocation === "by_labour"
                                   ? "By Labour — click Send To Labour"

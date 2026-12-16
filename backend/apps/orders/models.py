@@ -11,12 +11,9 @@ Implements Phase 2 requirements:
   `dispatched_quantity`, `remaining_quantity`, and separately computed `replacement_quantity`).
 - Controlled status transitions and `OrderStatusHistory` audit log.
 """
-from datetime import date
-
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
-from django.utils import timezone
 
 from apps.catalog.models import CatalogCategory
 from apps.common.models import TimeStampedUUIDModel

@@ -1,24 +1,19 @@
 """Shared production lifecycle helpers: job initialization, history logging, and order/item sync."""
 from typing import Any
 
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import models, transaction
+from django.db import transaction
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from apps.audit_logs.services import record_audit_log
-from apps.labour.models import Labourer
 from apps.orders.models import ItemCategory, OrderItem, OrderItemStatus, OrderStatus, OrderStatusHistory
 
 from ..models import (
     AssemblyStatus,
     DesignStatus,
-    MakingAssignment,
     MakingLocation,
     MakingStatus,
-    PrintingRun,
-    PrintingRunStatus,
     PrintingStatus,
     ProductionJob,
     ProductionStage,

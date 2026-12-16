@@ -58,15 +58,26 @@ export function CreateOrderDrawer({
             )}
           </div>
 
-          <Button
-            type="submit"
-            form={ORDER_CREATE_FORM_ID}
-            disabled={footerState.isPending}
-            data-testid="submit-create-order-btn"
-          >
-            <Save className="h-4 w-4" />
-            {footerState.isPending ? "Saving..." : "Save Order"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={footerState.isPending}
+              data-testid="cancel-create-order-btn"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={ORDER_CREATE_FORM_ID}
+              disabled={footerState.isPending}
+              data-testid="submit-create-order-btn"
+            >
+              <Save className="h-4 w-4" />
+              {footerState.isPending ? "Saving..." : "Save Order"}
+            </Button>
+          </div>
         </div>
       }
     >

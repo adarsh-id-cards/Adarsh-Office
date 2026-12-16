@@ -150,7 +150,7 @@ export function OverlaySurface({
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onMouseDown={(event) => {
-        if (!preventClose && event.target === event.currentTarget) {
+        if (!isDrawer && !preventClose && event.target === event.currentTarget) {
           onOpenChange(false);
         }
       }}

@@ -156,8 +156,15 @@ export function OrderDispatchDrawer({
       ) : !order ? (
         <p className="text-xs text-red-600">Unable to load order items.</p>
       ) : readyItems.length === 0 ? (
-        <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-          No items on this order are currently waiting to dispatch.
+        <div className="space-y-3">
+          <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+            No items on this order are currently waiting to dispatch.
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+          </div>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -229,7 +229,9 @@ function LabourerWorkspacePanel({
   }, [templates, materialsData?.balances, assignedQty]);
 
   const transactions = (materialsData?.transactions || []).filter(
-    (tx) => !tx.material_name.trim().toLowerCase().startsWith("printed lanyards"),
+    (tx) =>
+      tx.transaction_type === "given" &&
+      !tx.material_name.trim().toLowerCase().startsWith("printed lanyards"),
   );
 
   if (isLoading) {
@@ -317,44 +319,23 @@ function LabourerWorkspacePanel({
                       />
                     </td>
                     <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={row.needToGiveNow > 0 ? "default" : "outline"}
-                          className="h-7 px-2 text-[11px]"
-                          disabled={materialMutation.isPending || !canGive}
-                          onClick={() =>
-                            materialMutation.mutate({
-                              material_name: row.name,
-                              unit: row.unit,
-                              quantity: parsedQty,
-                              transaction_type: "given",
-                            })
-                          }
-                        >
-                          Give
-                        </Button>
-                        {row.withLabour > 0 ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 text-[11px]"
-                            disabled={materialMutation.isPending}
-                            onClick={() =>
-                              materialMutation.mutate({
-                                material_name: row.name,
-                                unit: row.unit,
-                                quantity: row.withLabour,
-                                transaction_type: "returned",
-                              })
-                            }
-                          >
-                            Got Back
-                          </Button>
-                        ) : null}
-                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={row.needToGiveNow > 0 ? "default" : "outline"}
+                        className="h-7 px-2.5 text-[11px]"
+                        disabled={materialMutation.isPending || !canGive}
+                        onClick={() =>
+                          materialMutation.mutate({
+                            material_name: row.name,
+                            unit: row.unit,
+                            quantity: parsedQty,
+                            transaction_type: "given",
+                          })
+                        }
+                      >
+                        Give
+                      </Button>
                     </td>
                   </tr>
                 );
@@ -365,7 +346,7 @@ function LabourerWorkspacePanel({
 
         {showOtherInput ? (
           <div
-            className="grid gap-1.5 border-t border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_72px_auto_auto_auto]"
+            className="grid gap-1.5 border-t border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_72px_auto_auto]"
             data-testid="other-fitting-item-row"
           >
             <Input
@@ -410,29 +391,6 @@ function LabourerWorkspacePanel({
             >
               Give
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7"
-              disabled={materialMutation.isPending}
-              onClick={() => {
-                const name = customName.trim();
-                const qty = parseInt(customQty.trim(), 10);
-                if (!name || !Number.isFinite(qty) || qty <= 0) {
-                  onError("Enter item name and quantity.");
-                  return;
-                }
-                materialMutation.mutate({
-                  material_name: name,
-                  unit: "pcs",
-                  quantity: qty,
-                  transaction_type: "returned",
-                });
-              }}
-            >
-              Got Back
-            </Button>
             <button
               type="button"
               onClick={() => setShowOtherInput(false)}
@@ -460,7 +418,7 @@ function LabourerWorkspacePanel({
 
         {transactions.length === 0 ? (
           <div className="flex flex-1 items-center justify-center p-4 text-xs text-slate-500">
-            No fitting items given or returned yet for {labourerName}.
+            No fitting items given yet for {labourerName}.
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -469,7 +427,6 @@ function LabourerWorkspacePanel({
                 <tr>
                   <th className="px-2.5 py-1.5">When</th>
                   <th className="px-2 py-1.5">Item</th>
-                  <th className="px-2 py-1.5">Type</th>
                   <th className="px-2 py-1.5 text-right">Qty</th>
                   <th className="px-2.5 py-1.5 text-right">Order</th>
                 </tr>
@@ -481,19 +438,6 @@ function LabourerWorkspacePanel({
                       {formatShortDateTime(tx.recorded_at)}
                     </td>
                     <td className="px-2 py-1.5 font-medium text-slate-800">{tx.material_name}</td>
-                    <td className="px-2 py-1.5">
-                      <Badge
-                        variant={
-                          tx.transaction_type === "given"
-                            ? "info"
-                            : tx.transaction_type === "returned"
-                              ? "success"
-                              : "neutral"
-                        }
-                      >
-                        {tx.transaction_type_label || tx.transaction_type}
-                      </Badge>
-                    </td>
                     <td className="px-2 py-1.5 text-right font-mono text-slate-800 tabular-nums">
                       {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                     </td>
@@ -839,9 +783,18 @@ export function SendToLabourDrawer({
     ? ` · ${lanyardItem.lanyard_size_option_detail.name}`
     : "";
 
-  const drawerFooter =
-    canAssign && hasSavedAssignment && step === "materials" ? (
-      <div className="flex justify-end">
+  const drawerFooter = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onOpenChange(false)}
+        data-testid="drawer-cancel-btn"
+      >
+        Cancel
+      </Button>
+      {canAssign && hasSavedAssignment && step === "materials" ? (
         <Button
           type="button"
           size="sm"
@@ -852,8 +805,9 @@ export function SendToLabourDrawer({
           <CheckCircle2 className="h-3.5 w-3.5" />
           Mark Fitting Done (Ready for Dispatch)
         </Button>
-      </div>
-    ) : undefined;
+      ) : null}
+    </div>
+  );
 
   return (
     <Drawer

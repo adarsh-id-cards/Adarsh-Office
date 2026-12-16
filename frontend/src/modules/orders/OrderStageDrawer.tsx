@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Tag } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,13 @@ export function OrderStageDrawer({
       title={`${order?.order_number || orderNumber || "Order"} — Stages`}
       description={order ? `Client: ${order.client_name} · ${order.stage_label || order.status_label}` : undefined}
       size="xl"
+      footer={
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+        </div>
+      }
     >
       {isLoading ? (
         <div className="py-12 text-center">

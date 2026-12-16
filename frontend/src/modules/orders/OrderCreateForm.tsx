@@ -1206,6 +1206,14 @@ export function OrderCreateForm({
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
             <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCatalogModal(null)}
+              disabled={createCatalogOptionMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
               type="submit"
               disabled={createCatalogOptionMutation.isPending || !newOptionName.trim()}
             >

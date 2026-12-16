@@ -260,6 +260,7 @@ export function OrderCreateForm({
   });
 
   const handleClientInputChange = (value: string) => {
+    if (formError) setFormError(null);
     setClientSearchText(value);
     setIsDropdownOpen(true);
     if (
@@ -472,17 +473,27 @@ export function OrderCreateForm({
     setFormError(null);
 
     if (!selectedClient && !clientSearchText.trim()) {
-      setFormError("Please select an existing client or enter a new client name.");
+      setFormError("Enter client name.");
       return;
     }
 
     if (cardQty <= 0 && lanyardQty <= 0) {
-      setFormError("Enter a quantity for ID Card, Lanyard, or both.");
+      setFormError("Enter quantity for ID Card or Lanyard.");
+      return;
+    }
+
+    if (cardQty > 0 && !cardState.card_orientation) {
+      setFormError("Select ID Card orientation.");
+      return;
+    }
+
+    if (cardQty > 0 && !cardState.card_printing) {
+      setFormError("Select ID Card printing sides.");
       return;
     }
 
     if (lanyardQty > 0 && !lanyardState.lanyard_size_option) {
-      setFormError("Please select a Lanyard Size (12 mm, 16 mm, or 20 mm).");
+      setFormError("Select Lanyard size.");
       return;
     }
 
@@ -492,6 +503,7 @@ export function OrderCreateForm({
   const resolvedExistingClient = selectedClient || exactMatchClient || null;
 
   const handleQuantityChange = (slot: FormSlot, nextText: string) => {
+    if (formError) setFormError(null);
     const nextQty = parseQty(nextText);
     updateSlot(slot, (prev) => {
       const parentItemObj = parentOrderDetail?.items.find((p) => p.id === prev.original_item);
@@ -639,14 +651,11 @@ export function OrderCreateForm({
     <>
       {formError ? (
         <div
-          className="mb-4 flex items-start gap-2.5 rounded-[4px] border border-red-300 bg-red-50 p-3 text-[13px] text-red-800"
+          className="mb-4 flex items-center gap-2 rounded-[4px] border border-red-300 bg-red-50 px-3 py-2.5 text-[13px] font-medium text-red-800"
           role="alert"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-          <div>
-            <p className="font-semibold">Validation Error</p>
-            <p className="mt-0.5">{formError}</p>
-          </div>
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+          <span>{formError}</span>
         </div>
       ) : null}
 
@@ -885,9 +894,10 @@ export function OrderCreateForm({
                   />
                 </FormField>
 
-                <FormField id="card-orientation" label="Orientation">
+                <FormField id="card-orientation" label="Orientation" required>
                   <Select
                     id="card-orientation"
+                    required
                     value={cardState.card_orientation || "vertical"}
                     onChange={(e) =>
                       setCardState((prev) => ({
@@ -901,9 +911,10 @@ export function OrderCreateForm({
                   </Select>
                 </FormField>
 
-                <FormField id="card-printing" label="Printing Sides">
+                <FormField id="card-printing" label="Printing Sides" required>
                   <Select
                     id="card-printing"
+                    required
                     value={cardState.card_printing || "double_sided"}
                     onChange={(e) =>
                       setCardState((prev) => ({
@@ -993,6 +1004,7 @@ export function OrderCreateForm({
                 <FormField
                   id="lanyard-size"
                   label="Lanyard Size"
+                  required
                   action={
                     <button
                       type="button"
@@ -1006,6 +1018,7 @@ export function OrderCreateForm({
                 >
                   <Select
                     id="lanyard-size"
+                    required
                     value={lanyardState.lanyard_size_option || ""}
                     onChange={(e) =>
                       setLanyardState((prev) => ({
@@ -1014,7 +1027,9 @@ export function OrderCreateForm({
                       }))
                     }
                   >
-                    <option value="">— Select Size —</option>
+                    {(catalog?.lanyard_sizes || []).length === 0 ? (
+                      <option value="">Loading sizes...</option>
+                    ) : null}
                     {(catalog?.lanyard_sizes || []).map((sz) => (
                       <option key={sz.id} value={sz.id}>
                         {sz.name}

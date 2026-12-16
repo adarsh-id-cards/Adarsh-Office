@@ -391,17 +391,13 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
 
     await user.click(screen.getByTestId("submit-create-order-btn"));
 
-    expect(
-      await screen.findByText(
-        /Please select an existing client or enter a new client name/i,
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Enter client name\./i)).toBeInTheDocument();
     expect(orderService.createOrder).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText(/Client Name/i), "Solo Lanyards School");
     await user.click(screen.getByTestId("submit-create-order-btn"));
     expect(
-      await screen.findByText(/Enter a quantity for ID Card, Lanyard, or both/i),
+      await screen.findByText(/Enter quantity for ID Card or Lanyard\./i),
     ).toBeInTheDocument();
     expect(orderService.createOrder).not.toHaveBeenCalled();
 

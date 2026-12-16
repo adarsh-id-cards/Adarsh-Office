@@ -1,0 +1,300 @@
+import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PackageCheck } from "lucide-react";
+import { orderService } from "@/services/orderService";
+import { ApiClientError } from "@/services/apiClient";
+import { useUiShellStore } from "@/hooks/useToastStore";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+
+interface OrderDispatchDrawerProps {
+  orderId: string | null;
+  orderNumber?: string;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function OrderDispatchDrawer({
+  orderId,
+  orderNumber,
+  onOpenChange,
+}: OrderDispatchDrawerProps): React.ReactElement {
+  const queryClient = useQueryClient();
+  const addToast = useUiShellStore((state) => state.addToast);
+
+  const [sendQtyByItemId, setSendQtyByItemId] = React.useState<Record<string, string>>({});
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  const { data: order, isLoading } = useQuery({
+    queryKey: ["orders", "detail", orderId],
+    queryFn: () => orderService.getOrder(orderId!),
+    enabled: Boolean(orderId),
+  });
+
+  React.useEffect(() => {
+    if (!order) return;
+    const initial: Record<string, string> = {};
+    for (const item of order.items) {
+      const canDispatch =
+        item.remaining_quantity > 0 && Boolean(item.production_job?.is_ready_for_dispatch);
+      initial[item.id] = canDispatch ? String(item.remaining_quantity) : "0";
+    }
+    setSendQtyByItemId(initial);
+    setErrorMsg(null);
+  }, [order?.id, order]);
+
+  const readyItems = React.useMemo(
+    () =>
+      (order?.items || []).filter(
+        (it) => it.remaining_quantity > 0 && Boolean(it.production_job?.is_ready_for_dispatch),
+      ),
+    [order?.items],
+  );
+
+  const dispatchMutation = useMutation({
+    mutationFn: async (updates: Array<{ itemId: string; newDispatched: number; sentNow: number }>) => {
+      for (const u of updates) {
+        await orderService.updateOrderItemQuantities(u.itemId, {
+          dispatched_quantity: u.newDispatched,
+        });
+      }
+      return updates.reduce((s, u) => s + u.sentNow, 0);
+    },
+    onSuccess: (totalSentNow) => {
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+      void queryClient.invalidateQueries({ queryKey: ["labour"] });
+      const remainingTotal = Math.max(
+        0,
+        readyItems.reduce((s, it) => s + it.remaining_quantity, 0) - totalSentNow,
+      );
+      addToast({
+        title: `Dispatched ${totalSentNow.toLocaleString("en-IN")} pcs`,
+        description:
+          remainingTotal === 0
+            ? `${order?.order_number || orderNumber} has been dispatched in full.`
+            : `${remainingTotal.toLocaleString("en-IN")} pcs remaining in office.`,
+        variant: "success",
+      });
+      onOpenChange(false);
+    },
+    onError: (err) => {
+      setErrorMsg(err instanceof ApiClientError ? err.message : "Could not record dispatch.");
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!order || readyItems.length === 0) return;
+
+    const updates: Array<{ itemId: string; newDispatched: number; sentNow: number }> = [];
+    for (const item of readyItems) {
+      const raw = (sendQtyByItemId[item.id] ?? "").trim();
+      const parsed = raw === "" ? 0 : Number.parseInt(raw, 10);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setErrorMsg(`Enter a valid quantity (0 or more) for ${item.item_name}.`);
+        return;
+      }
+      if (parsed > item.remaining_quantity) {
+        setErrorMsg(
+          `Cannot dispatch ${parsed} pcs for ${item.item_name} — only ${item.remaining_quantity} pcs in office.`,
+        );
+        return;
+      }
+      if (parsed > 0) {
+        updates.push({
+          itemId: item.id,
+          newDispatched: item.dispatched_quantity + parsed,
+          sentNow: parsed,
+        });
+      }
+    }
+
+    if (updates.length === 0) {
+      setErrorMsg("Enter a quantity greater than 0 to dispatch.");
+      return;
+    }
+
+    dispatchMutation.mutate(updates);
+  };
+
+  const handleSendAll = () => {
+    setErrorMsg(null);
+    if (!order || readyItems.length === 0) return;
+    const updates = readyItems.map((item) => ({
+      itemId: item.id,
+      newDispatched: item.ordered_quantity,
+      sentNow: item.remaining_quantity,
+    }));
+    dispatchMutation.mutate(updates);
+  };
+
+  const totalRemainingInOffice = readyItems.reduce((s, it) => s + it.remaining_quantity, 0);
+  const totalSendingNow = readyItems.reduce((s, it) => {
+    const parsed = Number.parseInt((sendQtyByItemId[it.id] ?? "0").trim() || "0", 10);
+    return s + (Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, it.remaining_quantity) : 0);
+  }, 0);
+  const totalAfterInOffice = Math.max(0, totalRemainingInOffice - totalSendingNow);
+
+  return (
+    <Drawer
+      open={Boolean(orderId)}
+      onOpenChange={onOpenChange}
+      title={`Dispatch ${order?.order_number || orderNumber || "Order"}`}
+      description={order ? `Client: ${order.client_name}` : undefined}
+      size="sm"
+    >
+      {isLoading ? (
+        <div className="py-12 text-center">
+          <Spinner label="Loading dispatch details..." />
+        </div>
+      ) : !order ? (
+        <p className="text-xs text-red-600">Unable to load order items.</p>
+      ) : readyItems.length === 0 ? (
+        <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+          No items on this order are currently waiting to dispatch.
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg ? (
+            <div
+              className="rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              role="alert"
+            >
+              {errorMsg}
+            </div>
+          ) : null}
+
+          <div className="space-y-3">
+            {order.items.map((item) => {
+              const isReady =
+                item.remaining_quantity > 0 && Boolean(item.production_job?.is_ready_for_dispatch);
+              const valStr = sendQtyByItemId[item.id] ?? "0";
+              const parsed = Number.parseInt(valStr.trim() || "0", 10);
+              const sendNow =
+                Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, item.remaining_quantity) : 0;
+              const afterLeft = Math.max(0, item.remaining_quantity - sendNow);
+
+              return (
+                <div
+                  key={item.id}
+                  className="space-y-2.5 rounded-[6px] border border-slate-200 bg-slate-50/60 p-3.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[13px] font-semibold text-slate-900">{item.item_name}</p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Ordered: {item.ordered_quantity.toLocaleString("en-IN")} · Already Gone:{" "}
+                        {item.dispatched_quantity.toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                    {isReady ? (
+                      <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
+                        {item.remaining_quantity.toLocaleString("en-IN")} in office
+                      </span>
+                    ) : item.remaining_quantity === 0 ? (
+                      <Badge variant="success">Dispatched</Badge>
+                    ) : (
+                      <Badge variant="neutral">In Production</Badge>
+                    )}
+                  </div>
+
+                  {isReady ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={`dispatch-send-${item.id}`}
+                          className="font-medium text-slate-700"
+                        >
+                          Quantity to Dispatch
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setSendQtyByItemId((prev) => ({
+                              ...prev,
+                              [item.id]: String(item.remaining_quantity),
+                            }));
+                          }}
+                          className="text-[11px] font-semibold text-blue-600 hover:underline"
+                        >
+                          Send All ({item.remaining_quantity.toLocaleString("en-IN")})
+                        </button>
+                      </div>
+                      <Input
+                        id={`dispatch-send-${item.id}`}
+                        type="number"
+                        min={0}
+                        max={item.remaining_quantity}
+                        value={valStr}
+                        onChange={(e) => {
+                          setErrorMsg(null);
+                          setSendQtyByItemId((prev) => ({ ...prev, [item.id]: e.target.value }));
+                        }}
+                      />
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Remaining in office after dispatch:{" "}
+                        <strong className="text-slate-800">
+                          {afterLeft.toLocaleString("en-IN")} pcs
+                        </strong>
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between rounded-[6px] border border-slate-200 bg-white px-3 py-2 text-xs tabular-nums">
+            <span className="text-slate-600">
+              Sending: <strong className="text-slate-900">{totalSendingNow.toLocaleString("en-IN")}</strong>
+            </span>
+            <span className="text-slate-600">
+              Left in Office:{" "}
+              <strong className="text-amber-700">{totalAfterInOffice.toLocaleString("en-IN")}</strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleSendAll}
+              disabled={dispatchMutation.isPending}
+              data-testid="dispatch-drawer-send-all-btn"
+            >
+              Send All ({totalRemainingInOffice.toLocaleString("en-IN")})
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onOpenChange(false)}
+                disabled={dispatchMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={dispatchMutation.isPending}
+                data-testid="dispatch-drawer-submit-btn"
+              >
+                <PackageCheck className="h-3.5 w-3.5" />
+                {dispatchMutation.isPending ? "Saving..." : "Dispatched"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      )}
+    </Drawer>
+  );
+}

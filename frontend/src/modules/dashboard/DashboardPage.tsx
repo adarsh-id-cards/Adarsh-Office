@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   FilePlus2,
   FileSpreadsheet,
+  PackageCheck,
   Printer,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/table";
 import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
+import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import type { OrderListItem } from "@/types/orders";
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
@@ -64,6 +66,10 @@ function getOrderOfficeRemaining(order: OrderListItem): {
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
+  const [dispatchTargetOrder, setDispatchTargetOrder] = React.useState<{
+    id: string;
+    order_number: string;
+  } | null>(null);
 
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
@@ -448,8 +454,7 @@ export function DashboardPage(): React.ReactElement {
                   <TableHead className="hidden px-3 md:table-cell">Items</TableHead>
                   <TableHead className="px-2.5 text-right sm:px-3">Qty</TableHead>
                   <TableHead className="hidden px-3 text-center sm:table-cell">Stage</TableHead>
-                  <TableHead className="px-2.5 text-center sm:px-3">Action</TableHead>
-                  <TableHead className="px-3 text-right sm:px-4">
+                  <TableHead className="px-2.5 text-left sm:px-3">
                     <button
                       type="button"
                       onClick={() => setOnlyInOfficeRemaining((prev) => !prev)}
@@ -466,11 +471,17 @@ export function DashboardPage(): React.ReactElement {
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </TableHead>
+                  <TableHead className="px-3 text-right sm:px-4">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredOrders.map((order) => {
                   const office = getOrderOfficeRemaining(order);
+                  const isDispatchActive =
+                    canManageOrders &&
+                    (order.stage_key === "ready_to_dispatch" ||
+                      order.stage_key === "partial_dispatch") &&
+                    office.total > 0;
                   return (
                     <TableRow key={order.id}>
                       <TableCell className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap sm:px-4">
@@ -513,21 +524,13 @@ export function DashboardPage(): React.ReactElement {
                           </Badge>
                         </Link>
                       </TableCell>
-                      <TableCell className="px-2.5 text-center whitespace-nowrap sm:px-3">
-                        <Link
-                          to={`/orders/${order.id}`}
-                          className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-                        >
-                          Details
-                        </Link>
-                      </TableCell>
-                      <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
+                      <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
                         {!office.eligible ? (
                           <span className="text-xs text-slate-400">—</span>
                         ) : office.total === 0 ? (
                           <Badge variant="success">0 left</Badge>
                         ) : (
-                          <div className="inline-flex flex-col items-end gap-0.5 tabular-nums">
+                          <div className="inline-flex flex-col items-start gap-0.5 tabular-nums">
                             <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
                               {office.total.toLocaleString("en-IN")} left
                             </span>
@@ -540,6 +543,32 @@ export function DashboardPage(): React.ReactElement {
                           </div>
                         )}
                       </TableCell>
+                      <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link
+                            to={`/orders/${order.id}`}
+                            className="inline-flex h-8 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                          >
+                            Details
+                          </Link>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isDispatchActive ? "default" : "outline"}
+                            disabled={!isDispatchActive}
+                            onClick={() =>
+                              setDispatchTargetOrder({
+                                id: order.id,
+                                order_number: order.order_number,
+                              })
+                            }
+                            data-testid={`dispatch-order-btn-${order.order_number}`}
+                          >
+                            <PackageCheck className="h-3.5 w-3.5" />
+                            Dispatch
+                          </Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -550,6 +579,14 @@ export function DashboardPage(): React.ReactElement {
       </Card>
 
       <CreateOrderDrawer open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen} />
+
+      <OrderDispatchDrawer
+        orderId={dispatchTargetOrder?.id ?? null}
+        orderNumber={dispatchTargetOrder?.order_number}
+        onOpenChange={(open) => {
+          if (!open) setDispatchTargetOrder(null);
+        }}
+      />
     </div>
   );
 }

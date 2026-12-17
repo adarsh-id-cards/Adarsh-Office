@@ -8,13 +8,18 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     const httpErrors: string[] = [];
+    let allowExpectedAuthError = false;
 
     page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
+      if (msg.type() === "error" && !allowExpectedAuthError) consoleErrors.push(msg.text());
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
     page.on("response", (res) => {
-      if (res.status() >= 400 && !res.url().includes("/auth/me/")) {
+      if (
+        res.status() >= 400 &&
+        !res.url().includes("/auth/me/") &&
+        !(allowExpectedAuthError && res.url().includes("/auth/login/"))
+      ) {
         httpErrors.push(`${res.status()} ${res.url()}`);
       }
     });
@@ -26,9 +31,17 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login$/);
 
-    // 2. Sign in as System Administrator
+    // 2. Reject invalid credentials cleanly, then sign in as System Administrator
+    allowExpectedAuthError = true;
     await page.getByLabel(/Username or Work Email/i).fill("admin");
-    await page.getByLabel(/Password/i).fill("AdarshPhase1Admin#2026");
+    await page.getByLabel(/Password/i).fill("WrongRubbishPass123!");
+    await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
+    await expect(page.locator('[role="alert"]')).toContainText(/Invalid username or password/i);
+    await expect(page).toHaveURL(/\/login$/);
+    allowExpectedAuthError = false;
+
+    await page.getByLabel(/Username or Work Email/i).fill("admin");
+    await page.getByLabel(/Password/i).fill("AdarshAdmin#2026");
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
@@ -220,8 +233,47 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId("small-screen-notice")).toBeVisible();
     await expect(page.getByTestId("orders-dashboard-panel")).toBeHidden();
 
-    // Restore 1280x800 and sign out cleanly
+    // Restore 1280x800, create Manager & Labour users, verify their auth flows, and sign out
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/system/users");
+    await page.waitForLoadState("networkidle");
+
+    const mgrUsername = `mgr.${suffix}`;
+    const labUsername = `lab.${suffix}`;
+    const testUserPass = `StaffPass#${suffix}!`;
+
+    for (const u of [
+      { fullName: `E2E Manager ${suffix}`, username: mgrUsername, role: "office_worker" },
+      { fullName: `E2E Labour ${suffix}`, username: labUsername, role: "labour" },
+    ]) {
+      await page.getByTestId("open-add-user-btn").click();
+      await page.locator("#new-user-fullname").fill(u.fullName);
+      await page.locator("#new-user-username").fill(u.username);
+      await page.locator("#new-user-password").fill(testUserPass);
+      await page.locator("#new-user-role").selectOption(u.role);
+      await page.getByTestId("submit-add-user-btn").click();
+      await expect(page.getByText(u.username).first()).toBeVisible();
+    }
+
+    // Sign out Admin -> Sign in as created Labour user
+    await page.getByTestId("user-profile-menu-trigger").click();
+    await page.getByTestId("logout-button").click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.getByLabel(/Username or Work Email/i).fill(labUsername);
+    await page.getByLabel(/Password/i).fill(testUserPass);
+    await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByTestId("pending-role-workspace")).toBeVisible();
+    await page.getByTestId("pending-role-logout-btn").click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Sign in as created Manager user -> verify Users link is hidden and sign out cleanly
+    await page.getByLabel(/Username or Work Email/i).fill(mgrUsername);
+    await page.getByLabel(/Password/i).fill(testUserPass);
+    await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(sidebar.getByRole("link", { name: /^Users$/i })).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     await page.getByTestId("user-profile-menu-trigger").click();
     await page.getByTestId("logout-button").click();

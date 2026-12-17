@@ -248,22 +248,51 @@ class TestAccountsAndAuthentication:
         assert res.status_code == status.HTTP_200_OK
         assert "audit_logs.view" in res.json()["user"]["permissions"]
 
-    def test_auth_test_bypass_allows_any_rubbish_credentials_when_enabled(self, settings) -> None:
+    def test_invalid_and_blank_credentials_strictly_rejected(self) -> None:
         User.objects.create_superuser(
-            username="bypass.admin",
-            email="bypass@adarshidcards.local",
-            full_name="Bypass Admin",
+            username="real.admin",
+            email="realadmin@adarshidcards.local",
+            full_name="Real Admin",
             password="RealPassword123!",
         )
-        settings.AUTH_TEST_BYPASS = True
         anon = APIClient()
-        res = anon.post(
-            reverse("v1:auth-login"),
+        login_url = reverse("v1:auth-login")
+
+        for payload in [
+            {"username": "", "password": ""},
+            {"username": "real.admin", "password": ""},
             {"username": "any_rubbish_id", "password": "any_rubbish_password"},
-            format="json",
+            {"username": "real.admin", "password": "WrongPassword!"},
+        ]:
+            res = anon.post(login_url, payload, format="json")
+            assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Created Manager & Labour users also authenticate cleanly with real credentials
+        mgr = User.objects.create_user(
+            username="mgr.auth",
+            email="",
+            full_name="Auth Manager",
+            password="ManagerAuth#2026",
+            role=UserRole.OFFICE_WORKER,
         )
-        assert res.status_code == status.HTTP_200_OK
-        assert res.json()["user"]["username"] == "bypass.admin"
+        lab = User.objects.create_user(
+            username="lab.auth",
+            email="",
+            full_name="Auth Labour",
+            password="LabourAuth#2026",
+            role=UserRole.LABOUR,
+        )
+        for usr, pwd, expected_role in [
+            (mgr, "ManagerAuth#2026", UserRole.OFFICE_WORKER),
+            (lab, "LabourAuth#2026", UserRole.LABOUR),
+        ]:
+            cli = APIClient()
+            res = cli.post(login_url, {"username": usr.username, "password": pwd}, format="json")
+            assert res.status_code == status.HTTP_200_OK
+            assert res.json()["user"]["username"] == usr.username
+            assert res.json()["user"]["role"] == expected_role
+            assert cli.get(reverse("v1:auth-me")).status_code == status.HTTP_200_OK
+            assert cli.post(reverse("v1:auth-logout"), format="json").status_code == status.HTTP_200_OK
 
     def test_security_rbac_csrf_optional_email_and_password_policy(self) -> None:
         admin = User.objects.create_user(

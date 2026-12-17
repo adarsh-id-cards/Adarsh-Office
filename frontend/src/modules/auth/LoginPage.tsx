@@ -13,12 +13,9 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/FormField";
 import { envConfig } from "@/lib/env";
 
-// NOTE (TEST-MODE AUTH BYPASS):
-// Credential checks are relaxed for local testing so any text (or blank) can sign in.
-// Restore `.trim().min(1, ...)` on both fields when turning off AUTH_TEST_BYPASS on the backend.
 const loginSchema = z.object({
-  username: z.string(),
-  password: z.string(),
+  username: z.string().trim().min(1, "Username or work email is required."),
+  password: z.string().min(1, "Password is required."),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -88,7 +85,7 @@ export function LoginPage(): React.ReactElement {
           <CardHeader>
             <CardTitle>Internal Staff Sign In</CardTitle>
             <CardDescription>
-              Test mode active — enter any text (or leave blank) to sign in.
+              Sign in with your username and password to continue.
             </CardDescription>
           </CardHeader>
           <CardContent>

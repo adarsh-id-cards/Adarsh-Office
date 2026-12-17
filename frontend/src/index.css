@@ -45,7 +45,9 @@
   input[type="email"],
   input#username,
   input#user-username,
-  input#user-email {
+  input#user-email,
+  input#new-user-username,
+  input#new-user-email {
     text-transform: none;
   }
 
@@ -53,7 +55,9 @@
   input[type="email"]::placeholder,
   input#username::placeholder,
   input#user-username::placeholder,
-  input#user-email::placeholder {
+  input#user-email::placeholder,
+  input#new-user-username::placeholder,
+  input#new-user-email::placeholder {
     text-transform: none;
   }
 

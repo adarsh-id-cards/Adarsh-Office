@@ -765,7 +765,7 @@ export function OrdersWorkflowCard({
                 </TableRow>
               </TableHeader>
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
-                {filteredOrders.map((order) => {
+                {filteredOrders.map((order, orderIdx) => {
                   const rowItems: OrderListSummaryItem[] =
                     order.items_summary && order.items_summary.length > 0
                       ? order.items_summary
@@ -781,6 +781,8 @@ export function OrdersWorkflowCard({
                             production_job: null,
                           },
                         ];
+
+                  const isStripedOrder = orderIdx % 2 === 1;
 
                   return rowItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
@@ -803,8 +805,10 @@ export function OrdersWorkflowCard({
                       <TableRow
                         key={`${order.id}-${item.id}`}
                         className={cn(
-                          "transition-colors hover:bg-slate-50/90",
-                          !isFirstRow && "bg-slate-50/35 hover:bg-slate-100/60",
+                          "transition-colors hover:bg-blue-50/35",
+                          isStripedOrder ? "bg-slate-50/55" : "bg-white",
+                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-300/75",
+                          !isFirstRow && "[&>td]:border-t [&>td]:border-t-slate-100",
                         )}
                       >
                         {isFirstRow ? (

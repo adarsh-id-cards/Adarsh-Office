@@ -16,7 +16,8 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY . /app/
 
-RUN chmod +x /app/entrypoint.sh \
+RUN sed -i 's/\r$//' /app/entrypoint.sh \
+    && chmod +x /app/entrypoint.sh \
     && useradd --create-home --shell /bin/bash appuser \
     && mkdir -p /app/staticfiles /app/media \
     && chown -R appuser:appuser /app

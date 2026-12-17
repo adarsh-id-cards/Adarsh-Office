@@ -106,7 +106,6 @@ pip install -r backend/requirements/development.txt
 
 cd backend
 python manage.py migrate
-python manage.py seed_phase4_defaults
 python manage.py check
 ```
 

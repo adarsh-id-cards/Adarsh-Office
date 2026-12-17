@@ -38,9 +38,6 @@ PY
 echo "Applying database migrations..."
 python manage.py migrate --noinput
 
-echo "Seeding Phase 4 default materials and vendor packaging..."
-python manage.py seed_phase4_defaults
-
 echo "Collecting static files..."
 python manage.py collectstatic --noinput
 

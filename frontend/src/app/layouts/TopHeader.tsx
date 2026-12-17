@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -22,12 +22,13 @@ import { orderService } from "@/services/orderService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { Input } from "@/components/ui/input";
+import { Input, SearchInput } from "@/components/ui/input";
 import { FormField } from "@/components/forms/FormField";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
-import { getOrderStageBadgeVariant } from "@/lib/utils";
+import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
 
 export function TopHeader(): React.ReactElement {
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, logout, hasPermission } = useAuth();
@@ -153,87 +154,152 @@ export function TopHeader(): React.ReactElement {
           <div
             className={
               isMobileSearchOpen
-                ? "relative block w-full max-w-sm"
-                : "relative hidden w-full max-w-sm md:block"
+                ? "relative block w-full max-w-md"
+                : "relative hidden w-full max-w-md md:block"
             }
             ref={searchRef}
           >
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
+            <SearchInput
               ref={searchInputRef}
-              type="search"
               value={searchText}
               onFocus={() => setIsSearchOpen(true)}
               onChange={(e) => {
                 setSearchText(e.target.value);
                 setIsSearchOpen(true);
               }}
+              onClear={() => {
+                setSearchText("");
+                setIsSearchOpen(false);
+                if (location.pathname === "/dashboard") {
+                  navigate("/dashboard", { replace: true, state: { clearOrderSearch: Date.now() } });
+                }
+              }}
               placeholder="Search orders, clients..."
-              className="border-slate-200 bg-slate-50/70 pl-9 focus:bg-white"
+              className="border-slate-200 bg-slate-50/70 focus:bg-white"
               aria-label="Global search"
               data-testid="global-search-input"
             />
             {isSearchOpen && debouncedSearch.length >= 2 ? (
-              <div className="absolute left-0 mt-1.5 w-96 max-w-[calc(100vw-2rem)] rounded-[6px] border border-slate-200 bg-white p-2 shadow-lg">
+              <div
+                className="absolute left-0 z-30 mt-2 w-[460px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[6px] border border-slate-200 bg-white shadow-xl"
+                data-testid="global-search-results"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-2">
+                  <span className="truncate text-[11.5px] font-medium text-slate-500">
+                    Search results for{" "}
+                    <strong className="font-semibold text-slate-800">&ldquo;{debouncedSearch}&rdquo;</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchText("");
+                      setIsSearchOpen(false);
+                      if (location.pathname === "/dashboard") {
+                        navigate("/dashboard", {
+                          replace: true,
+                          state: { clearOrderSearch: Date.now() },
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    data-testid="global-search-clear-btn"
+                  >
+                    <X className="h-3 w-3" />
+                    Clear
+                  </button>
+                </div>
+
                 {isSearchFetching && totalSearchHits === 0 ? (
-                  <p className="px-3 py-4 text-center text-[13px] text-slate-500">
+                  <p className="px-4 py-6 text-center text-[13px] text-slate-500">
                     Searching orders &amp; clients...
                   </p>
                 ) : isSearchError && totalSearchHits === 0 ? (
-                  <p className="px-3 py-4 text-center text-[13px] text-red-600">
+                  <p className="px-4 py-6 text-center text-[13px] text-red-600">
                     Search temporarily unavailable.
                   </p>
                 ) : totalSearchHits === 0 ? (
-                  <p className="px-3 py-4 text-center text-[13px] text-slate-500">
-                    No matching orders or clients.
+                  <p className="px-4 py-6 text-center text-[13px] text-slate-500">
+                    No matching orders or clients found.
                   </p>
                 ) : (
-                  <div className="space-y-2 text-[13px]">
+                  <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto p-1.5 text-[13px]">
                     {orderHits.length > 0 ? (
-                      <div>
-                        <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                          Orders
+                      <div className="py-1">
+                        <p className="px-2.5 pb-1.5 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                          Orders ({orderHits.length})
                         </p>
-                        {orderHits.map((o) => (
-                          <Link
-                            key={o.id}
-                            to={`/dashboard?search=${encodeURIComponent(o.order_number)}`}
-                            onClick={() => setIsSearchOpen(false)}
-                            className="flex items-center justify-between rounded-[4px] px-2.5 py-1.5 hover:bg-slate-100"
-                          >
-                            <span className="flex items-center gap-2 truncate font-medium text-slate-900">
-                              <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-600" />
-                              <span className="font-semibold tabular-nums">{o.order_number}</span>
-                              <span className="truncate text-slate-500">{o.client_name}</span>
-                            </span>
-                            <Badge
-                              dot
-                              variant={getOrderStageBadgeVariant(o.stage_key, o.status)}
-                              className="ml-2 shrink-0"
-                            >
-                              {o.stage_label || o.status_label}
-                            </Badge>
-                          </Link>
-                        ))}
+                        <div className="space-y-1">
+                          {orderHits.map((o) => {
+                            const itemsText = (o.items_summary || [])
+                              .map((it) => `${it.item_name} (${it.ordered_quantity.toLocaleString("en-IN")})`)
+                              .join(" · ");
+                            const badgeVariant = getOrderStageBadgeVariant(o.stage_key, o.status);
+                            return (
+                              <Link
+                                key={o.id}
+                                to={`/dashboard?search=${encodeURIComponent(o.order_number)}`}
+                                onClick={() => {
+                                  setIsSearchOpen(false);
+                                  setSearchText("");
+                                }}
+                                className="flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 transition-colors hover:bg-slate-50"
+                              >
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex items-center gap-2">
+                                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-600" />
+                                    <span className="font-semibold text-blue-700 tabular-nums">
+                                      {o.order_number}
+                                    </span>
+                                    <span className="truncate font-medium text-slate-900">
+                                      {o.client_name}
+                                    </span>
+                                  </div>
+                                  {itemsText ? (
+                                    <p className="truncate pl-6 text-[11.5px] text-slate-500">
+                                      {itemsText}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                <Badge
+                                  dot
+                                  variant={badgeVariant}
+                                  className={cn("shrink-0 px-2.5 py-1 text-[11.5px]")}
+                                >
+                                  {o.stage_label || o.status_label}
+                                </Badge>
+                              </Link>
+                            );
+                          })}
+                        </div>
                       </div>
                     ) : null}
 
                     {clientHits.length > 0 ? (
-                      <div>
-                        <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                          Clients
+                      <div className="py-1.5">
+                        <p className="px-2.5 pb-1.5 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                          Clients ({clientHits.length})
                         </p>
-                        {clientHits.map((c) => (
-                          <Link
-                            key={c.id}
-                            to={`/clients/${c.id}`}
-                            onClick={() => setIsSearchOpen(false)}
-                            className="flex items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-slate-900 hover:bg-slate-100"
-                          >
-                            <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
-                            <span className="truncate font-medium">{c.name}</span>
-                          </Link>
-                        ))}
+                        <div className="space-y-1">
+                          {clientHits.map((c) => (
+                            <Link
+                              key={c.id}
+                              to={`/clients/${c.id}`}
+                              onClick={() => {
+                                setIsSearchOpen(false);
+                                setSearchText("");
+                              }}
+                              className="flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-slate-900 transition-colors hover:bg-slate-50"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
+                                <span className="truncate font-medium">{c.name}</span>
+                              </div>
+                              <span className="shrink-0 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                                {c.order_count} {c.order_count === 1 ? "order" : "orders"}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
                       </div>
                     ) : null}
                   </div>

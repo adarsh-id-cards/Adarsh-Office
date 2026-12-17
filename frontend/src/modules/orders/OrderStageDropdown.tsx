@@ -5,8 +5,7 @@ import { AlertTriangle, Building2, Check, ChevronDown, CreditCard, HardHat, Tag,
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
-import { Badge } from "@/components/ui/badge";
-import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { OrderListItem, OrderListSummaryItem, OrderStageKey } from "@/types/orders";
 import type { MakingLocation } from "@/types/production";
 
@@ -65,6 +64,40 @@ function StageCheckboxRow({
       </span>
     </button>
   );
+}
+
+function getStageTriggerButtonClasses(
+  stageKey?: OrderStageKey,
+  orderStatus?: string,
+): { button: string; dot: string } {
+  if (orderStatus === "cancelled" || stageKey === "cancelled") {
+    return {
+      button: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100/80",
+      dot: "bg-red-600",
+    };
+  }
+  if (stageKey === "completed" || stageKey === "ready_to_dispatch") {
+    return {
+      button: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80",
+      dot: "bg-emerald-600",
+    };
+  }
+  if (stageKey === "partial_dispatch") {
+    return {
+      button: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/80",
+      dot: "bg-amber-600",
+    };
+  }
+  if (stageKey === "in_printing" || stageKey === "in_making") {
+    return {
+      button: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100/80",
+      dot: "bg-blue-600",
+    };
+  }
+  return {
+    button: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
+    dot: "bg-slate-500",
+  };
 }
 
 export function getItemStageMeta(
@@ -295,6 +328,8 @@ export function OrderStageDropdown({
   const isBusy = printingStatusMutation.isPending || makingMutation.isPending;
   const canEdit = canManage && order.status !== "cancelled" && order.status !== "draft";
 
+  const stageTone = getStageTriggerButtonClasses(stageMeta.stageKey, order.status);
+
   return (
     <>
       <button
@@ -307,21 +342,19 @@ export function OrderStageDropdown({
         }}
         title="Click to select stage"
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
-        className="group inline-flex items-center rounded-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        className={cn(
+          "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          stageTone.button,
+        )}
       >
-        <Badge
-          dot
-          variant={getOrderStageBadgeVariant(stageMeta.stageKey, order.status)}
-          className="cursor-pointer gap-1.5 px-2.5 py-0.5 text-[11.5px] font-medium shadow-2xs transition-all group-hover:brightness-95"
-        >
-          <span>{stageMeta.label}</span>
-          <ChevronDown
-            className={cn(
-              "h-3 w-3 opacity-65 transition-transform duration-150",
-              isOpen && "rotate-180 opacity-100",
-            )}
-          />
-        </Badge>
+        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-[2px]", stageTone.dot)} />
+        <span>{stageMeta.label}</span>
+        <ChevronDown
+          className={cn(
+            "h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-150",
+            isOpen && "rotate-180 opacity-100",
+          )}
+        />
       </button>
 
       {isOpen

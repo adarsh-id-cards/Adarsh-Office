@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -14,21 +14,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
 import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatDateTimeIST, formatShortDate, getOrderStageBadgeVariant } from "@/lib/utils";
+import { OrdersWorkflowCard } from "@/modules/orders/OrdersWorkflowCard";
+import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 import type { OrderListItem } from "@/types/orders";
 
 export function ClientDetailPage(): React.ReactElement {
@@ -58,13 +51,14 @@ export function ClientDetailPage(): React.ReactElement {
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
+    refetch: refetchOrders,
   } = useInfiniteQuery({
     queryKey: ["clients", "orders", clientId],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       clientService.listClientOrders(clientId!, {
         page: pageParam,
-        page_size: 25,
+        page_size: 100,
       }),
     getNextPageParam: getNextPaginatedPage,
     enabled: Boolean(clientId),
@@ -205,112 +199,28 @@ export function ClientDetailPage(): React.ReactElement {
         </Card>
       </div>
 
-      {/* Order History Section */}
-      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-5 py-3.5">
-          <CardTitle>Order History ({client.order_count})</CardTitle>
-        </CardHeader>
-
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
-          {isOrdersLoading ? (
-            <div className="py-10 text-center">
-              <Spinner label="Loading client order history..." />
-            </div>
-          ) : isOrdersError || !ordersData ? (
-            <p className="py-8 text-center text-sm text-red-600">
-              Unable to load client order history. Please refresh.
-            </p>
-          ) : (
-            <>
-              {orders.length === 0 ? (
-                <div className="px-4 py-10 text-center">
-                  <p className="text-sm font-medium text-slate-700">
-                    No orders recorded for this client yet.
-                  </p>
-                </div>
-              ) : (
-                <Table
-                  embedded
-                  stickyHeader
-                  wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
-                  footer={
-                    <InfiniteScrollSentinel
-                      hasNextPage={Boolean(hasNextPage)}
-                      isFetchingNextPage={isFetchingNextPage}
-                      onLoadMore={() => void fetchNextPage()}
-                      totalCount={totalOrdersCount}
-                      loadedCount={orders.length}
-                    />
-                  }
-                >
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="px-5">Order #</TableHead>
-                      <TableHead className="px-3">Order Date</TableHead>
-                      <TableHead className="px-3">Items Summary</TableHead>
-                      <TableHead className="px-3">Stage</TableHead>
-                      <TableHead className="px-5 text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {orders.map((order) => (
-                    <TableRow key={order.id}>
-                      <TableCell className="px-5">
-                        <Link
-                          to={`/dashboard?search=${encodeURIComponent(order.order_number)}`}
-                          className="font-semibold text-blue-600 tabular-nums hover:underline"
-                        >
-                          {order.order_number}
-                        </Link>
-                        {order.original_order && order.original_order_number ? (
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            Cont. of{" "}
-                            <Link
-                              to={`/dashboard?search=${encodeURIComponent(order.original_order_number)}`}
-                              className="font-medium text-blue-600 hover:underline"
-                            >
-                              {order.original_order_number}
-                            </Link>
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="px-3 text-[13px] text-slate-700 whitespace-nowrap">
-                        {formatShortDate(order.order_date)}
-                      </TableCell>
-                      <TableCell className="px-3 text-[13px] text-slate-600">
-                        <div className="space-y-0.5 max-w-[260px]">
-                          {order.items_summary.map((it) => (
-                            <div key={it.id} className="flex items-center justify-between gap-3">
-                              <span className="truncate font-medium text-slate-700">{it.item_name}</span>
-                              <span className="shrink-0 text-xs text-slate-500 tabular-nums">
-                                {it.ordered_quantity.toLocaleString("en-IN")}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 whitespace-nowrap">
-                        <Badge dot variant={getOrderStageBadgeVariant(order.stage_key, order.status)}>
-                          {order.stage_label || order.status_label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="px-5 text-right whitespace-nowrap">
-                        <Link
-                          to={`/dashboard?search=${encodeURIComponent(order.order_number)}`}
-                          className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-                        >
-                          View Order
-                        </Link>
-                      </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+      {/* Order History Section (shared Orders table without Client column) */}
+      <OrdersWorkflowCard
+        title="Order History"
+        orders={orders}
+        totalCount={totalOrdersCount}
+        isLoading={isOrdersLoading}
+        isError={isOrdersError}
+        errorMessage="Unable to load client order history. Please refresh."
+        onRetry={() => void refetchOrders()}
+        showClientColumn={false}
+        preselectedClientId={client.id}
+        testId="client-orders-history-panel"
+        tableFooter={
+          <InfiniteScrollSentinel
+            hasNextPage={Boolean(hasNextPage)}
+            isFetchingNextPage={isFetchingNextPage}
+            onLoadMore={() => void fetchNextPage()}
+            totalCount={totalOrdersCount}
+            loadedCount={orders.length}
+          />
+        }
+      />
 
       {/* Rename Client Drawer */}
       <Drawer

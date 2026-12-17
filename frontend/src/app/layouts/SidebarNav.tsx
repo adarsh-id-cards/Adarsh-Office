@@ -31,16 +31,16 @@ export function SidebarNav(): React.ReactElement {
               to={item.path}
               onClick={() => setMobileSidebarOpen(false)}
               className={cn(
-                "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
                 active
-                  ? "bg-blue-50/90 font-semibold text-blue-700"
-                  : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
+                  ? "bg-white font-semibold text-blue-700 shadow-sm"
+                  : "text-blue-50/90 hover:bg-white/12 hover:text-white",
               )}
             >
               <Icon
                 className={cn(
-                  "h-4 w-4 shrink-0 transition-colors",
-                  active ? "text-blue-600" : "text-slate-400 group-hover:text-slate-700",
+                  "h-4 w-4 shrink-0 transition-colors duration-150",
+                  active ? "text-blue-700" : "text-blue-200/85 group-hover:text-white",
                 )}
               />
               <span className="truncate">{item.label}</span>
@@ -52,24 +52,24 @@ export function SidebarNav(): React.ReactElement {
   );
 
   const renderNavContent = () => (
-    <div className="flex h-full flex-col border-r border-slate-200/80 bg-white">
+    <div className="flex h-full flex-col border-r border-blue-800/35 bg-gradient-to-b from-blue-600 to-blue-700 text-white">
       {/* Brand Header */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3">
+      <div className="flex h-14 items-center justify-between border-b border-white/15 px-3">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-white text-blue-700 shadow-sm">
             <CreditCard className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[0.78125rem] font-bold leading-tight tracking-tight text-slate-900">
+            <p className="truncate text-[0.78125rem] font-bold leading-tight tracking-tight text-white">
               PRO OFFICE
             </p>
-            <p className="truncate text-[0.65625rem] font-medium text-slate-500">{envConfig.companyName}</p>
+            <p className="truncate text-[0.65625rem] font-medium text-blue-100/85">{envConfig.companyName}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(false)}
-          className="rounded-[4px] p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 lg:hidden"
+          className="rounded-[4px] p-1 text-blue-100 transition-colors hover:bg-white/15 hover:text-white lg:hidden"
           aria-label="Close navigation menu"
         >
           <X className="h-4 w-4" />
@@ -83,7 +83,7 @@ export function SidebarNav(): React.ReactElement {
       >
         {primarySections.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-blue-100/70">
               {section.title === "TODAY" ? "Home" : "Workspace"}
             </p>
             {renderSectionItems(section.items)}
@@ -93,8 +93,8 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Compact Secondary Navigation: Administration */}
       {adminSection ? (
-        <div className="border-t border-slate-100 bg-slate-50/40 px-2.5 py-3">
-          <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="border-t border-white/15 bg-blue-800/20 px-2.5 py-3">
+          <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-blue-100/70">
             Administration
           </p>
           {renderSectionItems(adminSection.items)}
@@ -130,7 +130,7 @@ export function SidebarNav(): React.ReactElement {
             onClick={() => setMobileSidebarOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-white">
+          <div className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-blue-700">
             {renderNavContent()}
           </div>
         </div>

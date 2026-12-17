@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
   Plus,
@@ -56,6 +56,7 @@ export function ClientsListPage(): React.ReactElement {
   const {
     data,
     isLoading,
+    isFetching,
     isError,
     refetch,
     hasNextPage,
@@ -72,6 +73,7 @@ export function ClientsListPage(): React.ReactElement {
         page_size: 25,
       }),
     getNextPageParam: getNextPaginatedPage,
+    placeholderData: keepPreviousData,
   });
 
   const clients = React.useMemo(
@@ -152,7 +154,15 @@ export function ClientsListPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+        <CardContent className="relative flex flex-col p-0 lg:min-h-0 lg:flex-1">
+          {isFetching && !isLoading && !isFetchingNextPage ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-blue-100/80"
+            >
+              <div className="animate-subtle-progress h-full w-1/3 rounded-full bg-blue-600/85" />
+            </div>
+          ) : null}
           {isLoading ? (
             <div className="py-12 text-center">
               <Spinner label="Loading clients directory..." />

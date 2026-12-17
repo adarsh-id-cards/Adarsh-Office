@@ -148,10 +148,24 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       /Dispatch Ready/i,
     );
 
-    // 6. Dispatch full quantity from Dashboard (Send All immediately dispatches all ready items & closes drawer)
+    // 6. Partial dispatch + Make It Nil flow (Make It Nil only shown when partially dispatched & some remain)
     await page.getByTestId(`dispatch-order-btn-${orderNumber}-lanyard`).click();
-    await page.getByTestId("dispatch-drawer-send-all-btn").click();
+    await expect(page.getByRole("button", { name: /Make It Nil/i })).toHaveCount(0);
+    const qtyDispatchInput = page.locator('input[id^="dispatch-send-"]').first();
+    await qtyDispatchInput.fill("100");
+    await page.getByTestId("dispatch-drawer-submit-btn").click();
+
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
+      /Partial Dispatch/i,
+    );
+    await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/50 left/i);
+
+    // Click remaining-in-office badge -> Make It Nil -> Confirm Nil
+    await page.getByTestId(`in-office-badge-${orderNumber}-lanyard`).click();
+    await page.getByRole("button", { name: /Make It Nil/i }).click();
+    await page.getByRole("button", { name: /Confirm Nil/i }).click();
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
+    await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/0 left/i);
 
     // 6b. Verify single-click column header sorting (Order #, Qty, Assign Labour, Dispatch)
     for (const sortBtnId of [

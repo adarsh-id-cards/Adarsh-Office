@@ -466,8 +466,10 @@ class ProductionJobDetailSerializer(ProductionJobListSerializer):
                     else "Not Completed"
                 ),
                 "is_completed": obj.is_ready_for_dispatch
-                and obj.order_item.dispatched_quantity >= obj.order_item.ordered_quantity,
+                and (obj.order_item.dispatched_quantity + obj.order_item.nil_quantity)
+                >= obj.order_item.ordered_quantity,
                 "is_active": obj.is_ready_for_dispatch
-                and obj.order_item.dispatched_quantity < obj.order_item.ordered_quantity,
+                and (obj.order_item.dispatched_quantity + obj.order_item.nil_quantity)
+                < obj.order_item.ordered_quantity,
             },
         ]

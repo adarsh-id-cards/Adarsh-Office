@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -63,6 +63,7 @@ export function ActivityLogsPage(): React.ReactElement {
         page_size: 25,
       }),
     getNextPageParam: getNextPaginatedPage,
+    placeholderData: keepPreviousData,
     enabled: canViewAuditLogs,
   });
 
@@ -140,7 +141,15 @@ export function ActivityLogsPage(): React.ReactElement {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+        <CardContent className="relative flex flex-col p-0 lg:min-h-0 lg:flex-1">
+          {isFetching && !isLoading && !isFetchingNextPage ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-blue-100/80"
+            >
+              <div className="animate-subtle-progress h-full w-1/3 rounded-full bg-blue-600/85" />
+            </div>
+          ) : null}
           {isLoading ? (
             <div className="py-10 text-center">
               <Spinner label="Loading audit trail..." />
@@ -183,7 +192,7 @@ export function ActivityLogsPage(): React.ReactElement {
                       <TableHead className="px-5">IP Address</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
                     {logs.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="px-5 whitespace-nowrap text-xs text-slate-500 tabular-nums">

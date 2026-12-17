@@ -144,7 +144,7 @@ export function OverlaySurface({
   const overlayNode = (
     <div
       className={cn(
-        "fixed inset-0 z-50 m-0 flex max-[999px]:hidden bg-slate-900/45 backdrop-blur-[1px]",
+        "animate-overlay-fade-in fixed inset-0 z-50 m-0 flex max-[999px]:hidden bg-slate-900/45 backdrop-blur-[1px]",
         isDrawer ? "justify-end" : "items-center justify-center p-4",
       )}
       role="dialog"
@@ -164,11 +164,11 @@ export function OverlaySurface({
           "relative flex w-full flex-col bg-white focus:outline-none",
           isDrawer
             ? cn(
-                "h-dvh max-h-dvh border-l border-slate-200 shadow-2xl",
+                "animate-drawer-slide-in h-dvh max-h-dvh border-l border-slate-200 shadow-2xl",
                 DRAWER_WIDTH[size],
               )
             : cn(
-                "max-h-[90vh] rounded-[6px] border border-slate-200 shadow-lg",
+                "animate-modal-pop-in max-h-[90vh] rounded-[6px] border border-slate-200 shadow-lg",
                 MODAL_WIDTH[size],
               ),
           className,

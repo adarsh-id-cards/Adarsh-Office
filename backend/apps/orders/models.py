@@ -343,6 +343,10 @@ class OrderItem(TimeStampedUUIDModel):
         default=0,
         help_text="Quantity dispatched for this item independently.",
     )
+    nil_quantity = models.PositiveIntegerField(
+        default=0,
+        help_text="Remaining ordered quantity written off as nil (not needed / design changed) after partial dispatch.",
+    )
 
     # ID Card relational specifications
     card_orientation = models.CharField(
@@ -469,6 +473,16 @@ class OrderItem(TimeStampedUUIDModel):
                 condition=models.Q(dispatched_quantity__lte=models.F("ordered_quantity")),
                 name="ck_order_item_dispatched_lte_ordered",
             ),
+            models.CheckConstraint(
+                condition=models.Q(nil_quantity__gte=0),
+                name="ck_order_item_nil_qty_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    nil_quantity__lte=models.F("ordered_quantity") - models.F("dispatched_quantity")
+                ),
+                name="ck_order_item_dispatched_plus_nil_lte_ordered",
+            ),
         ]
         indexes = [
             models.Index(
@@ -488,7 +502,10 @@ class OrderItem(TimeStampedUUIDModel):
 
     @property
     def remaining_quantity(self) -> int:
-        return max(0, int(self.ordered_quantity) - int(self.dispatched_quantity))
+        return max(
+            0,
+            int(self.ordered_quantity) - int(self.dispatched_quantity) - int(self.nil_quantity),
+        )
 
     @property
     def carried_out_surplus_quantity(self) -> int:
@@ -536,12 +553,22 @@ class OrderItem(TimeStampedUUIDModel):
             raise ValidationError({"prepared_quantity": "Prepared quantity cannot be negative."})
         if self.dispatched_quantity < 0:
             raise ValidationError({"dispatched_quantity": "Dispatched quantity cannot be negative."})
-        if self.dispatched_quantity > self.ordered_quantity:
+        if self.nil_quantity < 0:
+            raise ValidationError({"nil_quantity": "Nil quantity cannot be negative."})
+        if self.nil_quantity > 0 and self.dispatched_quantity <= 0:
+            raise ValidationError(
+                {
+                    "nil_quantity": (
+                        "Remaining quantity can only be made nil after partial dispatch."
+                    )
+                }
+            )
+        if self.dispatched_quantity + self.nil_quantity > self.ordered_quantity:
             raise ValidationError(
                 {
                     "dispatched_quantity": (
-                        f"Dispatched quantity ({self.dispatched_quantity}) cannot exceed "
-                        f"authorized ordered quantity ({self.ordered_quantity})."
+                        f"Dispatched + nil quantity ({self.dispatched_quantity + self.nil_quantity}) "
+                        f"cannot exceed authorized ordered quantity ({self.ordered_quantity})."
                     )
                 }
             )

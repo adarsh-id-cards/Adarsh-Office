@@ -90,3 +90,84 @@
     background-color: rgba(100, 116, 139, 0.65);
   }
 }
+
+@keyframes overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes modal-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes dropdown-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes subtle-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.animate-overlay-fade-in {
+  animation: overlay-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-slide-in {
+  animation: drawer-slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-modal-pop-in {
+  animation: modal-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-dropdown-pop-in {
+  animation: dropdown-pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-subtle-progress {
+  animation: subtle-progress-slide 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-overlay-fade-in,
+  .animate-drawer-slide-in,
+  .animate-modal-pop-in,
+  .animate-dropdown-pop-in,
+  .animate-subtle-progress {
+    animation: none !important;
+  }
+}

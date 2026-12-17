@@ -25,6 +25,7 @@ export function OrderDispatchDrawer({
   const addToast = useUiShellStore((state) => state.addToast);
 
   const [sendQtyByItemId, setSendQtyByItemId] = React.useState<Record<string, string>>({});
+  const [confirmNilItemId, setConfirmNilItemId] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const { data: order, isLoading } = useQuery({
@@ -42,6 +43,7 @@ export function OrderDispatchDrawer({
       initial[item.id] = canDispatch ? String(item.remaining_quantity) : "0";
     }
     setSendQtyByItemId(initial);
+    setConfirmNilItemId(null);
     setErrorMsg(null);
   }, [order?.id, order]);
 
@@ -84,6 +86,34 @@ export function OrderDispatchDrawer({
     },
     onError: (err) => {
       setErrorMsg(err instanceof ApiClientError ? err.message : "Could not record dispatch.");
+    },
+  });
+
+  const makeNilMutation = useMutation({
+    mutationFn: async (item: { id: string; item_name: string; remaining_quantity: number }) => {
+      const updated = await orderService.updateOrderItemQuantities(item.id, {
+        make_remaining_nil: true,
+      });
+      return { updated, clearedQty: item.remaining_quantity, itemName: item.item_name };
+    },
+    onSuccess: ({ clearedQty, itemName }) => {
+      setConfirmNilItemId(null);
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+      void queryClient.invalidateQueries({ queryKey: ["labour"] });
+      addToast({
+        title: `Made ${clearedQty.toLocaleString("en-IN")} pcs Nil`,
+        description: `${itemName} on ${order?.order_number || orderNumber} removed from office remaining stock.`,
+        variant: "success",
+      });
+      if (readyItems.length <= 1) {
+        onOpenChange(false);
+      }
+    },
+    onError: (err) => {
+      setErrorMsg(err instanceof ApiClientError ? err.message : "Could not make remaining stock nil.");
     },
   });
 
@@ -196,8 +226,11 @@ export function OrderDispatchDrawer({
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{item.item_name}</p>
                       <p className="text-[11px] text-slate-500 tabular-nums">
-                        Ordered: {item.ordered_quantity.toLocaleString("en-IN")} · Already Gone:{" "}
+                        Ordered: {item.ordered_quantity.toLocaleString("en-IN")} &middot; Already Gone:{" "}
                         {item.dispatched_quantity.toLocaleString("en-IN")}
+                        {(item.nil_quantity ?? 0) > 0
+                          ? ` · Nil: ${(item.nil_quantity ?? 0).toLocaleString("en-IN")}`
+                          : ""}
                       </p>
                     </div>
                     {isReady ? (
@@ -251,6 +284,61 @@ export function OrderDispatchDrawer({
                           {afterLeft.toLocaleString("en-IN")} pcs
                         </strong>
                       </p>
+
+                      {item.dispatched_quantity > 0 && item.remaining_quantity > 0 ? (
+                        <div className="mt-2 rounded-[4px] border border-slate-200/90 bg-white px-2.5 py-2 transition-all duration-150">
+                          {confirmNilItemId === item.id ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-medium text-rose-700">
+                                Clear {item.remaining_quantity.toLocaleString("en-IN")} remaining pcs as Nil?
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-[11px]"
+                                  disabled={makeNilMutation.isPending || dispatchMutation.isPending}
+                                  onClick={() => setConfirmNilItemId(null)}
+                                >
+                                  Keep
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  className="h-7 px-2.5 text-[11px]"
+                                  disabled={makeNilMutation.isPending || dispatchMutation.isPending}
+                                  onClick={() => makeNilMutation.mutate(item)}
+                                  data-testid={`dispatch-confirm-nil-btn-${item.id}`}
+                                >
+                                  {makeNilMutation.isPending ? "Clearing..." : "Confirm Nil"}
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] text-slate-500">
+                                Remaining {item.remaining_quantity.toLocaleString("en-IN")} pcs not needed?
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 border-rose-200 px-2.5 text-[11px] font-semibold text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800"
+                                disabled={makeNilMutation.isPending || dispatchMutation.isPending}
+                                onClick={() => {
+                                  setErrorMsg(null);
+                                  setConfirmNilItemId(item.id);
+                                }}
+                                data-testid={`dispatch-make-nil-btn-${item.id}`}
+                              >
+                                Make It Nil
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -274,7 +362,7 @@ export function OrderDispatchDrawer({
               variant="outline"
               size="sm"
               onClick={handleSendAll}
-              disabled={dispatchMutation.isPending}
+              disabled={dispatchMutation.isPending || makeNilMutation.isPending}
               data-testid="dispatch-drawer-send-all-btn"
             >
               Send All ({totalRemainingInOffice.toLocaleString("en-IN")})
@@ -285,14 +373,14 @@ export function OrderDispatchDrawer({
                 variant="outline"
                 size="sm"
                 onClick={() => onOpenChange(false)}
-                disabled={dispatchMutation.isPending}
+                disabled={dispatchMutation.isPending || makeNilMutation.isPending}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 size="sm"
-                disabled={dispatchMutation.isPending}
+                disabled={dispatchMutation.isPending || makeNilMutation.isPending}
                 data-testid="dispatch-drawer-submit-btn"
               >
                 <PackageCheck className="h-3.5 w-3.5" />

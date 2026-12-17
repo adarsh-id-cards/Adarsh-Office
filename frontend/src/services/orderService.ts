@@ -75,7 +75,13 @@ export const orderService = {
 
   async updateOrderItemQuantities(
     orderItemId: string,
-    payload: { prepared_quantity?: number; dispatched_quantity?: number; notes?: string },
+    payload: {
+      prepared_quantity?: number;
+      dispatched_quantity?: number;
+      nil_quantity?: number;
+      make_remaining_nil?: boolean;
+      notes?: string;
+    },
   ): Promise<OrderItemRecord> {
     return apiRequest<OrderItemRecord>(`/order-items/${orderItemId}/`, {
       method: "PATCH",

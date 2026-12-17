@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -62,6 +62,7 @@ export function LabourPage(): React.ReactElement {
   const {
     data: labourersData,
     isLoading,
+    isFetching,
     isError,
     refetch,
   } = useQuery({
@@ -70,6 +71,7 @@ export function LabourPage(): React.ReactElement {
       labourService.listLabourers({
         search: debouncedSearch.trim() || undefined,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const invalidateAll = () => {
@@ -190,7 +192,15 @@ export function LabourPage(): React.ReactElement {
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+        <CardContent className="relative flex flex-col p-0 lg:min-h-0 lg:flex-1">
+          {isFetching && !isLoading ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-blue-100/80"
+            >
+              <div className="animate-subtle-progress h-full w-1/3 rounded-full bg-blue-600/85" />
+            </div>
+          ) : null}
           {isLoading ? (
             <div className="py-10 text-center">
               <Spinner label="Loading labourers..." />
@@ -229,7 +239,7 @@ export function LabourPage(): React.ReactElement {
                   <TableHead className="px-3 xl:px-4 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
                 {labourers.map((lab) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
                   const lowMaterials = (lab.material_balances || []).filter(

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, FileSpreadsheet, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -48,6 +48,7 @@ export function DashboardPage(): React.ReactElement {
   const {
     data: ordersData,
     isLoading: isOrdersLoading,
+    isFetching: isOrdersFetching,
     isError: isOrdersError,
     refetch: refetchOrders,
     hasNextPage,
@@ -78,6 +79,7 @@ export function DashboardPage(): React.ReactElement {
         page_size: 50,
       })) ?? { count: 0, next: null, previous: null, page_size: 50, results: [] },
     getNextPageParam: getNextPaginatedPage,
+    placeholderData: keepPreviousData,
     enabled: canViewOrders,
     staleTime: 30_000,
   });
@@ -294,6 +296,7 @@ export function DashboardPage(): React.ReactElement {
           completed: completedOrdersCount,
         }}
         isLoading={isOrdersLoading}
+        isFetching={isOrdersFetching && !isOrdersLoading && !isFetchingNextPage}
         isError={isOrdersError}
         onRetry={() => void refetchOrders()}
         showClientColumn

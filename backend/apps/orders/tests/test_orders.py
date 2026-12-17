@@ -1294,3 +1294,63 @@ class TestOrdersAndReplacements:
         ]:
             sort_res = self.api.get(f"{order_url}?ordering={ord_key}")
             assert sort_res.status_code == status.HTTP_200_OK
+
+        # Reject make_remaining_nil if nothing has been dispatched yet on an item
+        lanyard_item = next(it for it in order["items"] if it["category"] == "lanyard")
+        reject_nil = self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": lanyard_item["id"]}),
+            {"make_remaining_nil": True},
+            format="json",
+        )
+        assert reject_nil.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Complete lanyard making and verify make_remaining_nil only succeeds after partial dispatch
+        lanyard_job_id = lanyard_item["production_job"]["id"]
+        self.api.post(
+            f"/api/v1/production/jobs/{lanyard_job_id}/printing/status/",
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{lanyard_job_id}/printing/status/",
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{lanyard_job_id}/making/",
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": lanyard_item["id"]}),
+            {"dispatched_quantity": 80},
+            format="json",
+        )
+
+        # Make remaining 70 cards & 40 lanyards nil -> order finishes as completed / 0 remaining in office
+        nil_card = self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": card_item["id"]}),
+            {"make_remaining_nil": True},
+            format="json",
+        )
+        assert nil_card.status_code == status.HTTP_200_OK
+        assert nil_card.json()["nil_quantity"] == 70
+        assert nil_card.json()["remaining_quantity"] == 0
+
+        nil_lanyard = self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": lanyard_item["id"]}),
+            {"make_remaining_nil": True},
+            format="json",
+        )
+        assert nil_lanyard.status_code == status.HTTP_200_OK
+        assert nil_lanyard.json()["nil_quantity"] == 40
+        assert nil_lanyard.json()["remaining_quantity"] == 0
+
+        detail_after = self.api.get(
+            reverse("v1:order-detail", kwargs={"pk": order["id"]})
+        ).json()
+        assert detail_after["status"] == "completed"
+        assert detail_after["total_remaining_quantity"] == 0
+
+        office_res_after = self.api.get(f"{order_url}?in_office=1").json()
+        assert order["id"] not in {o["id"] for o in office_res_after["results"]}

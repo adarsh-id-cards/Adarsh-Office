@@ -63,6 +63,12 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .annotate(total=Sum("dispatched_quantity"))
         .values("total")[:1]
     )
+    nil_subquery = (
+        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        .values("order_id")
+        .annotate(total=Sum("nil_quantity"))
+        .values("total")[:1]
+    )
     active_labour_exists = Exists(
         OrderItem.objects.filter(
             order_id=OuterRef("pk"),
@@ -82,7 +88,7 @@ def build_order_list_queryset() -> QuerySet[Order]:
     dispatch_ready_exists = Exists(
         OrderItem.objects.filter(
             order_id=OuterRef("pk"),
-            ordered_quantity__gt=F("dispatched_quantity"),
+            ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"),
         )
         .filter(
             Q(production_job__is_ready_for_dispatch=True)
@@ -118,6 +124,7 @@ def build_order_list_queryset() -> QuerySet[Order]:
             item_count=Count("items", distinct=True),
             total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),
             total_dispatched_quantity=Coalesce(Subquery(dispatched_subquery), Value(0)),
+            total_nil_quantity=Coalesce(Subquery(nil_subquery), Value(0)),
             has_active_labour=active_labour_exists,
             has_any_labour=any_labour_exists,
             has_dispatch_ready=dispatch_ready_exists,
@@ -203,7 +210,7 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
         queryset = (
             queryset.exclude(status__in=[OrderStatus.DRAFT, OrderStatus.CANCELLED])
             .filter(
-                Q(items__ordered_quantity__gt=F("items__dispatched_quantity"))
+                Q(items__ordered_quantity__gt=F("items__dispatched_quantity") + F("items__nil_quantity"))
                 & (
                     Q(items__production_job__is_ready_for_dispatch=True)
                     | Q(items__production_job__is_production_completed=True)
@@ -515,20 +522,31 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
             pk=self.kwargs["pk"],
         )
         Order.objects.select_for_update().filter(pk=item.order_id).first()
+        prev_nil = item.nil_quantity
         serializer = self.get_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        if "dispatched_quantity" in serializer.validated_data:
+        if "dispatched_quantity" in serializer.validated_data or "nil_quantity" in serializer.validated_data:
             sync_order_status_after_item_dispatch(item=item, actor=request.user)
 
+        made_nil = item.nil_quantity > prev_nil
+        action_code = (
+            "ORDER_ITEM_REMAINING_MADE_NIL"
+            if made_nil
+            else "ORDER_ITEM_QUANTITIES_UPDATED"
+        )
+        summary_msg = (
+            f"Marked remaining {item.nil_quantity - prev_nil} pcs nil on '{item.item_name}' "
+            f"({item.order.order_number}): dispatched={item.dispatched_quantity}, nil={item.nil_quantity}."
+            if made_nil
+            else f"Updated quantities on '{item.item_name}' ({item.order.order_number}): "
+            f"prepared={item.prepared_quantity}, dispatched={item.dispatched_quantity}, nil={item.nil_quantity}."
+        )
         record_audit_log(
-            action="ORDER_ITEM_QUANTITIES_UPDATED",
+            action=action_code,
             module="orders",
-            summary=(
-                f"Updated quantities on '{item.item_name}' ({item.order.order_number}): "
-                f"prepared={item.prepared_quantity}, dispatched={item.dispatched_quantity}."
-            ),
+            summary=summary_msg,
             actor=request.user,
             target_type="OrderItem",
             target_id=str(item.id),
@@ -538,6 +556,7 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
                 "ordered_quantity": item.ordered_quantity,
                 "prepared_quantity": item.prepared_quantity,
                 "dispatched_quantity": item.dispatched_quantity,
+                "nil_quantity": item.nil_quantity,
             },
             request=request,
         )

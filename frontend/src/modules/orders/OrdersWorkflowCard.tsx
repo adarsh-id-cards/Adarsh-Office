@@ -49,7 +49,10 @@ export function getItemOfficeInfo(
   const eligible =
     OFFICE_ELIGIBLE_STAGES.has(stageMeta.stageKey) ||
     Boolean(item.production_job?.is_ready_for_dispatch);
-  const left = Math.max(0, item.ordered_quantity - item.dispatched_quantity);
+  const left = Math.max(
+    0,
+    item.ordered_quantity - item.dispatched_quantity - (item.nil_quantity ?? 0),
+  );
   return { eligible, left };
 }
 
@@ -64,7 +67,12 @@ export function getOrderOfficeRemaining(order: OrderListItem): {
     if (!order.stage_key || !OFFICE_ELIGIBLE_STAGES.has(order.stage_key)) {
       return { eligible: false, total: 0, idCards: 0, lanyards: 0 };
     }
-    const total = Math.max(0, order.total_ordered_quantity - order.total_dispatched_quantity);
+    const total = Math.max(
+      0,
+      order.total_ordered_quantity -
+        order.total_dispatched_quantity -
+        (order.total_nil_quantity ?? 0),
+    );
     return { eligible: true, total, idCards: 0, lanyards: 0 };
   }
 
@@ -132,6 +140,7 @@ export interface OrdersWorkflowCardProps {
     completed: number;
   };
   isLoading: boolean;
+  isFetching?: boolean;
   isError: boolean;
   errorMessage?: string;
   onRetry: () => void;
@@ -159,6 +168,7 @@ export function OrdersWorkflowCard({
   totalCount,
   scopeTotals,
   isLoading,
+  isFetching = false,
   isError,
   errorMessage = "Unable to load orders.",
   onRetry,
@@ -451,7 +461,7 @@ export function OrdersWorkflowCard({
                   role="menu"
                   aria-label="Filter orders scope"
                   data-testid="orders-scope-menu"
-                  className="absolute left-0 z-30 mt-1.5 w-52 rounded-[6px] border border-slate-200 bg-white p-1 shadow-lg"
+                  className="animate-dropdown-pop-in absolute left-0 z-30 mt-1.5 w-52 rounded-[6px] border border-slate-200 bg-white p-1 shadow-lg"
                 >
                   {(
                     [
@@ -569,7 +579,15 @@ export function OrdersWorkflowCard({
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+        <CardContent className="relative flex flex-col p-0 lg:min-h-0 lg:flex-1">
+          {isFetching ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-blue-100/80"
+            >
+              <div className="animate-subtle-progress h-full w-1/3 rounded-full bg-blue-600/85" />
+            </div>
+          ) : null}
           {!canViewOrders ? (
             <div className="py-12 text-center text-xs text-slate-500">
               You do not have permission to view orders.
@@ -746,7 +764,7 @@ export function OrdersWorkflowCard({
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
                 {filteredOrders.map((order) => {
                   const rowItems: OrderListSummaryItem[] =
                     order.items_summary && order.items_summary.length > 0
@@ -759,6 +777,7 @@ export function OrdersWorkflowCard({
                             category_label: "ID Card",
                             ordered_quantity: order.total_ordered_quantity,
                             dispatched_quantity: order.total_dispatched_quantity,
+                            nil_quantity: order.total_nil_quantity ?? 0,
                             production_job: null,
                           },
                         ];

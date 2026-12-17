@@ -276,7 +276,7 @@ def sync_order_and_item_from_production(job: ProductionJob, actor: Any = None) -
     }:
         target_order_status = OrderStatus.PARTIALLY_COMPLETED
         # Note: Full OrderStatus.COMPLETED awaits dispatch in Phase 4 unless all items are also dispatched
-        if all(it.dispatched_quantity >= it.ordered_quantity for it in all_items):
+        if all((it.dispatched_quantity + it.nil_quantity) >= it.ordered_quantity for it in all_items):
             target_order_status = OrderStatus.COMPLETED
     elif any_prod_completed and order.status in {OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS}:
         target_order_status = OrderStatus.PARTIALLY_COMPLETED

@@ -625,7 +625,7 @@ def sync_order_status_after_item_dispatch(
         return
 
     new_item_status = item.status
-    if item.dispatched_quantity >= item.ordered_quantity:
+    if item.dispatched_quantity + item.nil_quantity >= item.ordered_quantity:
         new_item_status = OrderItemStatus.COMPLETED
     elif item.dispatched_quantity > 0 and item.status in {
         OrderItemStatus.PENDING,
@@ -642,7 +642,9 @@ def sync_order_status_after_item_dispatch(
     if not all_items:
         return
 
-    all_dispatched = all(it.dispatched_quantity >= it.ordered_quantity for it in all_items)
+    all_dispatched = all(
+        (it.dispatched_quantity + it.nil_quantity) >= it.ordered_quantity for it in all_items
+    )
     any_dispatched = any(it.dispatched_quantity > 0 for it in all_items)
     all_prod_completed = all(
         getattr(it, "production_job", None) is None or it.production_job.is_production_completed
@@ -703,7 +705,7 @@ def compute_order_stage(order: Order) -> dict[str, str]:
         return {"stage_key": "in_queue", "stage_label": "In Queue"}
 
     if order.status == OrderStatus.COMPLETED or all(
-        it.dispatched_quantity >= it.ordered_quantity for it in items
+        (it.dispatched_quantity + it.nil_quantity) >= it.ordered_quantity for it in items
     ):
         return {"stage_key": "completed", "stage_label": "Completed"}
 
@@ -770,7 +772,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         OrderItem.objects.select_related("order", "order__client")
         .prefetch_related("order__items__production_job")
         .exclude(order__status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
-        .filter(ordered_quantity__gt=F("dispatched_quantity"))
+        .filter(ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"))
         .order_by("-order__order_date", "-order__created_at", "line_number")
     )
 
@@ -781,7 +783,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
     order_ids_seen: set[str] = set()
 
     for item in pending_items:
-        remaining = max(0, item.ordered_quantity - item.dispatched_quantity)
+        remaining = item.remaining_quantity
         if remaining <= 0:
             continue
 
@@ -876,10 +878,10 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
     ready_items_qs = (
         OrderItem.objects.select_related("order", "production_job")
         .exclude(order__status__in=[OrderStatus.CANCELLED, OrderStatus.DRAFT])
-        .filter(ordered_quantity__gt=F("dispatched_quantity"))
+        .filter(ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"))
     )
     for ritem in ready_items_qs:
-        rem = max(0, ritem.ordered_quantity - ritem.dispatched_quantity)
+        rem = ritem.remaining_quantity
         if rem <= 0:
             continue
         pjob = getattr(ritem, "production_job", None)

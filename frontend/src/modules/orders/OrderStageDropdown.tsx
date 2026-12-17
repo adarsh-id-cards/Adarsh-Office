@@ -137,7 +137,8 @@ export function getItemStageMeta(
 ): { stageKey: OrderStageKey; label: string; title?: string } {
   if (order.status === "cancelled") return { stageKey: "cancelled", label: "Cancelled" };
   if (order.status === "draft") return { stageKey: "draft", label: "Draft" };
-  if (item.ordered_quantity > 0 && item.dispatched_quantity >= item.ordered_quantity) {
+  const nilQty = item.nil_quantity ?? 0;
+  if (item.ordered_quantity > 0 && item.dispatched_quantity + nilQty >= item.ordered_quantity) {
     return { stageKey: "completed", label: "Dispatched" };
   }
   const job = item.production_job;
@@ -356,7 +357,8 @@ export function OrderStageDropdown({
     Boolean(liveJob?.is_production_completed ?? summaryJob?.is_production_completed) ||
     makingStatus === "completed";
   const isDispatched =
-    item.ordered_quantity > 0 && item.dispatched_quantity >= item.ordered_quantity;
+    item.ordered_quantity > 0 &&
+    item.dispatched_quantity + (item.nil_quantity ?? 0) >= item.ordered_quantity;
   const alreadyDispatchedAny = item.dispatched_quantity > 0;
 
   // For Lanyard Fitting: By Labour must first be marked received/complete via Send To Labour drawer;
@@ -411,7 +413,7 @@ export function OrderStageDropdown({
               aria-label={`Stage checklist for ${order.order_number} ${item.item_name}`}
               data-testid={`stage-dropdown-${order.order_number}-${item.category}`}
               style={{ top: coords.top, left: coords.left }}
-              className="fixed z-50 max-h-[calc(100vh-24px)] w-[19.75rem] overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
+              className="animate-dropdown-pop-in fixed z-50 max-h-[calc(100vh-24px)] w-[19.75rem] overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
             >
               {/* Header */}
               <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">

@@ -134,6 +134,7 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
             "replacement_quantity",
             "prepared_quantity",
             "dispatched_quantity",
+            "nil_quantity",
             "replacement_dispatched_quantity",
             "remaining_quantity",
             "card_orientation",
@@ -338,13 +339,21 @@ class OrderItemCreateInputSerializer(serializers.Serializer):
 
 
 class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
-    """Validated serializer for updating item production prepared/dispatched quantities and notes."""
+    """Validated serializer for updating item production prepared/dispatched/nil quantities and notes."""
+
+    make_remaining_nil = serializers.BooleanField(
+        required=False,
+        default=False,
+        write_only=True,
+    )
 
     class Meta:
         model = OrderItem
         fields = [
             "prepared_quantity",
             "dispatched_quantity",
+            "nil_quantity",
+            "make_remaining_nil",
             "notes",
         ]
 
@@ -353,10 +362,12 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
         if instance.order.status == OrderStatus.CANCELLED:
             raise serializers.ValidationError("Cannot modify item quantities on a cancelled order.")
 
+        make_remaining_nil = bool(attrs.pop("make_remaining_nil", False))
         dispatched = attrs.get("dispatched_quantity", instance.dispatched_quantity)
         prepared = attrs.get("prepared_quantity", instance.prepared_quantity)
+        nil_qty = attrs.get("nil_quantity", instance.nil_quantity)
 
-        if instance.order.status == OrderStatus.DRAFT and dispatched > 0:
+        if instance.order.status == OrderStatus.DRAFT and (dispatched > 0 or make_remaining_nil or nil_qty > 0):
             raise serializers.ValidationError(
                 {"dispatched_quantity": "Cannot dispatch items on a draft order. Confirm the order first."}
             )
@@ -369,11 +380,41 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"dispatched_quantity": "Dispatched quantity cannot be negative."}
             )
-        if dispatched > instance.ordered_quantity:
+        if nil_qty < 0:
+            raise serializers.ValidationError(
+                {"nil_quantity": "Nil quantity cannot be negative."}
+            )
+
+        if make_remaining_nil:
+            if dispatched <= 0:
+                raise serializers.ValidationError(
+                    {
+                        "make_remaining_nil": (
+                            "Make It Nil is only available when some items have already been dispatched and remaining pieces are left."
+                        )
+                    }
+                )
+            remaining = instance.ordered_quantity - dispatched - instance.nil_quantity
+            if remaining <= 0:
+                raise serializers.ValidationError(
+                    {"make_remaining_nil": "No remaining quantity in office to make nil."}
+                )
+            nil_qty = instance.nil_quantity + remaining
+            attrs["nil_quantity"] = nil_qty
+
+        if nil_qty > 0 and dispatched <= 0:
+            raise serializers.ValidationError(
+                {
+                    "nil_quantity": (
+                        "Remaining quantity can only be made nil after at least a partial dispatch."
+                    )
+                }
+            )
+        if dispatched + nil_qty > instance.ordered_quantity:
             raise serializers.ValidationError(
                 {
                     "dispatched_quantity": (
-                        f"Dispatched quantity ({dispatched}) cannot exceed the authorized "
+                        f"Dispatched + nil quantity ({dispatched + nil_qty}) cannot exceed the authorized "
                         f"ordered quantity ({instance.ordered_quantity})."
                     )
                 }
@@ -506,6 +547,7 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
     item_count = serializers.IntegerField(read_only=True, default=0)
     total_ordered_quantity = serializers.IntegerField(read_only=True, default=0)
     total_dispatched_quantity = serializers.IntegerField(read_only=True, default=0)
+    total_nil_quantity = serializers.IntegerField(read_only=True, default=0)
     replacement_orders_count = serializers.IntegerField(read_only=True, default=0)
     items_summary = serializers.SerializerMethodField()
 
@@ -529,6 +571,7 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             "item_count",
             "total_ordered_quantity",
             "total_dispatched_quantity",
+            "total_nil_quantity",
             "replacement_orders_count",
             "items_summary",
             "notes",
@@ -550,6 +593,8 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
                     "category_label": item.get_category_display(),
                     "ordered_quantity": item.ordered_quantity,
                     "dispatched_quantity": item.dispatched_quantity,
+                    "nil_quantity": item.nil_quantity,
+                    "remaining_quantity": item.remaining_quantity,
                     "allocated_from_surplus_quantity": item.allocated_from_surplus_quantity,
                     "available_surplus_quantity": item.available_surplus_quantity,
                     "lanyard_size_name": (

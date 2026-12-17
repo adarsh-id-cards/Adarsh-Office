@@ -117,6 +117,7 @@ export interface OrderItemRecord {
   total_stock_pool_quantity?: number;
   prepared_quantity: number;
   dispatched_quantity: number;
+  nil_quantity?: number;
   replacement_dispatched_quantity: number;
   remaining_quantity: number;
   card_orientation: CardOrientation;
@@ -193,6 +194,8 @@ export interface OrderListSummaryItem {
   category_label: string;
   ordered_quantity: number;
   dispatched_quantity: number;
+  nil_quantity?: number;
+  remaining_quantity?: number;
   allocated_from_surplus_quantity?: number;
   available_surplus_quantity?: number;
   lanyard_size_name?: string;
@@ -247,6 +250,7 @@ export interface OrderListItem {
   item_count: number;
   total_ordered_quantity: number;
   total_dispatched_quantity: number;
+  total_nil_quantity?: number;
   replacement_orders_count: number;
   items_summary: OrderListSummaryItem[];
   notes: string;

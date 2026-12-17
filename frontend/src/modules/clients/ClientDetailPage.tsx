@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Edit3,
@@ -47,6 +47,7 @@ export function ClientDetailPage(): React.ReactElement {
   const {
     data: ordersData,
     isLoading: isOrdersLoading,
+    isFetching: isOrdersFetching,
     isError: isOrdersError,
     hasNextPage,
     isFetchingNextPage,
@@ -61,6 +62,7 @@ export function ClientDetailPage(): React.ReactElement {
         page_size: 100,
       }),
     getNextPageParam: getNextPaginatedPage,
+    placeholderData: keepPreviousData,
     enabled: Boolean(clientId),
   });
 
@@ -204,6 +206,7 @@ export function ClientDetailPage(): React.ReactElement {
         orders={orders}
         totalCount={totalOrdersCount}
         isLoading={isOrdersLoading}
+        isFetching={isOrdersFetching && !isOrdersLoading && !isFetchingNextPage}
         isError={isOrdersError}
         errorMessage="Unable to load client order history. Please refresh."
         onRetry={() => void refetchOrders()}

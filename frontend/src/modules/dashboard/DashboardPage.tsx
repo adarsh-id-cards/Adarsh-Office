@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, FileSpreadsheet, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,7 +11,6 @@ import { OrdersWorkflowCard } from "@/modules/orders/OrdersWorkflowCard";
 
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
-  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const canViewOrders = hasPermission("orders.view");
@@ -20,20 +19,22 @@ export function DashboardPage(): React.ReactElement {
 
   const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
-  const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(false);
+  const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
+    () => searchParams.get("inOffice") === "1",
+  );
 
   React.useEffect(() => {
     const q = searchParams.get("search");
-    if (q) {
-      setOrderSearch(q);
+    const inOff = searchParams.get("inOffice");
+    if (q || inOff) {
+      if (q) setOrderSearch(q);
+      if (inOff === "1") setOnlyInOfficeRemaining(true);
       const next = new URLSearchParams(searchParams);
       next.delete("search");
+      next.delete("inOffice");
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);
-
-  const clearOrderSearchToken = (location.state as { clearOrderSearch?: number } | null)
-    ?.clearOrderSearch;
 
   const {
     data: ordersData,
@@ -47,15 +48,6 @@ export function DashboardPage(): React.ReactElement {
     enabled: canViewOrders,
     staleTime: 30_000,
   });
-
-  React.useEffect(() => {
-    if (clearOrderSearchToken) {
-      setOrderSearch("");
-      if (canViewOrders) {
-        void refetchOrders();
-      }
-    }
-  }, [clearOrderSearchToken, canViewOrders, refetchOrders]);
 
   const { data: completedOrdersData } = useQuery({
     queryKey: ["orders", "dashboard-completed-count"],

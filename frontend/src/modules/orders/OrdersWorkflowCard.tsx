@@ -83,6 +83,7 @@ export interface OrdersWorkflowCardProps {
   errorMessage?: string;
   onRetry: () => void;
   showClientColumn?: boolean;
+  showInOfficeSummary?: boolean;
   preselectedClientId?: string | null;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -104,6 +105,7 @@ export function OrdersWorkflowCard({
   errorMessage = "Unable to load orders.",
   onRetry,
   showClientColumn = true,
+  showInOfficeSummary = false,
   preselectedClientId = null,
   searchValue,
   onSearchChange,
@@ -243,55 +245,40 @@ export function OrdersWorkflowCard({
         className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
         data-testid={testId}
       >
-        <CardHeader className="shrink-0 space-y-2.5 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-[15px] font-semibold text-slate-900">{title}</CardTitle>
-                {canViewOrders ? (
-                  <span className="text-xs font-medium text-slate-500 tabular-nums">
-                    ({displayCount})
-                  </span>
-                ) : null}
-              </div>
-
+        <CardHeader className="shrink-0 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1.5 pr-1">
+              <CardTitle className="text-[15px] font-semibold text-slate-900">{title}</CardTitle>
               {canViewOrders ? (
-                <div
-                  className="inline-flex h-8 flex-wrap items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-600 tabular-nums"
-                  data-testid="orders-in-office-totals"
-                >
-                  <span className="font-medium text-slate-500">In Office:</span>
-                  <span className="font-semibold text-slate-900">
-                    {officeTotals.total.toLocaleString("en-IN")} left
-                  </span>
-                  <span className="text-slate-300">&bull;</span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
-                    ID {officeTotals.idCards.toLocaleString("en-IN")}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
-                    Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
-                  </span>
-                </div>
+                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                  ({displayCount})
+                </span>
               ) : null}
             </div>
 
-            {canManageOrders ? (
-              <Button
-                size="sm"
-                onClick={() => setIsNewOrderOpen(true)}
-                data-testid="qa-new-order"
+            {showInOfficeSummary && canViewOrders ? (
+              <div
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-600 tabular-nums"
+                data-testid="orders-in-office-totals"
               >
-                <FilePlus2 className="h-3.5 w-3.5" />
-                New Order
-              </Button>
+                <span className="font-medium text-slate-500">In Office:</span>
+                <span className="font-semibold text-slate-900">
+                  {officeTotals.total.toLocaleString("en-IN")} left
+                </span>
+                <span className="text-slate-300">&bull;</span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
+                  ID {officeTotals.idCards.toLocaleString("en-IN")}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
+                  Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
+                </span>
+              </div>
             ) : null}
-          </div>
 
-          {canViewOrders && orders.length > 0 ? (
-            <div className="flex w-full flex-nowrap items-center gap-2">
-              <div className="min-w-0 flex-1">
+            {canViewOrders && orders.length > 0 ? (
+              <div className="min-w-[180px] flex-1">
                 <SearchInput
                   value={effectiveSearch}
                   onChange={(e) => setSearch(e.target.value)}
@@ -303,7 +290,12 @@ export function OrdersWorkflowCard({
                   }
                 />
               </div>
-              <div className="w-40 shrink-0">
+            ) : (
+              <div className="flex-1" />
+            )}
+
+            {canViewOrders && orders.length > 0 ? (
+              <div className="w-36 shrink-0 sm:w-40">
                 <Select
                   value={effectiveStageFilter}
                   onChange={(e) => setStageFilterValue(e.target.value)}
@@ -320,8 +312,20 @@ export function OrdersWorkflowCard({
                   <option value="completed">Completed</option>
                 </Select>
               </div>
-            </div>
-          ) : null}
+            ) : null}
+
+            {canManageOrders ? (
+              <Button
+                size="sm"
+                className="h-9 shrink-0"
+                onClick={() => setIsNewOrderOpen(true)}
+                data-testid="qa-new-order"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                New Order
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
 
         <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">

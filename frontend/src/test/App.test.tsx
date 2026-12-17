@@ -273,9 +273,9 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("navbar-add-client-btn")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();
-    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("250 left");
-    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("ID 100");
-    expect(screen.getByTestId("orders-in-office-totals")).toHaveTextContent("Lanyards 150");
+    expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("250 left");
+    expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("ID 100");
+    expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("Lanyards 150");
 
     expect(screen.getByText("Active Orders")).toBeInTheDocument();
     expect(screen.getByText("Registered Clients")).toBeInTheDocument();

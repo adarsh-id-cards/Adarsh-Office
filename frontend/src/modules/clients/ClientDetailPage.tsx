@@ -71,7 +71,6 @@ export function ClientDetailPage(): React.ReactElement {
       void queryClient.invalidateQueries({ queryKey: ["clients"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["production"] });
-      void queryClient.invalidateQueries({ queryKey: ["global-search"] });
       addToast({
         title: "Client Updated",
         description: `Updated record for '${updated.name}'.`,
@@ -209,6 +208,7 @@ export function ClientDetailPage(): React.ReactElement {
         errorMessage="Unable to load client order history. Please refresh."
         onRetry={() => void refetchOrders()}
         showClientColumn={false}
+        showInOfficeSummary
         preselectedClientId={client.id}
         testId="client-orders-history-panel"
         tableFooter={

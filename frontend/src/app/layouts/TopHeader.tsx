@@ -1,20 +1,15 @@
 import * as React from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2,
-  FileSpreadsheet,
   KeyRound,
   LogOut,
   Menu,
-  Search,
   Settings,
   Shield,
   UserPlus,
-  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
 import { clientService } from "@/services/clientService";
@@ -22,45 +17,33 @@ import { orderService } from "@/services/orderService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { Input, SearchInput } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/FormField";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
-import { cn, getOrderStageBadgeVariant } from "@/lib/utils";
+import { getOrderOfficeRemaining } from "@/modules/orders/OrdersWorkflowCard";
 
 export function TopHeader(): React.ReactElement {
-  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, logout, hasPermission } = useAuth();
   const { toggleMobileSidebar, addToast } = useUiShellStore();
 
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
-  const [isSearchOpen, setIsSearchOpen] = React.useState(false);
-  const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
-  const [searchText, setSearchText] = React.useState("");
-  const debouncedSearch = useDebouncedValue(searchText.trim(), 220);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = React.useState(false);
   const [isAddClientOpen, setIsAddClientOpen] = React.useState(false);
   const [newClientName, setNewClientName] = React.useState("");
   const [clientError, setClientError] = React.useState<string | null>(null);
 
   const menuRef = React.useRef<HTMLDivElement>(null);
-  const searchRef = React.useRef<HTMLDivElement>(null);
-  const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (menuRef.current && !menuRef.current.contains(target)) setIsMenuOpen(false);
-      if (searchRef.current && !searchRef.current.contains(target)) {
-        setIsSearchOpen(false);
-      }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsMenuOpen(false);
-        setIsSearchOpen(false);
-        setIsMobileSearchOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -71,10 +54,32 @@ export function TopHeader(): React.ReactElement {
     };
   }, []);
 
-  const searchEnabled = Boolean(user && debouncedSearch.length >= 2);
   const canViewOrders = hasPermission("orders.view");
-  const canViewClients = hasPermission("clients.view");
   const canManageClients = hasPermission("clients.manage");
+
+  const { data: ordersData } = useQuery({
+    queryKey: ["orders", "dashboard-recent"],
+    queryFn: async () =>
+      (await orderService.listOrders({ page_size: 100 })) ?? { count: 0, results: [] },
+    enabled: Boolean(user && canViewOrders),
+    staleTime: 30_000,
+  });
+
+  const officeTotals = React.useMemo(() => {
+    const list = ordersData?.results || [];
+    return list.reduce(
+      (acc, order) => {
+        const office = getOrderOfficeRemaining(order);
+        if (!office.eligible) return acc;
+        return {
+          total: acc.total + office.total,
+          idCards: acc.idCards + office.idCards,
+          lanyards: acc.lanyards + office.lanyards,
+        };
+      },
+      { total: 0, idCards: 0, lanyards: 0 },
+    );
+  }, [ordersData]);
 
   const createClientMutation = useMutation({
     mutationFn: (name: string) => clientService.createClient({ name }),
@@ -93,26 +98,6 @@ export function TopHeader(): React.ReactElement {
       setClientError(err instanceof ApiClientError ? err.message : "Could not create client.");
     },
   });
-  const {
-    data: searchOrders,
-    isFetching: isOrdersSearching,
-    isError: isOrdersSearchError,
-  } = useQuery({
-    queryKey: ["global-search", "orders", debouncedSearch],
-    queryFn: () => orderService.listOrders({ search: debouncedSearch, page_size: 4 }),
-    enabled: searchEnabled && canViewOrders,
-  });
-  const {
-    data: searchClients,
-    isFetching: isClientsSearching,
-    isError: isClientsSearchError,
-  } = useQuery({
-    queryKey: ["global-search", "clients", debouncedSearch],
-    queryFn: () => clientService.listClients({ search: debouncedSearch, page_size: 4 }),
-    enabled: searchEnabled && canViewClients,
-  });
-  const isSearchFetching = isOrdersSearching || isClientsSearching;
-  const isSearchError = isOrdersSearchError || isClientsSearchError;
 
   const handleLogout = async () => {
     setIsMenuOpen(false);
@@ -133,14 +118,10 @@ export function TopHeader(): React.ReactElement {
     }
   };
 
-  const orderHits = searchOrders?.results || [];
-  const clientHits = searchClients?.results || [];
-  const totalSearchHits = orderHits.length + clientHits.length;
-
   return (
     <>
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-5">
-        {/* Left: Mobile Menu + Global Search */}
+        {/* Left: Mobile Menu + Global In Office Remaining Summary */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
@@ -151,165 +132,31 @@ export function TopHeader(): React.ReactElement {
             <Menu className="h-4 w-4" />
           </button>
 
-          <div
-            className={
-              isMobileSearchOpen
-                ? "relative block w-full max-w-md"
-                : "relative hidden w-full max-w-md md:block"
-            }
-            ref={searchRef}
-          >
-            <SearchInput
-              ref={searchInputRef}
-              value={searchText}
-              onFocus={() => setIsSearchOpen(true)}
-              onChange={(e) => {
-                setSearchText(e.target.value);
-                setIsSearchOpen(true);
-              }}
-              onClear={() => {
-                setSearchText("");
-                setIsSearchOpen(false);
-                if (location.pathname === "/dashboard") {
-                  navigate("/dashboard", { replace: true, state: { clearOrderSearch: Date.now() } });
-                }
-              }}
-              placeholder="Search orders, clients..."
-              className="border-slate-200 bg-slate-50/70 focus:bg-white"
-              aria-label="Global search"
-              data-testid="global-search-input"
-            />
-            {isSearchOpen && debouncedSearch.length >= 2 ? (
-              <div
-                className="absolute left-0 z-30 mt-2 w-[460px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[6px] border border-slate-200 bg-white shadow-xl"
-                data-testid="global-search-results"
-              >
-                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-2">
-                  <span className="truncate text-[11.5px] font-medium text-slate-500">
-                    Search results for{" "}
-                    <strong className="font-semibold text-slate-800">&ldquo;{debouncedSearch}&rdquo;</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchText("");
-                      setIsSearchOpen(false);
-                      if (location.pathname === "/dashboard") {
-                        navigate("/dashboard", {
-                          replace: true,
-                          state: { clearOrderSearch: Date.now() },
-                        });
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    data-testid="global-search-clear-btn"
-                  >
-                    <X className="h-3 w-3" />
-                    Clear
-                  </button>
-                </div>
-
-                {isSearchFetching && totalSearchHits === 0 ? (
-                  <p className="px-4 py-6 text-center text-[13px] text-slate-500">
-                    Searching orders &amp; clients...
-                  </p>
-                ) : isSearchError && totalSearchHits === 0 ? (
-                  <p className="px-4 py-6 text-center text-[13px] text-red-600">
-                    Search temporarily unavailable.
-                  </p>
-                ) : totalSearchHits === 0 ? (
-                  <p className="px-4 py-6 text-center text-[13px] text-slate-500">
-                    No matching orders or clients found.
-                  </p>
-                ) : (
-                  <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto p-1.5 text-[13px]">
-                    {orderHits.length > 0 ? (
-                      <div className="py-1">
-                        <p className="px-2.5 pb-1.5 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                          Orders ({orderHits.length})
-                        </p>
-                        <div className="space-y-1">
-                          {orderHits.map((o) => {
-                            const itemsText = (o.items_summary || [])
-                              .map((it) => `${it.item_name} (${it.ordered_quantity.toLocaleString("en-IN")})`)
-                              .join(" · ");
-                            const badgeVariant = getOrderStageBadgeVariant(o.stage_key, o.status);
-                            return (
-                              <Link
-                                key={o.id}
-                                to={`/dashboard?search=${encodeURIComponent(o.order_number)}`}
-                                onClick={() => {
-                                  setIsSearchOpen(false);
-                                  setSearchText("");
-                                }}
-                                className="flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 transition-colors hover:bg-slate-50"
-                              >
-                                <div className="min-w-0 flex-1 space-y-0.5">
-                                  <div className="flex items-center gap-2">
-                                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-blue-600" />
-                                    <span className="font-semibold text-blue-700 tabular-nums">
-                                      {o.order_number}
-                                    </span>
-                                    <span className="truncate font-medium text-slate-900">
-                                      {o.client_name}
-                                    </span>
-                                  </div>
-                                  {itemsText ? (
-                                    <p className="truncate pl-6 text-[11.5px] text-slate-500">
-                                      {itemsText}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <Badge
-                                  dot
-                                  variant={badgeVariant}
-                                  className={cn("shrink-0 px-2.5 py-1 text-[11.5px]")}
-                                >
-                                  {o.stage_label || o.status_label}
-                                </Badge>
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {clientHits.length > 0 ? (
-                      <div className="py-1.5">
-                        <p className="px-2.5 pb-1.5 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                          Clients ({clientHits.length})
-                        </p>
-                        <div className="space-y-1">
-                          {clientHits.map((c) => (
-                            <Link
-                              key={c.id}
-                              to={`/clients/${c.id}`}
-                              onClick={() => {
-                                setIsSearchOpen(false);
-                                setSearchText("");
-                              }}
-                              className="flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-slate-900 transition-colors hover:bg-slate-50"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
-                                <span className="truncate font-medium">{c.name}</span>
-                              </div>
-                              <span className="shrink-0 rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
-                                {c.order_count} {c.order_count === 1 ? "order" : "orders"}
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
+          {user && canViewOrders ? (
+            <Link
+              to="/dashboard?inOffice=1"
+              title="Remaining stock in office ready to dispatch"
+              className="inline-flex h-8 max-w-full flex-wrap items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-3 text-xs text-slate-600 tabular-nums transition-colors hover:border-slate-300 hover:bg-slate-100/80"
+              data-testid="navbar-in-office-totals"
+            >
+              <span className="font-medium text-slate-500">In Office:</span>
+              <span className="font-semibold text-slate-900">
+                {officeTotals.total.toLocaleString("en-IN")} left
+              </span>
+              <span className="text-slate-300">&bull;</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
+                ID {officeTotals.idCards.toLocaleString("en-IN")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
+                Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
+              </span>
+            </Link>
+          ) : null}
         </div>
 
-        {/* Right: Mobile Search Toggle + Profile */}
+        {/* Right: Add Client + Profile */}
         <div className="flex items-center gap-2">
           {canManageClients ? (
             <Button
@@ -325,26 +172,6 @@ export function TopHeader(): React.ReactElement {
               <span className="hidden sm:inline">Add Client</span>
             </Button>
           ) : null}
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsMobileSearchOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  window.setTimeout(() => searchInputRef.current?.focus(), 0);
-                } else {
-                  setIsSearchOpen(false);
-                }
-                return next;
-              });
-            }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 md:hidden"
-            aria-label={isMobileSearchOpen ? "Close search" : "Open search"}
-            data-testid="mobile-search-toggle"
-          >
-            {isMobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
-          </button>
 
           {user ? (
             <div className="relative" ref={menuRef}>

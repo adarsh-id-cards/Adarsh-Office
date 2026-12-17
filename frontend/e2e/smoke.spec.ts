@@ -59,7 +59,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     // 5. Advance Lanyard item through 1. Printing -> 2. At Fitting -> By Labour -> Complete in SendToLabourDrawer
     await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
     await page.getByTestId("stage-check-printing-start").click();
-    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText("In Printing");
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/In Printing/i);
 
     await page.getByTestId("stage-check-making").click();
     await expect(page.getByTestId("stage-assign-box")).toBeVisible();
@@ -90,7 +90,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
       // Mark labourer 1 Received separately -> still in fitting (Split 1/2)
       await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
-      await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText("Split 1/2");
+      await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Split 1\/2/i);
 
       // Mark labourer 2 Received separately -> moves to Dispatch Ready & closes drawer
       await page.getByTestId(`labourer-tab-${lab2Id}`).click();
@@ -103,13 +103,13 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     }
 
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
-      "Dispatch Ready",
+      /Dispatch Ready/i,
     );
 
     // 6. Dispatch full quantity from Dashboard (Send All immediately dispatches all ready items & closes drawer)
     await page.getByTestId(`dispatch-order-btn-${orderNumber}-lanyard`).click();
     await page.getByTestId("dispatch-drawer-send-all-btn").click();
-    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText("Dispatched");
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
 
     // 7. Verify all application routes render cleanly with no errors or horizontal overflow
     for (const route of [

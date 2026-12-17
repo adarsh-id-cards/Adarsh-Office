@@ -18,6 +18,36 @@
     margin: 0;
     background-color: var(--surface-app);
     color: var(--text-primary);
+    text-transform: uppercase;
+  }
+
+  input,
+  textarea,
+  select,
+  button,
+  option {
+    text-transform: inherit;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    text-transform: uppercase;
+  }
+
+  input[type="password"],
+  input[type="email"],
+  input#username,
+  input#user-username,
+  input#user-email {
+    text-transform: none;
+  }
+
+  input[type="password"]::placeholder,
+  input[type="email"]::placeholder,
+  input#username::placeholder,
+  input#user-username::placeholder,
+  input#user-email::placeholder {
+    text-transform: none;
   }
 
   /* Prevent native browser clear X from overlapping custom SearchInput clear button */

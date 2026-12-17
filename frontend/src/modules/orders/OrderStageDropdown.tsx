@@ -69,6 +69,7 @@ function StageCheckboxRow({
 function getStageTriggerButtonClasses(
   stageKey?: OrderStageKey,
   orderStatus?: string,
+  stageLabel?: string,
 ): { button: string; dot: string } {
   if (orderStatus === "cancelled" || stageKey === "cancelled") {
     return {
@@ -76,10 +77,22 @@ function getStageTriggerButtonClasses(
       dot: "bg-red-600",
     };
   }
-  if (stageKey === "completed" || stageKey === "ready_to_dispatch") {
+  if (stageKey === "draft") {
+    return {
+      button: "border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200/70",
+      dot: "bg-slate-400",
+    };
+  }
+  if (stageKey === "completed") {
     return {
       button: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80",
       dot: "bg-emerald-600",
+    };
+  }
+  if (stageKey === "ready_to_dispatch") {
+    return {
+      button: "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100/80",
+      dot: "bg-teal-600",
     };
   }
   if (stageKey === "partial_dispatch") {
@@ -88,7 +101,25 @@ function getStageTriggerButtonClasses(
       dot: "bg-amber-600",
     };
   }
-  if (stageKey === "in_printing" || stageKey === "in_making") {
+  if (stageKey === "in_making") {
+    if (stageLabel === "At Making") {
+      return {
+        button: "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80",
+        dot: "bg-indigo-600",
+      };
+    }
+    if (stageLabel === "Labour Fitting" || (stageLabel && stageLabel.startsWith("Split"))) {
+      return {
+        button: "border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100/80",
+        dot: "bg-orange-600",
+      };
+    }
+    return {
+      button: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100/80",
+      dot: "bg-violet-600",
+    };
+  }
+  if (stageKey === "in_printing") {
     return {
       button: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100/80",
       dot: "bg-blue-600",
@@ -328,7 +359,11 @@ export function OrderStageDropdown({
   const isBusy = printingStatusMutation.isPending || makingMutation.isPending;
   const canEdit = canManage && order.status !== "cancelled" && order.status !== "draft";
 
-  const stageTone = getStageTriggerButtonClasses(stageMeta.stageKey, order.status);
+  const stageTone = getStageTriggerButtonClasses(
+    stageMeta.stageKey,
+    order.status,
+    stageMeta.label,
+  );
 
   return (
     <>

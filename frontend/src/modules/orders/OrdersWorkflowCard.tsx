@@ -445,7 +445,16 @@ export function OrdersWorkflowCard({
                     return (
                       <TableRow
                         key={`${order.id}-${item.id}`}
-                        className={cn(!isFirstRow && "bg-slate-50/35")}
+                        onClick={() =>
+                          setStageTargetOrder({
+                            id: order.id,
+                            order_number: order.order_number,
+                          })
+                        }
+                        className={cn(
+                          "cursor-pointer transition-colors hover:bg-slate-50/90",
+                          !isFirstRow && "bg-slate-50/35 hover:bg-slate-100/60",
+                        )}
                       >
                         {isFirstRow ? (
                           <TableCell
@@ -454,12 +463,13 @@ export function OrdersWorkflowCard({
                           >
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setStageTargetOrder({
                                   id: order.id,
                                   order_number: order.order_number,
-                                })
-                              }
+                                });
+                              }}
                               className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[3px]"
                             >
                               {order.order_number}
@@ -474,6 +484,7 @@ export function OrdersWorkflowCard({
                           >
                             <Link
                               to={`/clients/${order.client}`}
+                              onClick={(e) => e.stopPropagation()}
                               className="block max-w-[120px] sm:max-w-[200px] md:max-w-[240px] truncate hover:text-blue-600 hover:underline"
                               title={order.client_name}
                             >
@@ -490,7 +501,10 @@ export function OrdersWorkflowCard({
                           {item.ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
-                        <TableCell className="hidden px-3 text-center whitespace-nowrap sm:table-cell">
+                        <TableCell
+                          className="hidden px-3 text-center whitespace-nowrap sm:table-cell"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <OrderStageDropdown
                             order={order}
                             item={item}
@@ -500,33 +514,46 @@ export function OrdersWorkflowCard({
 
                         <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
                           {!itemOffice.eligible ? (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="inline-flex h-8 w-[96px] items-center justify-center text-xs text-slate-400">
+                              —
+                            </span>
                           ) : itemOffice.left === 0 ? (
-                            <span className="inline-flex h-8 items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2.5 text-[12.5px] font-medium text-emerald-700 tabular-nums whitespace-nowrap">
+                            <span
+                              data-testid={`in-office-badge-${order.order_number}-${item.category}`}
+                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2.5 text-[12.5px] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
+                            >
                               0 left
                             </span>
                           ) : canManageOrders ? (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setDispatchTargetOrder({
                                   id: order.id,
                                   order_number: order.order_number,
-                                })
-                              }
+                                });
+                              }}
                               title="Click to dispatch remaining items in office"
-                              className="inline-flex h-8 items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              data-testid={`in-office-badge-${order.order_number}-${item.category}`}
+                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
                           ) : (
-                            <span className="inline-flex h-8 items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 tabular-nums whitespace-nowrap">
+                            <span
+                              data-testid={`in-office-badge-${order.order_number}-${item.category}`}
+                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
+                            >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
                           )}
                         </TableCell>
 
-                        <TableCell className="px-3 text-right whitespace-nowrap sm:px-4">
+                        <TableCell
+                          className="px-3 text-right whitespace-nowrap sm:px-4"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {isLanyard ? (
                               <Button

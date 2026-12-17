@@ -1,11 +1,10 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
-  Check,
-  Clock,
+  CheckCircle2,
   Edit3,
   HardHat,
   Layers,
@@ -16,12 +15,9 @@ import {
 } from "lucide-react";
 import { GiveMaterialDrawer, type MaterialPrefill } from "@/modules/labour/GiveMaterialDrawer";
 import { labourService } from "@/services/labourService";
-import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
-import { formatDateTimeIST, formatElapsedDuration } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -39,23 +35,8 @@ import {
 import { FormField } from "@/components/forms/FormField";
 import type { LabourerActiveJobSummary, LabourerRecord } from "@/types/labour";
 
-function getJobStageLabel(job: { printing_status: string; making_status: string }): {
-  label: string;
-  variant: "default" | "success" | "warning" | "neutral";
-} {
-  if (job.making_status === "completed") {
-    return { label: "Done", variant: "success" };
-  }
-  if (job.printing_status !== "completed") {
-    return {
-      label: job.printing_status === "not_started" ? "In Queue (Print)" : "In Printing",
-      variant: "warning",
-    };
-  }
-  return { label: "At Fitting", variant: "default" };
-}
-
 export function LabourPage(): React.ReactElement {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((s) => s.addToast);
 
@@ -179,22 +160,6 @@ export function LabourPage(): React.ReactElement {
     },
   });
 
-  const markAssignmentDoneMutation = useMutation({
-    mutationFn: (assignmentId: string) =>
-      productionService.updateMakingAssignmentStatus(assignmentId, "completed"),
-    onSuccess: () => {
-      invalidateAll();
-      addToast({ title: "Marked Making Done", variant: "success" });
-    },
-    onError: (err) => {
-      addToast({
-        title: "Could Not Update Status",
-        description: err instanceof Error ? err.message : "Error updating making status.",
-        variant: "error",
-      });
-    },
-  });
-
   const labourers = labourersData?.results || [];
 
   return (
@@ -257,8 +222,8 @@ export function LabourPage(): React.ReactElement {
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-4">Labourer</TableHead>
-                  <TableHead className="px-3">Active Orders, Stage &amp; Time</TableHead>
-                  <TableHead className="px-3">Raw Materials (Has / To Give)</TableHead>
+                  <TableHead className="px-3">Assigned Orders</TableHead>
+                  <TableHead className="px-3">Raw Materials Needed</TableHead>
                   <TableHead className="px-3 text-right">Done</TableHead>
                   <TableHead className="px-4 text-right">Actions</TableHead>
                 </TableRow>
@@ -266,175 +231,106 @@ export function LabourPage(): React.ReactElement {
               <TableBody>
                 {labourers.map((lab) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
-                  const balances = (lab.material_balances || []).filter(
+                  const lowMaterials = (lab.material_balances || []).filter(
                     (b) =>
                       !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
-                      (b.required_quantity > 0 || b.on_hand_quantity > 0),
-                  );
-                  const legacyMaterials = (lab.active_materials_summary || []).filter(
-                    (m) => !m.name.trim().toLowerCase().startsWith("printed lanyards"),
+                      b.more_to_give_quantity > 0,
                   );
                   return (
-                    <TableRow key={lab.id}>
-                      <TableCell className="px-4 align-top">
+                    <TableRow
+                      key={lab.id}
+                      onClick={() => navigate(`/labour/${lab.id}`)}
+                      className="cursor-pointer transition-colors hover:bg-slate-50/90"
+                    >
+                      <TableCell className="px-4 align-middle">
                         <Link
                           to={`/labour/${lab.id}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="text-sm font-semibold text-blue-700 hover:underline"
                         >
                           {lab.name}
                         </Link>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          {lab.contact_number ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3 w-3 text-slate-400" />
-                              {lab.contact_number}
-                            </span>
-                          ) : null}
-                          {lab.notes ? <span>&middot; {lab.notes}</span> : null}
-                        </div>
+                        {lab.contact_number || lab.notes ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            {lab.contact_number ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Phone className="h-3 w-3 text-slate-400" />
+                                {lab.contact_number}
+                              </span>
+                            ) : null}
+                            {lab.notes ? <span>&middot; {lab.notes}</span> : null}
+                          </div>
+                        ) : null}
                       </TableCell>
 
-                      <TableCell className="px-3 align-top">
+                      <TableCell className="px-3 align-middle">
                         {activeJobs.length === 0 ? (
-                          <span className="text-xs text-slate-400">Free — no active orders</span>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {activeJobs.map((aj) => {
-                              const stage = getJobStageLabel(aj);
-                              const isPrinted = aj.printing_status === "completed";
-                              const elapsed = formatElapsedDuration(
-                                aj.making_assigned_at || aj.updated_at,
-                              );
-                              const isSplit = aj.assigned_quantity < aj.ordered_quantity;
-                              return (
-                                <div
-                                  key={aj.assignment_id}
-                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs"
-                                >
-                                  <div className="min-w-0">
-                                    <Link
-                                      to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
-                                      className="font-mono font-semibold text-blue-700 hover:underline"
-                                    >
-                                      {aj.order_number}
-                                    </Link>
-                                    <span className="mx-1.5 text-slate-400">&middot;</span>
-                                    <span className="font-medium text-slate-800">
-                                      {aj.item_name}
-                                    </span>
-                                    <span className="ml-1.5 text-slate-500 tabular-nums">
-                                      (
-                                      {isSplit
-                                        ? `${aj.assigned_quantity.toLocaleString("en-IN")} / ${aj.ordered_quantity.toLocaleString("en-IN")} pcs`
-                                        : `${aj.assigned_quantity.toLocaleString("en-IN")} pcs`}
-                                      )
-                                    </span>
-                                  </div>
-                                  <div className="flex shrink-0 items-center gap-1.5">
-                                    <Badge variant={stage.variant}>{stage.label}</Badge>
-                                    <span
-                                      className="inline-flex items-center gap-1 text-[11px] text-slate-500 tabular-nums"
-                                      title={`Assigned: ${formatDateTimeIST(aj.making_assigned_at || aj.updated_at)}`}
-                                    >
-                                      <Clock className="h-3 w-3 text-slate-400" />
-                                      {elapsed}
-                                    </span>
-                                    {isPrinted ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          markAssignmentDoneMutation.mutate(aj.assignment_id)
-                                        }
-                                        disabled={markAssignmentDoneMutation.isPending}
-                                        className="inline-flex items-center gap-0.5 rounded-[4px] border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
-                                      >
-                                        <Check className="h-3 w-3" />
-                                        Received
-                                      </button>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </TableCell>
-
-                      <TableCell className="px-3 align-top">
-                        {balances.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {balances.map((b) =>
-                              b.more_to_give_quantity > 0 ? (
-                                <button
-                                  key={b.key}
-                                  type="button"
-                                  onClick={() =>
-                                    setMaterialTarget({
-                                      labourer: lab,
-                                      prefill: {
-                                        materialName: b.name,
-                                        unit: b.unit,
-                                        quantity: b.more_to_give_quantity,
-                                        transactionType: "given",
-                                      },
-                                    })
-                                  }
-                                  title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
-                                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
-                                >
-                                  <Layers className="h-3 w-3 text-amber-700" />
-                                  <span className="font-semibold text-amber-900">
-                                    Need +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
-                                  </span>
-                                  <span className="text-amber-800">{b.name}</span>
-                                  {b.on_hand_quantity > 0 ? (
-                                    <span className="text-[10px] text-amber-700">
-                                      (has {b.on_hand_quantity.toLocaleString("en-IN")})
-                                    </span>
-                                  ) : null}
-                                </button>
-                              ) : (
-                                <span
-                                  key={b.key}
-                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] text-emerald-900 tabular-nums"
-                                >
-                                  <Layers className="h-3 w-3 text-emerald-600" />
-                                  <span className="font-semibold">
-                                    Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
-                                  </span>
-                                  <span>{b.name}</span>
-                                  {b.is_custom ? (
-                                    <span className="text-[10px] text-emerald-700">(custom)</span>
-                                  ) : null}
-                                </span>
-                              ),
-                            )}
-                          </div>
-                        ) : legacyMaterials.length === 0 ? (
                           <span className="text-xs text-slate-400">—</span>
                         ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {legacyMaterials.map((m) => (
-                              <span
-                                key={m.key}
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 tabular-nums"
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {activeJobs.map((aj) => (
+                              <Link
+                                key={aj.assignment_id}
+                                to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                title={`${aj.order_number} · ${aj.item_name} (${aj.assigned_quantity.toLocaleString("en-IN")} pcs)`}
+                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
-                                <Layers className="h-3 w-3 text-slate-400" />
-                                <span className="font-semibold text-slate-900">
-                                  {m.quantity.toLocaleString("en-IN")}
-                                </span>
-                                <span>{m.name}</span>
-                              </span>
+                                {aj.order_number}
+                              </Link>
                             ))}
                           </div>
                         )}
                       </TableCell>
 
-                      <TableCell className="px-3 align-top text-right text-xs font-medium text-slate-600 tabular-nums">
+                      <TableCell className="px-3 align-middle">
+                        {lowMaterials.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {lowMaterials.map((b) => (
+                              <button
+                                key={b.key}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMaterialTarget({
+                                    labourer: lab,
+                                    prefill: {
+                                      materialName: b.name,
+                                      unit: b.unit,
+                                      quantity: b.more_to_give_quantity,
+                                      transactionType: "given",
+                                    },
+                                  });
+                                }}
+                                title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11.5px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
+                              >
+                                <Layers className="h-3 w-3 text-amber-700" />
+                                <span className="font-semibold text-amber-900">
+                                  Need +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
+                                </span>
+                                <span className="text-amber-800">{b.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : activeJobs.length > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            Sufficient
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </TableCell>
+
+                      <TableCell className="px-3 align-middle text-right text-xs font-medium text-slate-600 tabular-nums">
                         {lab.completed_jobs_count}
                       </TableCell>
 
-                      <TableCell className="px-4 align-top text-right">
+                      <TableCell
+                        className="px-4 align-middle text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-1.5">
                           <Button
                             size="sm"

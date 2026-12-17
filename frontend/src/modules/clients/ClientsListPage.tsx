@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -30,6 +30,7 @@ import {
 import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 
 export function ClientsListPage(): React.ReactElement {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
@@ -214,10 +215,15 @@ export function ClientsListPage(): React.ReactElement {
                   </TableHeader>
                   <TableBody>
                     {clients.map((client) => (
-                    <TableRow key={client.id}>
+                    <TableRow
+                      key={client.id}
+                      onClick={() => navigate(`/clients/${client.id}`)}
+                      className="cursor-pointer transition-colors hover:bg-slate-50/90"
+                    >
                       <TableCell className="px-4 text-left">
                         <Link
                           to={`/clients/${client.id}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
                         >
                           {client.name}
@@ -230,6 +236,7 @@ export function ClientsListPage(): React.ReactElement {
                               <Link
                                 key={ord.id}
                                 to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
+                                onClick={(e) => e.stopPropagation()}
                                 className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
                                 {ord.order_number}
@@ -238,6 +245,7 @@ export function ClientsListPage(): React.ReactElement {
                             {client.order_count > 3 ? (
                               <Link
                                 to={`/clients/${client.id}`}
+                                onClick={(e) => e.stopPropagation()}
                                 className="text-[11px] font-medium text-slate-500 hover:text-slate-700"
                               >
                                 +{client.order_count - 3}
@@ -257,7 +265,10 @@ export function ClientsListPage(): React.ReactElement {
                       <TableCell className="px-3 text-left text-[12.5px] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
-                      <TableCell className="px-4 text-center whitespace-nowrap">
+                      <TableCell
+                        className="px-4 text-center whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Link
                           to={`/clients/${client.id}`}
                           className="inline-flex h-7 items-center rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"

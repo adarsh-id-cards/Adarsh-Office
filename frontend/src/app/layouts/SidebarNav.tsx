@@ -34,14 +34,14 @@ export function SidebarNav(): React.ReactElement {
               className={cn(
                 "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
                 active
-                  ? "bg-white font-semibold text-blue-700 shadow-sm"
-                  : "text-blue-50/90 hover:bg-white/12 hover:text-white",
+                  ? "bg-white font-semibold text-neutral-950 shadow-sm"
+                  : "text-neutral-300 hover:bg-white/10 hover:text-white",
               )}
             >
               <Icon
                 className={cn(
                   "h-4 w-4 shrink-0 transition-colors duration-150",
-                  active ? "text-blue-700" : "text-blue-200/85 group-hover:text-white",
+                  active ? "text-neutral-950" : "text-neutral-400 group-hover:text-white",
                 )}
               />
               <span className="truncate">{item.label}</span>
@@ -53,9 +53,9 @@ export function SidebarNav(): React.ReactElement {
   );
 
   const renderNavContent = () => (
-    <div className="flex h-full flex-col border-r border-blue-800/35 bg-gradient-to-b from-blue-600 to-blue-700 text-white">
+    <div className="flex h-full flex-col border-r border-neutral-800 bg-neutral-950 text-white">
       {/* Brand Header */}
-      <div className="flex h-14 items-center justify-between border-b border-white/15 px-3">
+      <div className="flex h-14 items-center justify-between border-b border-white/10 px-3">
         <div className="flex items-center gap-2 min-w-0">
           <img
             src={adarshLogo}
@@ -66,13 +66,13 @@ export function SidebarNav(): React.ReactElement {
             <p className="truncate text-[0.78125rem] font-bold leading-tight tracking-tight text-white">
               PRO OFFICE
             </p>
-            <p className="truncate text-[0.65625rem] font-medium text-blue-100/85">{envConfig.companyName}</p>
+            <p className="truncate text-[0.65625rem] font-medium text-neutral-400">{envConfig.companyName}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(false)}
-          className="rounded-[4px] p-1 text-blue-100 transition-colors hover:bg-white/15 hover:text-white lg:hidden"
+          className="rounded-[4px] p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
           aria-label="Close navigation menu"
         >
           <X className="h-4 w-4" />
@@ -86,7 +86,7 @@ export function SidebarNav(): React.ReactElement {
       >
         {primarySections.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-blue-100/70">
+            <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-neutral-500">
               {section.title === "TODAY" ? "Home" : "Workspace"}
             </p>
             {renderSectionItems(section.items)}
@@ -96,8 +96,8 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Compact Secondary Navigation: Administration */}
       {adminSection ? (
-        <div className="border-t border-white/15 bg-blue-800/20 px-2.5 py-3">
-          <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-blue-100/70">
+        <div className="border-t border-white/10 bg-white/[0.03] px-2.5 py-3">
+          <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-neutral-500">
             Administration
           </p>
           {renderSectionItems(adminSection.items)}
@@ -133,7 +133,7 @@ export function SidebarNav(): React.ReactElement {
             onClick={() => setMobileSidebarOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-blue-700">
+          <div className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-neutral-950">
             {renderNavContent()}
           </div>
         </div>

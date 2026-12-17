@@ -41,3 +41,8 @@ class TestHealthCheckAPI:
         assert data["checks"]["application"] == "up"
         assert data["checks"]["database"] == "unavailable"
         assert "db down" not in str(data)
+
+    def test_default_django_admin_is_disabled(self) -> None:
+        client = APIClient()
+        response = client.get("/admin/")
+        assert response.status_code == status.HTTP_404_NOT_FOUND

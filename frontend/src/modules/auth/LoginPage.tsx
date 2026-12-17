@@ -3,7 +3,8 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, CreditCard, Lock } from "lucide-react";
+import { AlertCircle, Lock } from "lucide-react";
+import adarshLogo from "@/assets/adarsh-logo.png";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
@@ -72,9 +73,11 @@ export function LoginPage(): React.ReactElement {
     <div className="flex min-h-screen flex-col justify-center bg-[#f4f6f9] bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] px-4 py-12 sm:px-6">
       <div className="mx-auto w-full max-w-[390px]">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-[6px] bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20">
-            <CreditCard className="h-5 w-5" />
-          </div>
+          <img
+            src={adarshLogo}
+            alt="Adarsh ID Cards logo"
+            className="h-12 w-12 rounded-[10px] object-contain shadow-md"
+          />
           <h1 className="mt-3 text-[22px] font-bold tracking-tight text-slate-900">
             PRO OFFICE
           </h1>

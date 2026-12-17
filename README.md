@@ -37,12 +37,7 @@ pro-office/
 │   │   ├── clients/            # Duplicate-safe client directory and aggregated order metrics
 │   │   ├── orders/             # Multi-item original & replacement orders, atomic numbering (ORD-1001+)
 │   │   ├── production/         # Independent ID card & lanyard production jobs, batch calc, printing runs
-│   │   ├── labour/             # Office-managed Labourer profiles (zero user accounts) & SeasonalClosing recovery
-│   │   ├── machines/           # Physical press machines, compatibility matching & single-active-holder locks
-│   │   ├── inventory/          # Immutable StockMovement ledger, vendor packaging, balances, consumption & defects
-│   │   ├── assembly/           # Split lanyard assembly assignments, balance-aware issuance, receiving & reconcile
-│   │   ├── stock_audit/        # Weekly physical stock audit workflow (Draft -> Submit -> Approve adjustments)
-│   │   └── dispatch/           # Packing & partial/full dispatch, ClientSurplusRecord & OfficeSurplusPool
+│   │   └── labour/             # Office-managed Labourer profiles & raw material ledger
 │   ├── requirements/           # base.txt, development.txt, production.txt
 │   ├── manage.py
 │   ├── pytest.ini
@@ -51,12 +46,13 @@ pro-office/
 ├── frontend/
 │   ├── src/
 │   │   ├── app/                # Router, ProtectedRoute, navigationConfig, AppProviders, AuthProvider, layouts
+│   │   ├── assets/             # Brand logo image assets
 │   │   ├── components/         # UI primitives (ui/), shared components (shared/), form dialogs (forms/)
-│   │   ├── modules/            # auth, dashboard, clients, orders, production, labour, machines, inventory, stock_audit, dispatch, system
-│   │   ├── services/           # Centralized apiClient (CSRF + credentials), authService, phase2/3/4/system services
-│   │   ├── hooks/              # useAuth, useUiShellStore
+│   │   ├── modules/            # auth, dashboard, clients, orders, production, labour, system
+│   │   ├── services/           # Centralized apiClient (CSRF + credentials), domain API services
+│   │   ├── hooks/              # useAuth, useToastStore, useDebouncedValue
 │   │   ├── lib/                # envConfig, IST formatting utilities
-│   │   ├── types/              # Strict TypeScript interfaces for API, Auth, Orders, Production, Phase 4 Ops
+│   │   ├── types/              # Strict TypeScript interfaces for API, Auth, Orders, Production, Labour
 │   │   └── test/               # Vitest + React Testing Library setup and test suites
 │   ├── e2e/                    # Playwright E2E regression & responsive verification specs
 │   └── Dockerfile
@@ -67,10 +63,7 @@ pro-office/
 │   ├── architecture/           # HLD.md and LLD.md
 │   ├── api/                    # API_V1.md
 │   ├── database/               # SCHEMA.md
-│   ├── development/            # CONVENTIONS.md
-│   ├── FRONTEND_UX_REDESIGN_REPORT.md
-│   ├── FINAL_VERIFICATION_REPORT.md
-│   └── PHASE_STATUS.md
+│   └── development/            # CONVENTIONS.md
 ├── docker-compose.yml
 ├── .env.example
 └── README.md

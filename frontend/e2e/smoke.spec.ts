@@ -273,8 +273,11 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByLabel(/Password/i).fill(testUserPass);
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
+    await expect(page.getByText(/Loading orders\.\.\./i)).toBeHidden();
     await expect(sidebar.getByRole("link", { name: /^Users$/i })).toHaveCount(0);
     await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(200);
     await page.getByTestId("user-profile-menu-trigger").click();
     await page.getByTestId("logout-button").click();
     await expect(page).toHaveURL(/\/login$/);

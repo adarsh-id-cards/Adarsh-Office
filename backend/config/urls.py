@@ -2,7 +2,6 @@
 
 All REST API endpoints are versioned under `/api/v1/`.
 """
-from django.contrib import admin
 from django.urls import include, path
 
 api_v1_patterns = [
@@ -19,6 +18,5 @@ api_v1_patterns = [
 ]
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/v1/", include((api_v1_patterns, "v1"), namespace="v1")),
 ]

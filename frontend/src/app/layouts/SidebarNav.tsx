@@ -1,6 +1,7 @@
 import * as React from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { CreditCard, X } from "lucide-react";
+import { X } from "lucide-react";
+import adarshLogo from "@/assets/adarsh-logo.png";
 import {
   getVisibleNavigationSections,
   isNavigationItemActive,
@@ -56,9 +57,11 @@ export function SidebarNav(): React.ReactElement {
       {/* Brand Header */}
       <div className="flex h-14 items-center justify-between border-b border-white/15 px-3">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-white text-blue-700 shadow-sm">
-            <CreditCard className="h-3.5 w-3.5" />
-          </div>
+          <img
+            src={adarshLogo}
+            alt="Adarsh ID Cards logo"
+            className="h-8 w-8 shrink-0 rounded-[6px] object-contain shadow-sm"
+          />
           <div className="min-w-0">
             <p className="truncate text-[0.78125rem] font-bold leading-tight tracking-tight text-white">
               PRO OFFICE

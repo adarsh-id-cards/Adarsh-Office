@@ -2,7 +2,7 @@
 import uuid
 
 from django.db import transaction
-from django.db.models import Count, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -63,6 +63,33 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .annotate(total=Sum("dispatched_quantity"))
         .values("total")[:1]
     )
+    active_labour_exists = Exists(
+        OrderItem.objects.filter(
+            order_id=OuterRef("pk"),
+            category="lanyard",
+            production_job__printing_status="completed",
+            production_job__is_production_completed=False,
+            production_job__making_location="by_labour",
+        ).exclude(order__status=OrderStatus.CANCELLED)
+    )
+    any_labour_exists = Exists(
+        OrderItem.objects.filter(
+            order_id=OuterRef("pk"),
+            category="lanyard",
+            production_job__making_location="by_labour",
+        ).exclude(order__status=OrderStatus.CANCELLED)
+    )
+    dispatch_ready_exists = Exists(
+        OrderItem.objects.filter(
+            order_id=OuterRef("pk"),
+            ordered_quantity__gt=F("dispatched_quantity"),
+        )
+        .filter(
+            Q(production_job__is_ready_for_dispatch=True)
+            | Q(production_job__is_production_completed=True)
+        )
+        .exclude(order__status__in=[OrderStatus.DRAFT, OrderStatus.CANCELLED])
+    )
     return (
         Order.objects.select_related(
             "client",
@@ -91,6 +118,9 @@ def build_order_list_queryset() -> QuerySet[Order]:
             item_count=Count("items", distinct=True),
             total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),
             total_dispatched_quantity=Coalesce(Subquery(dispatched_subquery), Value(0)),
+            has_active_labour=active_labour_exists,
+            has_any_labour=any_labour_exists,
+            has_dispatch_ready=dispatch_ready_exists,
             replacement_orders_count=Count(
                 "replacement_orders",
                 filter=Q(replacement_orders__order_type=OrderType.REPLACEMENT)
@@ -226,6 +256,21 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
             raise DRFValidationError({"date_to": "Invalid date format. Use YYYY-MM-DD."})
         queryset = queryset.filter(order_date__lte=parsed_to)
 
+    ordering = (params.get("ordering") or "order_desc").strip()
+    if ordering == "order_asc":
+        return queryset.order_by("order_date", "created_at")
+    if ordering == "qty_desc":
+        return queryset.order_by("-total_ordered_quantity", "-order_date", "-created_at")
+    if ordering == "qty_asc":
+        return queryset.order_by("total_ordered_quantity", "-order_date", "-created_at")
+    if ordering == "labour_assigned":
+        return queryset.order_by("-has_active_labour", "-has_any_labour", "-order_date", "-created_at")
+    if ordering == "labour_unassigned":
+        return queryset.order_by("has_any_labour", "has_active_labour", "-order_date", "-created_at")
+    if ordering == "dispatch_ready":
+        return queryset.order_by("-has_dispatch_ready", "-order_date", "-created_at")
+    if ordering == "dispatch_not_ready":
+        return queryset.order_by("has_dispatch_ready", "-order_date", "-created_at")
     return queryset.order_by("-order_date", "-created_at")
 
 

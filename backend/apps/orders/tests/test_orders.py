@@ -1280,3 +1280,17 @@ class TestOrdersAndReplacements:
         totals = summary_res.json()["office_ready_totals"]
         assert totals["id_cards"] >= 70
         assert totals["total"] == totals["id_cards"] + totals["lanyards"]
+
+        # Verify server-side ordering options work cleanly without error
+        for ord_key in [
+            "order_desc",
+            "order_asc",
+            "qty_desc",
+            "qty_asc",
+            "labour_assigned",
+            "labour_unassigned",
+            "dispatch_ready",
+            "dispatch_not_ready",
+        ]:
+            sort_res = self.api.get(f"{order_url}?ordering={ord_key}")
+            assert sort_res.status_code == status.HTTP_200_OK

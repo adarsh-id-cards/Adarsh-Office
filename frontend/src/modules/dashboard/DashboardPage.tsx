@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, FileSpreadsheet, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { orderService } from "@/services/orderService";
+import { orderService, type OrderSortKey } from "@/services/orderService";
 import { clientService } from "@/services/clientService";
 import { productionService } from "@/services/productionService";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,6 +30,7 @@ export function DashboardPage(): React.ReactElement {
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
     () => searchParams.get("inOffice") === "1",
   );
+  const [orderSort, setOrderSort] = React.useState<OrderSortKey>("order_desc");
 
   React.useEffect(() => {
     const q = searchParams.get("search");
@@ -61,6 +62,7 @@ export function DashboardPage(): React.ReactElement {
         scope: orderScope,
         stage: orderStageFilter,
         inOffice: onlyInOfficeRemaining,
+        ordering: orderSort,
       },
     ],
     initialPageParam: 1,
@@ -71,6 +73,7 @@ export function DashboardPage(): React.ReactElement {
         stage:
           orderStageFilter !== "all" ? (orderStageFilter as OrderStageKey) : undefined,
         in_office: onlyInOfficeRemaining || undefined,
+        ordering: orderSort,
         page: pageParam,
         page_size: 50,
       })) ?? { count: 0, next: null, previous: null, page_size: 50, results: [] },
@@ -303,6 +306,8 @@ export function DashboardPage(): React.ReactElement {
         onStageFilterChange={setOrderStageFilter}
         onlyInOfficeRemaining={onlyInOfficeRemaining}
         onOnlyInOfficeRemainingChange={setOnlyInOfficeRemaining}
+        sortBy={orderSort}
+        onSortChange={setOrderSort}
         testId="orders-dashboard-panel"
         tableFooter={
           <InfiniteScrollSentinel

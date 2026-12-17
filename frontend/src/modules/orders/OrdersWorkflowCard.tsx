@@ -1,6 +1,8 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Check,
   ChevronDown,
@@ -30,6 +32,7 @@ import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
+import type { OrderSortKey } from "@/services/orderService";
 import type { OrderListItem, OrderListSummaryItem } from "@/types/orders";
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
@@ -83,6 +86,40 @@ export function getOrderOfficeRemaining(order: OrderListItem): {
   return { eligible, total, idCards, lanyards };
 }
 
+function hasOrderActiveLabour(order: OrderListItem): number {
+  const items = order.items_summary || [];
+  let rank = 0;
+  for (const item of items) {
+    if (item.category !== "lanyard" || !item.production_job) continue;
+    if (
+      item.production_job.printing_status === "completed" &&
+      !item.production_job.is_production_completed &&
+      item.production_job.making_location === "by_labour"
+    ) {
+      return 2;
+    }
+    if (item.production_job.making_location === "by_labour") {
+      rank = 1;
+    }
+  }
+  return rank;
+}
+
+function hasOrderDispatchReady(order: OrderListItem): number {
+  if (order.status === "cancelled" || order.status === "draft") return 0;
+  const items = order.items_summary || [];
+  for (const item of items) {
+    const info = getItemOfficeInfo(order, item);
+    if (info.eligible && info.left > 0) return 1;
+  }
+  return 0;
+}
+
+function getOrderNumericId(orderNumber: string): number {
+  const parsed = Number.parseInt(orderNumber.replace(/\D+/g, ""), 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 export type OrderScopeFilter = "all" | "active" | "completed";
 
 export interface OrdersWorkflowCardProps {
@@ -110,6 +147,8 @@ export interface OrdersWorkflowCardProps {
   onStageFilterChange?: (value: string) => void;
   onlyInOfficeRemaining?: boolean;
   onOnlyInOfficeRemainingChange?: (next: boolean) => void;
+  sortBy?: OrderSortKey;
+  onSortChange?: (next: OrderSortKey) => void;
   tableFooter?: React.ReactNode;
   testId?: string;
 }
@@ -135,6 +174,8 @@ export function OrdersWorkflowCard({
   onStageFilterChange,
   onlyInOfficeRemaining,
   onOnlyInOfficeRemainingChange,
+  sortBy,
+  onSortChange,
   tableFooter,
   testId = "orders-dashboard-panel",
 }: OrdersWorkflowCardProps): React.ReactElement {
@@ -147,6 +188,7 @@ export function OrdersWorkflowCard({
   const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>("all");
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
+  const [internalSortBy, setInternalSortBy] = React.useState<OrderSortKey>("order_desc");
   const [isScopeMenuOpen, setIsScopeMenuOpen] = React.useState(false);
   const scopeMenuRef = React.useRef<HTMLDivElement>(null);
 
@@ -165,6 +207,7 @@ export function OrdersWorkflowCard({
   const effectiveStageFilter = stageFilter !== undefined ? stageFilter : internalStageFilter;
   const effectiveOnlyInOffice =
     onlyInOfficeRemaining !== undefined ? onlyInOfficeRemaining : internalOnlyInOffice;
+  const effectiveSortBy: OrderSortKey = sortBy !== undefined ? sortBy : internalSortBy;
 
   React.useEffect(() => {
     if (!isScopeMenuOpen) return;
@@ -214,6 +257,15 @@ export function OrdersWorkflowCard({
       onOnlyInOfficeRemainingChange(next);
     } else {
       setInternalOnlyInOffice(next);
+    }
+  };
+
+  const handleColumnSortToggle = (descKey: OrderSortKey, ascKey: OrderSortKey) => {
+    const next: OrderSortKey = effectiveSortBy === descKey ? ascKey : descKey;
+    if (onSortChange) {
+      onSortChange(next);
+    } else {
+      setInternalSortBy(next);
     }
   };
 
@@ -299,18 +351,47 @@ export function OrdersWorkflowCard({
       return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
     });
 
-    if (effectiveOnlyInOffice) {
-      return [...list].sort(
-        (a, b) => getOrderOfficeRemaining(b).total - getOrderOfficeRemaining(a).total,
-      );
-    }
-    return list;
+    return [...list].sort((a, b) => {
+      if (effectiveSortBy === "order_asc") {
+        const diff = a.order_date.localeCompare(b.order_date);
+        return diff !== 0 ? diff : getOrderNumericId(a.order_number) - getOrderNumericId(b.order_number);
+      }
+      if (effectiveSortBy === "qty_desc") {
+        const diff = b.total_ordered_quantity - a.total_ordered_quantity;
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveSortBy === "qty_asc") {
+        const diff = a.total_ordered_quantity - b.total_ordered_quantity;
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveSortBy === "labour_assigned") {
+        const diff = hasOrderActiveLabour(b) - hasOrderActiveLabour(a);
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveSortBy === "labour_unassigned") {
+        const diff = hasOrderActiveLabour(a) - hasOrderActiveLabour(b);
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveSortBy === "dispatch_ready") {
+        const diff = hasOrderDispatchReady(b) - hasOrderDispatchReady(a);
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveSortBy === "dispatch_not_ready") {
+        const diff = hasOrderDispatchReady(a) - hasOrderDispatchReady(b);
+        return diff !== 0 ? diff : getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
+      }
+      if (effectiveOnlyInOffice) {
+        return getOrderOfficeRemaining(b).total - getOrderOfficeRemaining(a).total;
+      }
+      return 0;
+    });
   }, [
     orders,
     effectiveSearch,
     effectiveScope,
     effectiveStageFilter,
     effectiveOnlyInOffice,
+    effectiveSortBy,
     showClientColumn,
   ]);
 
@@ -543,14 +624,62 @@ export function OrdersWorkflowCard({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2.5 xl:px-4">Order #</TableHead>
+                  <TableHead className="px-2 xl:px-3">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSortToggle("order_desc", "order_asc")}
+                      title={
+                        effectiveSortBy === "order_asc"
+                          ? "Oldest to Latest (click for Latest to Oldest)"
+                          : "Latest to Oldest (click for Oldest to Latest)"
+                      }
+                      data-testid="sort-order-header"
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        effectiveSortBy === "order_asc" || effectiveSortBy === "order_desc"
+                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                      )}
+                    >
+                      <span>Order #</span>
+                      {effectiveSortBy === "order_asc" ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : effectiveSortBy === "order_desc" ? (
+                        <ArrowDown className="h-3 w-3" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TableHead>
                   {showClientColumn ? (
-                    <TableHead className="px-2.5 xl:px-3">Client</TableHead>
+                    <TableHead className="px-2 xl:px-2.5">Client</TableHead>
                   ) : null}
-                  <TableHead className="hidden px-2.5 md:table-cell xl:px-3">Items</TableHead>
-                  <TableHead className="px-2.5 text-right xl:px-3">Qty</TableHead>
-                  <TableHead className="hidden px-2.5 text-center sm:table-cell xl:px-3">Stage</TableHead>
-                  <TableHead className="px-2.5 text-left xl:px-3">
+                  <TableHead className="hidden px-2 md:table-cell xl:px-2.5">Items</TableHead>
+                  <TableHead className="px-2 text-right xl:px-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSortToggle("qty_desc", "qty_asc")}
+                      title="Sort by Qty (Most to Less / Less to Most)"
+                      data-testid="sort-qty-header"
+                      className={cn(
+                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        effectiveSortBy === "qty_desc" || effectiveSortBy === "qty_asc"
+                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                      )}
+                    >
+                      <span>Qty</span>
+                      {effectiveSortBy === "qty_asc" ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : effectiveSortBy === "qty_desc" ? (
+                        <ArrowDown className="h-3 w-3" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TableHead>
+                  <TableHead className="hidden px-2 text-center sm:table-cell xl:px-2.5">Stage</TableHead>
+                  <TableHead className="px-2 text-left xl:px-2.5">
                     <button
                       type="button"
                       onClick={toggleOnlyInOffice}
@@ -567,7 +696,54 @@ export function OrdersWorkflowCard({
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </TableHead>
-                  <TableHead className="px-2.5 text-right xl:px-4">Action</TableHead>
+                  <TableHead className="px-2 text-center xl:px-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSortToggle("labour_assigned", "labour_unassigned")}
+                      title="Sort by Assign Labour (Assigned / Not Assigned)"
+                      data-testid="sort-labour-header"
+                      className={cn(
+                        "inline-flex items-center justify-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        effectiveSortBy === "labour_assigned" ||
+                          effectiveSortBy === "labour_unassigned"
+                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                      )}
+                    >
+                      <span>Assign Labour</span>
+                      {effectiveSortBy === "labour_unassigned" ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : effectiveSortBy === "labour_assigned" ? (
+                        <ArrowDown className="h-3 w-3" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TableHead>
+                  <TableHead className="px-2 text-right xl:px-3">
+                    <button
+                      type="button"
+                      onClick={() => handleColumnSortToggle("dispatch_ready", "dispatch_not_ready")}
+                      title="Sort by Dispatch (Dispatch Ready / Not Ready)"
+                      data-testid="sort-dispatch-header"
+                      className={cn(
+                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        effectiveSortBy === "dispatch_ready" ||
+                          effectiveSortBy === "dispatch_not_ready"
+                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                      )}
+                    >
+                      <span>Dispatch</span>
+                      {effectiveSortBy === "dispatch_not_ready" ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : effectiveSortBy === "dispatch_ready" ? (
+                        <ArrowDown className="h-3 w-3" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -615,7 +791,7 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-2.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-4"
+                            className="px-2 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-3"
                           >
                             <span>{order.order_number}</span>
                           </TableCell>
@@ -624,12 +800,12 @@ export function OrdersWorkflowCard({
                         {showClientColumn && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-2.5 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-3"
+                            className="px-2 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-2.5"
                           >
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block max-w-[10rem] xl:max-w-[15rem] truncate hover:text-blue-600 hover:underline"
+                              className="block max-w-[8.5rem] xl:max-w-[11rem] 2xl:max-w-[15rem] truncate hover:text-blue-600 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -640,7 +816,7 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "hidden px-2.5 text-xs md:table-cell xl:px-3",
+                            "hidden px-2 text-xs md:table-cell xl:px-2.5",
                             item.category === "id_card"
                               ? "bg-sky-50/85 text-sky-950"
                               : "bg-violet-50/85 text-violet-950",
@@ -656,12 +832,12 @@ export function OrdersWorkflowCard({
                           </span>
                         </TableCell>
 
-                        <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-3">
+                        <TableCell className="px-2 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-2.5">
                           {item.ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
                         <TableCell
-                          className="hidden px-2.5 text-center whitespace-nowrap sm:table-cell xl:px-3"
+                          className="hidden px-2 text-center whitespace-nowrap sm:table-cell xl:px-2.5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <OrderStageDropdown
@@ -680,15 +856,15 @@ export function OrdersWorkflowCard({
                           />
                         </TableCell>
 
-                        <TableCell className="px-2.5 text-left whitespace-nowrap xl:px-3">
+                        <TableCell className="px-2 text-left whitespace-nowrap xl:px-2.5">
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-8 w-[6rem] items-center justify-center text-xs text-slate-400">
+                            <span className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center text-xs text-slate-400">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2.5 text-[0.78125rem] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 text-[0.78125rem] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -704,14 +880,14 @@ export function OrdersWorkflowCard({
                               }}
                               title="Click to dispatch remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[0.78125rem] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
                           ) : (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[0.78125rem] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -719,50 +895,62 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className="px-2.5 text-right whitespace-nowrap xl:px-4"
+                          className="px-2 text-center whitespace-nowrap xl:px-2.5"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {isLanyard ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={isLanyardFittingByLabourActive ? "outline" : "ghost"}
-                                disabled={!isLanyardFittingByLabourActive}
-                                onClick={() =>
-                                  setSendLabourTargetOrder({
-                                    id: order.id,
-                                    order_number: order.order_number,
-                                  })
-                                }
-                                title={
-                                  isLanyardFittingByLabourActive
-                                    ? "Send lanyards & fitting materials to labour"
-                                    : "Active when lanyards are At Fitting and assigned By Labour"
-                                }
-                                data-testid={`send-to-labour-btn-${order.order_number}`}
-                              >
-                                <HardHat className="h-3.5 w-3.5" />
-                                Send To Labour
-                              </Button>
-                            ) : null}
+                          {isLanyard ? (
                             <Button
                               type="button"
                               size="sm"
-                              variant={isDispatchActive ? "default" : "outline"}
-                              disabled={!isDispatchActive}
+                              variant={isLanyardFittingByLabourActive ? "default" : "outline"}
+                              disabled={!isLanyardFittingByLabourActive}
+                              className={
+                                isLanyardFittingByLabourActive
+                                  ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-700"
+                                  : "text-slate-400"
+                              }
                               onClick={() =>
-                                setDispatchTargetOrder({
+                                setSendLabourTargetOrder({
                                   id: order.id,
                                   order_number: order.order_number,
                                 })
                               }
-                              data-testid={`dispatch-order-btn-${order.order_number}-${item.category}`}
+                              title={
+                                isLanyardFittingByLabourActive
+                                  ? "Send lanyards & fitting materials to labour"
+                                  : "Active when lanyards are At Fitting and assigned By Labour"
+                              }
+                              data-testid={`send-to-labour-btn-${order.order_number}`}
                             >
-                              <PackageCheck className="h-3.5 w-3.5" />
-                              Dispatch
+                              <HardHat className="h-3.5 w-3.5" />
+                              Send To Labour
                             </Button>
-                          </div>
+                          ) : (
+                            <span className="text-xs text-slate-300">—</span>
+                          )}
+                        </TableCell>
+
+                        <TableCell
+                          className="px-2 text-right whitespace-nowrap xl:px-3"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isDispatchActive ? "default" : "outline"}
+                            disabled={!isDispatchActive}
+                            className={!isDispatchActive ? "text-slate-400" : undefined}
+                            onClick={() =>
+                              setDispatchTargetOrder({
+                                id: order.id,
+                                order_number: order.order_number,
+                              })
+                            }
+                            data-testid={`dispatch-order-btn-${order.order_number}-${item.category}`}
+                          >
+                            <PackageCheck className="h-3.5 w-3.5" />
+                            Dispatch
+                          </Button>
                         </TableCell>
                       </TableRow>
                     );

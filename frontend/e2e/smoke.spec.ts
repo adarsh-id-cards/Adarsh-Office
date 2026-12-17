@@ -107,8 +107,10 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Labour Fitting/i);
     await page.getByTestId("stage-open-send-labour-btn").click();
 
-    // Verify Send To Labour drawer opens directly (and button on row is also enabled)
-    await expect(page.getByTestId(`send-to-labour-btn-${orderNumber}`)).toBeEnabled();
+    // Verify Send To Labour drawer opens directly (and button on row is enabled with amber active color)
+    const activeLabourRowBtn = page.getByTestId(`send-to-labour-btn-${orderNumber}`);
+    await expect(activeLabourRowBtn).toBeEnabled();
+    await expect(activeLabourRowBtn).toHaveClass(/bg-amber-600/);
 
     // Verify Step 1 (Assign Fitting Labour: Single / Split Between Labours)
     await expect(page.getByTestId("labour-step-assign")).toBeVisible();
@@ -150,6 +152,18 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`dispatch-order-btn-${orderNumber}-lanyard`).click();
     await page.getByTestId("dispatch-drawer-send-all-btn").click();
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
+
+    // 6b. Verify single-click column header sorting (Order #, Qty, Assign Labour, Dispatch)
+    for (const sortBtnId of [
+      "sort-order-header",
+      "sort-qty-header",
+      "sort-labour-header",
+      "sort-dispatch-header",
+      "sort-order-header",
+    ]) {
+      await page.getByTestId(sortBtnId).click();
+      await page.waitForLoadState("networkidle");
+    }
 
     // 7. Verify all application routes render cleanly at 1280px & 1000px with no errors or horizontal overflow
     for (const vp of [
@@ -194,6 +208,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
     // Restore 1280x800 and sign out cleanly
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForLoadState("networkidle");
     await page.getByTestId("user-profile-menu-trigger").click();
     await page.getByTestId("logout-button").click();
     await expect(page).toHaveURL(/\/login$/);

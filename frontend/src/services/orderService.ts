@@ -14,12 +14,23 @@ import type {
   PendingInOfficeSummaryResponse,
 } from "@/types/orders";
 
+export type OrderSortKey =
+  | "order_desc"
+  | "order_asc"
+  | "qty_desc"
+  | "qty_asc"
+  | "labour_assigned"
+  | "labour_unassigned"
+  | "dispatch_ready"
+  | "dispatch_not_ready";
+
 export interface OrderListFilterParams {
   search?: string;
   client?: string;
   status?: OrderStatus | "active" | "";
   stage?: OrderStageKey | "";
   in_office?: boolean;
+  ordering?: OrderSortKey;
   order_type?: OrderType | "";
   date_from?: string;
   date_to?: string;
@@ -35,6 +46,7 @@ export const orderService = {
     if (params?.status) searchParams.set("status", params.status);
     if (params?.stage) searchParams.set("stage", params.stage);
     if (params?.in_office) searchParams.set("in_office", "1");
+    if (params?.ordering) searchParams.set("ordering", params.ordering);
     if (params?.order_type) searchParams.set("order_type", params.order_type);
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);

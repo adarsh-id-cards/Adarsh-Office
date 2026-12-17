@@ -28,7 +28,6 @@ import {
 import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
-import { OrderStageDrawer } from "@/modules/orders/OrderStageDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
 import type { OrderListItem, OrderListSummaryItem } from "@/types/orders";
@@ -157,10 +156,6 @@ export function OrdersWorkflowCard({
     order_number: string;
   } | null>(null);
   const [sendLabourTargetOrder, setSendLabourTargetOrder] = React.useState<{
-    id: string;
-    order_number: string;
-  } | null>(null);
-  const [stageTargetOrder, setStageTargetOrder] = React.useState<{
     id: string;
     order_number: string;
   } | null>(null);
@@ -612,14 +607,8 @@ export function OrdersWorkflowCard({
                     return (
                       <TableRow
                         key={`${order.id}-${item.id}`}
-                        onClick={() =>
-                          setStageTargetOrder({
-                            id: order.id,
-                            order_number: order.order_number,
-                          })
-                        }
                         className={cn(
-                          "cursor-pointer transition-colors hover:bg-slate-50/90",
+                          "transition-colors hover:bg-slate-50/90",
                           !isFirstRow && "bg-slate-50/35 hover:bg-slate-100/60",
                         )}
                       >
@@ -628,19 +617,7 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 sm:px-4"
                           >
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setStageTargetOrder({
-                                  id: order.id,
-                                  order_number: order.order_number,
-                                });
-                              }}
-                              className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 rounded-[3px]"
-                            >
-                              {order.order_number}
-                            </button>
+                            <span>{order.order_number}</span>
                           </TableCell>
                         ) : null}
 
@@ -816,14 +793,6 @@ export function OrdersWorkflowCard({
         orderNumber={sendLabourTargetOrder?.order_number}
         onOpenChange={(open) => {
           if (!open) setSendLabourTargetOrder(null);
-        }}
-      />
-
-      <OrderStageDrawer
-        orderId={stageTargetOrder?.id ?? null}
-        orderNumber={stageTargetOrder?.order_number}
-        onOpenChange={(open) => {
-          if (!open) setStageTargetOrder(null);
         }}
       />
     </>

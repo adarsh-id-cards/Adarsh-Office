@@ -5,14 +5,11 @@ import { apiRequest } from "@/services/apiClient";
 import type { PaginatedResponse } from "@/types/api";
 import type {
   CreateOrderPayload,
-  CreateReplacementOrderPayload,
   OrderDetailRecord,
   OrderItemRecord,
-  OrderItemReplacementSummary,
   OrderListItem,
   OrderStageKey,
   OrderStatus,
-  OrderStatusHistoryRecord,
   OrderType,
   PendingInOfficeSummaryResponse,
 } from "@/types/orders";
@@ -20,8 +17,9 @@ import type {
 export interface OrderListFilterParams {
   search?: string;
   client?: string;
-  status?: OrderStatus | "";
+  status?: OrderStatus | "active" | "";
   stage?: OrderStageKey | "";
+  in_office?: boolean;
   order_type?: OrderType | "";
   date_from?: string;
   date_to?: string;
@@ -36,6 +34,7 @@ export const orderService = {
     if (params?.client) searchParams.set("client", params.client);
     if (params?.status) searchParams.set("status", params.status);
     if (params?.stage) searchParams.set("stage", params.stage);
+    if (params?.in_office) searchParams.set("in_office", "1");
     if (params?.order_type) searchParams.set("order_type", params.order_type);
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);
@@ -59,69 +58,6 @@ export const orderService = {
     return apiRequest<OrderDetailRecord>("/orders/", {
       method: "POST",
       body: payload,
-    });
-  },
-
-  async updateOrder(
-    orderId: string,
-    payload: { order_date?: string; expected_completion_date?: string | null; notes?: string },
-  ): Promise<OrderDetailRecord> {
-    return apiRequest<OrderDetailRecord>(`/orders/${orderId}/`, {
-      method: "PATCH",
-      body: payload,
-    });
-  },
-
-  async confirmOrder(orderId: string, reason = "Order confirmed."): Promise<OrderDetailRecord> {
-    return apiRequest<OrderDetailRecord>(`/orders/${orderId}/confirm/`, {
-      method: "POST",
-      body: { reason },
-    });
-  },
-
-  async cancelOrder(orderId: string, reason: string): Promise<OrderDetailRecord> {
-    return apiRequest<OrderDetailRecord>(`/orders/${orderId}/cancel/`, {
-      method: "POST",
-      body: { reason },
-    });
-  },
-
-  async transitionOrderStatus(
-    orderId: string,
-    status: OrderStatus,
-    reason = "",
-  ): Promise<OrderDetailRecord> {
-    return apiRequest<OrderDetailRecord>(`/orders/${orderId}/transition/`, {
-      method: "POST",
-      body: { status, reason },
-    });
-  },
-
-  async getOrderHistory(orderId: string): Promise<OrderStatusHistoryRecord[]> {
-    return apiRequest<OrderStatusHistoryRecord[]>(`/orders/${orderId}/history/`, {
-      method: "GET",
-    });
-  },
-
-  async createReplacementOrder(
-    originalOrderId: string,
-    payload: CreateReplacementOrderPayload,
-  ): Promise<OrderDetailRecord> {
-    return apiRequest<OrderDetailRecord>(`/orders/${originalOrderId}/replacements/`, {
-      method: "POST",
-      body: payload,
-    });
-  },
-
-  async listOrderReplacements(originalOrderId: string): Promise<OrderListItem[]> {
-    return apiRequest<OrderListItem[]>(`/orders/${originalOrderId}/replacements/`, {
-      method: "GET",
-    });
-  },
-
-  async listOrderItemReplacements(orderItemId: string): Promise<OrderItemReplacementSummary[]> {
-    return apiRequest<OrderItemReplacementSummary[]>(`/order-items/${orderItemId}/replacements/`, {
-      method: "GET",
     });
   },
 

@@ -90,6 +90,11 @@ export interface OrdersWorkflowCardProps {
   title?: string;
   orders: OrderListItem[];
   totalCount?: number;
+  scopeTotals?: {
+    all: number;
+    active: number;
+    completed: number;
+  };
   isLoading: boolean;
   isError: boolean;
   errorMessage?: string;
@@ -114,6 +119,7 @@ export function OrdersWorkflowCard({
   title,
   orders,
   totalCount,
+  scopeTotals,
   isLoading,
   isError,
   errorMessage = "Unable to load orders.",
@@ -233,6 +239,12 @@ export function OrdersWorkflowCard({
     }
   };
 
+  const hasActiveFilters =
+    effectiveScope !== "all" ||
+    effectiveSearch.trim().length > 0 ||
+    effectiveStageFilter !== "all" ||
+    effectiveOnlyInOffice;
+
   const scopeCounts = React.useMemo(() => {
     let active = 0;
     let completed = 0;
@@ -242,11 +254,11 @@ export function OrdersWorkflowCard({
       else if (order.status !== "cancelled") active += 1;
     }
     return {
-      all: totalCount ?? orders.length,
-      active,
-      completed,
+      all: scopeTotals?.all ?? totalCount ?? orders.length,
+      active: scopeTotals?.active ?? active,
+      completed: scopeTotals?.completed ?? completed,
     };
-  }, [orders, totalCount]);
+  }, [orders, scopeTotals, totalCount]);
 
   const officeTotals = React.useMemo(() => {
     return orders.reduce(
@@ -316,12 +328,11 @@ export function OrdersWorkflowCard({
           ? title
           : "All Orders";
   const scopeDisplayCount =
-    effectiveScope === "all" &&
-    effectiveSearch.trim().length === 0 &&
-    effectiveStageFilter === "all" &&
-    !effectiveOnlyInOffice
-      ? (totalCount ?? filteredOrders.length)
-      : filteredOrders.length;
+    totalCount !== undefined
+      ? totalCount
+      : effectiveScope === "all" && !hasActiveFilters
+        ? orders.length
+        : filteredOrders.length;
 
   return (
     <>
@@ -432,7 +443,7 @@ export function OrdersWorkflowCard({
               </div>
             ) : null}
 
-            {canViewOrders && orders.length > 0 ? (
+            {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
               <div className="min-w-[180px] flex-1">
                 <SearchInput
                   value={effectiveSearch}
@@ -449,7 +460,7 @@ export function OrdersWorkflowCard({
               <div className="flex-1" />
             )}
 
-            {canViewOrders && orders.length > 0 ? (
+            {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
               <div className="w-36 shrink-0 sm:w-40">
                 <Select
                   value={effectiveStageFilter}
@@ -502,23 +513,25 @@ export function OrdersWorkflowCard({
             <div className="py-12 text-center">
               <FileSpreadsheet className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-2 text-sm font-medium text-slate-700">
-                {orders.length === 0 ? "No orders placed yet" : "No matching orders"}
+                {orders.length === 0 && !hasActiveFilters
+                  ? "No orders placed yet"
+                  : "No matching orders"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {orders.length === 0
+                {orders.length === 0 && !hasActiveFilters
                   ? "Create a new order to begin operations."
                   : effectiveOnlyInOffice
                     ? "No ready/dispatched orders currently have items remaining in office."
                     : "Try clearing the search or stage filter."}
               </p>
-              {orders.length === 0 && canManageOrders ? (
+              {orders.length === 0 && !hasActiveFilters && canManageOrders ? (
                 <div className="mt-4">
                   <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
                     <FilePlus2 className="h-3.5 w-3.5" />
                     Create Order
                   </Button>
                 </div>
-              ) : orders.length > 0 ? (
+              ) : hasActiveFilters ? (
                 <div className="mt-3">
                   <Button size="sm" variant="outline" onClick={handleResetFilters}>
                     Reset Filters

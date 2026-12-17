@@ -327,27 +327,6 @@ export interface CreateOrderPayload {
   items: CreateOrderItemInput[];
 }
 
-export interface CreateReplacementItemInput {
-  original_item: string;
-  item_name?: string;
-  ordered_quantity: number;
-  replacement_reason: ReplacementReason;
-  replacement_reason_notes?: string;
-  surplus_pool_id?: string | null;
-  allocate_from_surplus_quantity?: number;
-  notes?: string;
-}
-
-export interface CreateReplacementOrderPayload {
-  client_id?: string | null;
-  order_date?: string;
-  expected_completion_date?: string | null;
-  status?: "draft" | "confirmed";
-  notes?: string;
-  idempotency_key?: string;
-  items: CreateReplacementItemInput[];
-}
-
 export interface PendingOrderSummaryItem {
   id: string;
   item_name: string;
@@ -389,6 +368,11 @@ export interface PendingInOfficeSummaryResponse {
   total_remaining_quantity: number;
   total_id_card_remaining: number;
   total_lanyard_remaining: number;
+  office_ready_totals?: {
+    total: number;
+    id_cards: number;
+    lanyards: number;
+  };
   client_count: number;
   order_count: number;
   clients: PendingClientRemainingSummary[];

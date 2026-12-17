@@ -1,13 +1,19 @@
 import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, FileSpreadsheet, Printer } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { orderService } from "@/services/orderService";
 import { clientService } from "@/services/clientService";
 import { productionService } from "@/services/productionService";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  InfiniteScrollSentinel,
+  getNextPaginatedPage,
+} from "@/components/shared/InfiniteScrollSentinel";
 import { OrdersWorkflowCard, type OrderScopeFilter } from "@/modules/orders/OrdersWorkflowCard";
+import type { OrderStageKey } from "@/types/orders";
 
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
@@ -18,6 +24,7 @@ export function DashboardPage(): React.ReactElement {
   const canViewProduction = hasPermission("production.view");
 
   const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
+  const debouncedSearch = useDebouncedValue(orderSearch.trim(), 220);
   const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("all");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
@@ -42,10 +49,43 @@ export function DashboardPage(): React.ReactElement {
     isLoading: isOrdersLoading,
     isError: isOrdersError,
     refetch: refetchOrders,
-  } = useQuery({
-    queryKey: ["orders", "dashboard-recent"],
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: [
+      "orders",
+      "dashboard-recent",
+      {
+        search: debouncedSearch,
+        scope: orderScope,
+        stage: orderStageFilter,
+        inOffice: onlyInOfficeRemaining,
+      },
+    ],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) =>
+      (await orderService.listOrders({
+        search: debouncedSearch || undefined,
+        status: orderScope === "all" ? undefined : orderScope,
+        stage:
+          orderStageFilter !== "all" ? (orderStageFilter as OrderStageKey) : undefined,
+        in_office: onlyInOfficeRemaining || undefined,
+        page: pageParam,
+        page_size: 50,
+      })) ?? { count: 0, next: null, previous: null, page_size: 50, results: [] },
+    getNextPageParam: getNextPaginatedPage,
+    enabled: canViewOrders,
+    staleTime: 30_000,
+  });
+
+  const { data: allOrdersCountData } = useQuery({
+    queryKey: ["orders", "dashboard-all-count"],
     queryFn: async () =>
-      (await orderService.listOrders({ page_size: 100 })) ?? { count: 0, results: [] },
+      (await orderService.listOrders({ page_size: 1 })) ?? {
+        count: 0,
+        results: [],
+      },
     enabled: canViewOrders,
     staleTime: 30_000,
   });
@@ -90,12 +130,16 @@ export function DashboardPage(): React.ReactElement {
     staleTime: 30_000,
   });
 
-  const allOrders = ordersData?.results || [];
-  const totalOrdersCount = ordersData?.count ?? allOrders.length;
+  const loadedOrders = React.useMemo(
+    () => ordersData?.pages.flatMap((p) => p?.results ?? []) ?? [],
+    [ordersData],
+  );
+  const filteredTotalCount = ordersData?.pages[0]?.count ?? loadedOrders.length;
+  const totalOrdersCount = allOrdersCountData?.count ?? filteredTotalCount;
   const completedOrdersCount =
-    completedOrdersData?.count ?? allOrders.filter((o) => o.status === "completed").length;
+    completedOrdersData?.count ?? loadedOrders.filter((o) => o.status === "completed").length;
   const cancelledOrdersCount =
-    cancelledOrdersData?.count ?? allOrders.filter((o) => o.status === "cancelled").length;
+    cancelledOrdersData?.count ?? loadedOrders.filter((o) => o.status === "cancelled").length;
   const activeOrdersCount = Math.max(
     0,
     totalOrdersCount - completedOrdersCount - cancelledOrdersCount,
@@ -239,7 +283,13 @@ export function DashboardPage(): React.ReactElement {
       {/* Combined Orders + Remaining in Office Table */}
       <OrdersWorkflowCard
         title="Orders"
-        orders={allOrders}
+        orders={loadedOrders}
+        totalCount={filteredTotalCount}
+        scopeTotals={{
+          all: totalOrdersCount,
+          active: activeOrdersCount,
+          completed: completedOrdersCount,
+        }}
         isLoading={isOrdersLoading}
         isError={isOrdersError}
         onRetry={() => void refetchOrders()}
@@ -254,6 +304,15 @@ export function DashboardPage(): React.ReactElement {
         onlyInOfficeRemaining={onlyInOfficeRemaining}
         onOnlyInOfficeRemainingChange={setOnlyInOfficeRemaining}
         testId="orders-dashboard-panel"
+        tableFooter={
+          <InfiniteScrollSentinel
+            hasNextPage={Boolean(hasNextPage)}
+            isFetchingNextPage={isFetchingNextPage}
+            onLoadMore={() => void fetchNextPage()}
+            totalCount={filteredTotalCount}
+            loadedCount={loadedOrders.length}
+          />
+        }
       />
     </div>
   );

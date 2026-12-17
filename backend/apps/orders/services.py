@@ -860,6 +860,9 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         )
 
     clients_list: list[dict[str, Any]] = []
+    ready_total = 0
+    ready_id_cards = 0
+    ready_lanyards = 0
     for client_entry in clients_map.values():
         orders_map = client_entry.pop("orders_map")
         sorted_orders = sorted(
@@ -868,6 +871,29 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         )
         client_entry["orders"] = sorted_orders
         clients_list.append(client_entry)
+
+    # Compute office-ready totals (items ready for dispatch or already partially dispatched)
+    ready_items_qs = (
+        OrderItem.objects.select_related("order", "production_job")
+        .exclude(order__status__in=[OrderStatus.CANCELLED, OrderStatus.DRAFT])
+        .filter(ordered_quantity__gt=F("dispatched_quantity"))
+    )
+    for ritem in ready_items_qs:
+        rem = max(0, ritem.ordered_quantity - ritem.dispatched_quantity)
+        if rem <= 0:
+            continue
+        pjob = getattr(ritem, "production_job", None)
+        is_ready = bool(
+            (pjob is not None and (pjob.is_ready_for_dispatch or pjob.is_production_completed))
+            or ritem.order.status == OrderStatus.PARTIALLY_COMPLETED
+        )
+        if not is_ready:
+            continue
+        ready_total += rem
+        if ritem.category == ItemCategory.ID_CARD:
+            ready_id_cards += rem
+        elif ritem.category == ItemCategory.LANYARD:
+            ready_lanyards += rem
 
     clients_list.sort(
         key=lambda c: (
@@ -881,6 +907,11 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         "total_remaining_quantity": total_remaining,
         "total_id_card_remaining": total_id_cards,
         "total_lanyard_remaining": total_lanyards,
+        "office_ready_totals": {
+            "total": ready_total,
+            "id_cards": ready_id_cards,
+            "lanyards": ready_lanyards,
+        },
         "client_count": len(clients_list),
         "order_count": len(order_ids_seen),
         "clients": clients_list,

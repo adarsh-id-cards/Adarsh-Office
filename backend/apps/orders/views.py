@@ -2,7 +2,7 @@
 import uuid
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
+from django.db.models import Count, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -163,7 +163,25 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
 
     status_param = (params.get("status") or "").strip()
     if status_param:
-        queryset = queryset.filter(status=status_param)
+        if status_param == "active":
+            queryset = queryset.exclude(status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
+        else:
+            queryset = queryset.filter(status=status_param)
+
+    in_office_param = (params.get("in_office") or "").strip().lower()
+    if in_office_param in {"1", "true", "yes"}:
+        queryset = (
+            queryset.exclude(status__in=[OrderStatus.DRAFT, OrderStatus.CANCELLED])
+            .filter(
+                Q(items__ordered_quantity__gt=F("items__dispatched_quantity"))
+                & (
+                    Q(items__production_job__is_ready_for_dispatch=True)
+                    | Q(items__production_job__is_production_completed=True)
+                    | Q(status=OrderStatus.PARTIALLY_COMPLETED)
+                )
+            )
+            .distinct()
+        )
 
     stage_param = (params.get("stage") or "").strip()
     if stage_param:

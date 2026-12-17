@@ -1208,3 +1208,75 @@ class TestOrdersAndReplacements:
             format="json",
         )
         assert blocked_cancel.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_status_active_in_office_filter_and_pending_summary_office_ready_totals(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        res = self.api.post(
+            order_url,
+            {
+                "client_name": "Scale Filter School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 100,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    },
+                    {
+                        "item_name": "Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 120,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert res.status_code == status.HTTP_201_CREATED
+        order = res.json()
+        card_item = next(it for it in order["items"] if it["category"] == "id_card")
+        card_job_id = card_item["production_job"]["id"]
+
+        # Move ID cards only through printing -> making -> ready_to_dispatch
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/printing/status/",
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/printing/status/",
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/making/",
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        # Partially dispatch 30 cards -> 70 left in office
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": card_item["id"]}),
+            {"dispatched_quantity": 30},
+            format="json",
+        )
+
+        # Check status=active returns the order cleanly
+        active_res = self.api.get(f"{order_url}?status=active")
+        assert active_res.status_code == status.HTTP_200_OK
+        active_ids = {o["id"] for o in active_res.json()["results"]}
+        assert order["id"] in active_ids
+
+        # Check in_office=1 returns the order cleanly (no FieldError / NameError)
+        office_res = self.api.get(f"{order_url}?in_office=1")
+        assert office_res.status_code == status.HTTP_200_OK
+        office_ids = {o["id"] for o in office_res.json()["results"]}
+        assert order["id"] in office_ids
+
+        # Check pending-summary office_ready_totals reflects ready ID Cards remaining
+        summary_res = self.api.get(reverse("v1:order-pending-summary"))
+        assert summary_res.status_code == status.HTTP_200_OK
+        totals = summary_res.json()["office_ready_totals"]
+        assert totals["id_cards"] >= 70
+        assert totals["total"] == totals["id_cards"] + totals["lanyards"]

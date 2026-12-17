@@ -285,7 +285,10 @@ export function OrderStageDropdown({
   const printingStatusMutation = useMutation({
     mutationFn: (status: "not_started" | "in_progress" | "completed") =>
       productionService.updatePrintingStatus(activeJobId, status),
-    onSuccess: () => {
+    onSuccess: (updatedJob) => {
+      if (activeJobId && updatedJob) {
+        queryClient.setQueryData(["production", "job", activeJobId], updatedJob);
+      }
       setLocalError(null);
       setPendingUndo(null);
       invalidateAll();
@@ -305,7 +308,10 @@ export function OrderStageDropdown({
         making_status: payload.making_status,
         making_labourer: payload.making_labourer,
       }),
-    onSuccess: (_data, vars) => {
+    onSuccess: (updatedJob, vars) => {
+      if (activeJobId && updatedJob) {
+        queryClient.setQueryData(["production", "job", activeJobId], updatedJob);
+      }
       setLocalError(null);
       setPendingUndo(null);
       invalidateAll();

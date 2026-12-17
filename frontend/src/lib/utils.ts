@@ -68,30 +68,3 @@ export function formatElapsedDuration(
   const remHours = hours % 24;
   return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
 }
-
-export function getOrderStageBadgeVariant(
-  stageKey: string | undefined,
-  fallbackStatus?: string,
-): "default" | "neutral" | "success" | "warning" | "destructive" {
-  switch (stageKey) {
-    case "completed":
-    case "ready_to_dispatch":
-      return "success";
-    case "in_printing":
-    case "in_making":
-      return "default";
-    case "partial_dispatch":
-      return "warning";
-    case "cancelled":
-      return "destructive";
-    case "in_queue":
-    case "draft":
-      return "neutral";
-    default:
-      if (fallbackStatus === "completed") return "success";
-      if (fallbackStatus === "cancelled") return "destructive";
-      if (fallbackStatus === "partially_completed") return "warning";
-      if (fallbackStatus === "confirmed" || fallbackStatus === "in_progress") return "default";
-      return "neutral";
-  }
-}

@@ -20,7 +20,6 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/FormField";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
-import { getOrderOfficeRemaining } from "@/modules/orders/OrdersWorkflowCard";
 
 export function TopHeader(): React.ReactElement {
   const navigate = useNavigate();
@@ -57,29 +56,27 @@ export function TopHeader(): React.ReactElement {
   const canViewOrders = hasPermission("orders.view");
   const canManageClients = hasPermission("clients.manage");
 
-  const { data: ordersData } = useQuery({
-    queryKey: ["orders", "dashboard-recent"],
-    queryFn: async () =>
-      (await orderService.listOrders({ page_size: 100 })) ?? { count: 0, results: [] },
+  const { data: pendingSummary } = useQuery({
+    queryKey: ["orders", "pending-summary"],
+    queryFn: () => orderService.getPendingSummary(),
     enabled: Boolean(user && canViewOrders),
     staleTime: 30_000,
   });
 
   const officeTotals = React.useMemo(() => {
-    const list = ordersData?.results || [];
-    return list.reduce(
-      (acc, order) => {
-        const office = getOrderOfficeRemaining(order);
-        if (!office.eligible) return acc;
-        return {
-          total: acc.total + office.total,
-          idCards: acc.idCards + office.idCards,
-          lanyards: acc.lanyards + office.lanyards,
-        };
-      },
-      { total: 0, idCards: 0, lanyards: 0 },
-    );
-  }, [ordersData]);
+    if (pendingSummary?.office_ready_totals) {
+      return {
+        total: pendingSummary.office_ready_totals.total,
+        idCards: pendingSummary.office_ready_totals.id_cards,
+        lanyards: pendingSummary.office_ready_totals.lanyards,
+      };
+    }
+    return {
+      total: pendingSummary?.total_remaining_quantity ?? 0,
+      idCards: pendingSummary?.total_id_card_remaining ?? 0,
+      lanyards: pendingSummary?.total_lanyard_remaining ?? 0,
+    };
+  }, [pendingSummary]);
 
   const createClientMutation = useMutation({
     mutationFn: (name: string) => clientService.createClient({ name }),

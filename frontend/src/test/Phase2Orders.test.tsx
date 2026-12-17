@@ -43,15 +43,8 @@ vi.mock("@/services/orderService", () => ({
     listOrders: vi.fn(),
     getOrder: vi.fn(),
     createOrder: vi.fn(),
-    updateOrder: vi.fn(),
-    confirmOrder: vi.fn(),
-    cancelOrder: vi.fn(),
-    transitionOrderStatus: vi.fn(),
-    getOrderHistory: vi.fn(),
-    createReplacementOrder: vi.fn(),
-    listOrderReplacements: vi.fn(),
-    listOrderItemReplacements: vi.fn(),
     updateOrderItemQuantities: vi.fn(),
+    getPendingSummary: vi.fn(),
   },
 }));
 
@@ -296,6 +289,15 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     vi.resetAllMocks();
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockWorkerUser);
     vi.mocked(catalogService.getCatalogOverview).mockResolvedValue(mockCatalog);
+    vi.mocked(orderService.getPendingSummary).mockResolvedValue({
+      total_remaining_quantity: 0,
+      total_id_card_remaining: 0,
+      total_lanyard_remaining: 0,
+      office_ready_totals: { total: 0, id_cards: 0, lanyards: 0 },
+      client_count: 0,
+      order_count: 0,
+      clients: [],
+    });
     vi.mocked(clientService.listClients).mockResolvedValue({
       count: 0,
       next: null,

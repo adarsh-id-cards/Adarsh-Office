@@ -96,6 +96,8 @@ export function OverlaySurface({
       const isTopMost = !topDialog || topDialog.contains(panel) || topDialog === panel;
       if (!isTopMost) return;
 
+      if (event.defaultPrevented) return;
+
       if (event.key === "Escape") {
         if (!preventCloseRef.current) {
           onOpenChangeRef.current(false);

@@ -687,6 +687,13 @@ export function OrderCreateForm({
                   value={clientSearchText}
                   onChange={(e) => handleClientInputChange(e.target.value)}
                   onFocus={() => setIsDropdownOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && isDropdownOpen) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDropdownOpen(false);
+                    }
+                  }}
                   placeholder="Type client name (e.g. ABC Public School)..."
                   autoComplete="off"
                   required

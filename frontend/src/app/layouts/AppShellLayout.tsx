@@ -9,8 +9,8 @@ export function AppShellLayout(): React.ReactElement {
       <SidebarNav />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopHeader />
-        <main className="flex-1 overflow-y-auto p-2.5 sm:p-3.5">
-          <div className="w-full">
+        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2.5 sm:p-3.5">
+          <div className="w-full min-w-0">
             <Outlet />
           </div>
         </main>

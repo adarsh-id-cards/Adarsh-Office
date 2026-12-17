@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
+import { OverflowChipsPopover } from "@/components/shared/OverflowChipsPopover";
 import type { LabourerActiveJobSummary, LabourerRecord } from "@/types/labour";
 
 export function LabourPage(): React.ReactElement {
@@ -268,7 +269,7 @@ export function LabourPage(): React.ReactElement {
                           <span className="text-xs text-slate-400">—</span>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {activeJobs.map((aj) => (
+                            {activeJobs.slice(0, 3).map((aj) => (
                               <Link
                                 key={aj.assignment_id}
                                 to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
@@ -279,14 +280,40 @@ export function LabourPage(): React.ReactElement {
                                 {aj.order_number}
                               </Link>
                             ))}
+                            {activeJobs.length > 3 ? (
+                              <OverflowChipsPopover
+                                remainingCount={activeJobs.length - 3}
+                                title={`More Orders (${activeJobs.length - 3})`}
+                                triggerLabel={`Show ${activeJobs.length - 3} more assigned orders`}
+                                testId={`labour-orders-more-${lab.id}`}
+                              >
+                                {(close) =>
+                                  activeJobs.slice(3).map((aj) => (
+                                    <Link
+                                      key={aj.assignment_id}
+                                      to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
+                                      onClick={() => close()}
+                                      className="flex items-center justify-between rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs hover:border-blue-300 hover:bg-blue-50"
+                                    >
+                                      <span className="font-semibold text-blue-600 tabular-nums">
+                                        {aj.order_number}
+                                      </span>
+                                      <span className="truncate pl-2 text-[11px] text-slate-500">
+                                        {aj.assigned_quantity.toLocaleString("en-IN")} pcs
+                                      </span>
+                                    </Link>
+                                  ))
+                                }
+                              </OverflowChipsPopover>
+                            ) : null}
                           </div>
                         )}
                       </TableCell>
 
                       <TableCell className="px-3 align-middle">
                         {lowMaterials.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {lowMaterials.map((b) => (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {lowMaterials.slice(0, 3).map((b) => (
                               <button
                                 key={b.key}
                                 type="button"
@@ -305,13 +332,53 @@ export function LabourPage(): React.ReactElement {
                                 title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
                                 className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11.5px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
                               >
-                                <Layers className="h-3 w-3 text-amber-700" />
+                                <Layers className="h-3 w-3 shrink-0 text-amber-700" />
                                 <span className="font-semibold text-amber-900">
                                   Need +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
                                 </span>
                                 <span className="text-amber-800">{b.name}</span>
                               </button>
                             ))}
+                            {lowMaterials.length > 3 ? (
+                              <OverflowChipsPopover
+                                remainingCount={lowMaterials.length - 3}
+                                title={`More Raw Materials (${lowMaterials.length - 3})`}
+                                triggerLabel={`Show ${lowMaterials.length - 3} more fitting materials`}
+                                testId={`labour-materials-more-${lab.id}`}
+                              >
+                                {(close) =>
+                                  lowMaterials.slice(3).map((b) => (
+                                    <button
+                                      key={b.key}
+                                      type="button"
+                                      onClick={() => {
+                                        close();
+                                        setMaterialTarget({
+                                          labourer: lab,
+                                          prefill: {
+                                            materialName: b.name,
+                                            unit: b.unit,
+                                            quantity: b.more_to_give_quantity,
+                                            transactionType: "given",
+                                          },
+                                        });
+                                      }}
+                                      className="flex w-full items-center justify-between gap-2 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left text-[11.5px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
+                                    >
+                                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                                        <Layers className="h-3 w-3 shrink-0 text-amber-700" />
+                                        <span className="truncate font-medium text-amber-900">
+                                          {b.name}
+                                        </span>
+                                      </span>
+                                      <span className="shrink-0 font-semibold text-amber-900">
+                                        +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
+                                      </span>
+                                    </button>
+                                  ))
+                                }
+                              </OverflowChipsPopover>
+                            ) : null}
                           </div>
                         ) : activeJobs.length > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700">

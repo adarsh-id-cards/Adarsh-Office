@@ -7,7 +7,7 @@ import { orderService } from "@/services/orderService";
 import { clientService } from "@/services/clientService";
 import { productionService } from "@/services/productionService";
 import { Card, CardContent } from "@/components/ui/card";
-import { OrdersWorkflowCard } from "@/modules/orders/OrdersWorkflowCard";
+import { OrdersWorkflowCard, type OrderScopeFilter } from "@/modules/orders/OrdersWorkflowCard";
 
 export function DashboardPage(): React.ReactElement {
   const { hasPermission } = useAuth();
@@ -18,6 +18,7 @@ export function DashboardPage(): React.ReactElement {
   const canViewProduction = hasPermission("production.view");
 
   const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
+  const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("all");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
     () => searchParams.get("inOffice") === "1",
@@ -120,7 +121,8 @@ export function DashboardPage(): React.ReactElement {
           type="button"
           onClick={() => {
             setOnlyInOfficeRemaining(false);
-            setOrderStageFilter("active");
+            setOrderStageFilter("all");
+            setOrderScope("active");
           }}
           className="block w-full rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
         >
@@ -206,7 +208,8 @@ export function DashboardPage(): React.ReactElement {
           type="button"
           onClick={() => {
             setOnlyInOfficeRemaining(false);
-            setOrderStageFilter("completed");
+            setOrderStageFilter("all");
+            setOrderScope("completed");
           }}
           className="block w-full rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
         >
@@ -244,6 +247,8 @@ export function DashboardPage(): React.ReactElement {
         searchValue={orderSearch}
         onSearchChange={setOrderSearch}
         onClearSearch={handleClearSearch}
+        orderScope={orderScope}
+        onOrderScopeChange={setOrderScope}
         stageFilter={orderStageFilter}
         onStageFilterChange={setOrderStageFilter}
         onlyInOfficeRemaining={onlyInOfficeRemaining}

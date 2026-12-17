@@ -1,9 +1,19 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpDown, FilePlus2, FileSpreadsheet, HardHat, PackageCheck } from "lucide-react";
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  CreditCard,
+  FilePlus2,
+  FileSpreadsheet,
+  HardHat,
+  PackageCheck,
+  Tag,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -74,6 +84,8 @@ export function getOrderOfficeRemaining(order: OrderListItem): {
   return { eligible, total, idCards, lanyards };
 }
 
+export type OrderScopeFilter = "all" | "active" | "completed";
+
 export interface OrdersWorkflowCardProps {
   title?: string;
   orders: OrderListItem[];
@@ -88,6 +100,8 @@ export interface OrdersWorkflowCardProps {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   onClearSearch?: () => void;
+  orderScope?: OrderScopeFilter;
+  onOrderScopeChange?: (scope: OrderScopeFilter) => void;
   stageFilter?: string;
   onStageFilterChange?: (value: string) => void;
   onlyInOfficeRemaining?: boolean;
@@ -97,7 +111,7 @@ export interface OrdersWorkflowCardProps {
 }
 
 export function OrdersWorkflowCard({
-  title = "Orders",
+  title,
   orders,
   totalCount,
   isLoading,
@@ -110,6 +124,8 @@ export function OrdersWorkflowCard({
   searchValue,
   onSearchChange,
   onClearSearch,
+  orderScope,
+  onOrderScopeChange,
   stageFilter,
   onStageFilterChange,
   onlyInOfficeRemaining,
@@ -123,8 +139,11 @@ export function OrdersWorkflowCard({
   const canManageProduction = hasPermission("production.manage");
 
   const [internalSearch, setInternalSearch] = React.useState("");
+  const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>("all");
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
+  const [isScopeMenuOpen, setIsScopeMenuOpen] = React.useState(false);
+  const scopeMenuRef = React.useRef<HTMLDivElement>(null);
 
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
   const [dispatchTargetOrder, setDispatchTargetOrder] = React.useState<{
@@ -141,9 +160,36 @@ export function OrdersWorkflowCard({
   } | null>(null);
 
   const effectiveSearch = searchValue !== undefined ? searchValue : internalSearch;
+  const effectiveScope = orderScope !== undefined ? orderScope : internalScope;
   const effectiveStageFilter = stageFilter !== undefined ? stageFilter : internalStageFilter;
   const effectiveOnlyInOffice =
     onlyInOfficeRemaining !== undefined ? onlyInOfficeRemaining : internalOnlyInOffice;
+
+  React.useEffect(() => {
+    if (!isScopeMenuOpen) return;
+    const onDocDown = (event: MouseEvent) => {
+      if (scopeMenuRef.current && !scopeMenuRef.current.contains(event.target as Node)) {
+        setIsScopeMenuOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsScopeMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [isScopeMenuOpen]);
+
+  const setScopeValue = (scope: OrderScopeFilter) => {
+    if (onOrderScopeChange) {
+      onOrderScopeChange(scope);
+    } else {
+      setInternalScope(scope);
+    }
+  };
 
   const setSearch = (value: string) => {
     if (onSearchChange) {
@@ -178,6 +224,7 @@ export function OrdersWorkflowCard({
   const handleResetFilters = () => {
     setSearch("");
     onClearSearch?.();
+    setScopeValue("all");
     setStageFilterValue("all");
     if (onOnlyInOfficeRemainingChange) {
       onOnlyInOfficeRemainingChange(false);
@@ -185,6 +232,21 @@ export function OrdersWorkflowCard({
       setInternalOnlyInOffice(false);
     }
   };
+
+  const scopeCounts = React.useMemo(() => {
+    let active = 0;
+    let completed = 0;
+    for (const order of orders) {
+      const isDone = order.status === "completed" || order.stage_key === "completed";
+      if (isDone) completed += 1;
+      else if (order.status !== "cancelled") active += 1;
+    }
+    return {
+      all: totalCount ?? orders.length,
+      active,
+      completed,
+    };
+  }, [orders, totalCount]);
 
   const officeTotals = React.useMemo(() => {
     return orders.reduce(
@@ -204,12 +266,18 @@ export function OrdersWorkflowCard({
   const filteredOrders = React.useMemo(() => {
     const query = effectiveSearch.trim().toLowerCase();
     const list = orders.filter((order) => {
+      const isCompletedOrder = order.status === "completed" || order.stage_key === "completed";
+      if (effectiveScope === "active") {
+        if (isCompletedOrder || order.status === "cancelled") return false;
+      } else if (effectiveScope === "completed") {
+        if (!isCompletedOrder) return false;
+      }
       if (effectiveOnlyInOffice) {
         const office = getOrderOfficeRemaining(order);
         if (!office.eligible || office.total <= 0) return false;
       }
       if (effectiveStageFilter === "active") {
-        if (order.status === "completed" || order.status === "cancelled") return false;
+        if (isCompletedOrder || order.status === "cancelled") return false;
       } else if (effectiveStageFilter !== "all") {
         const hasItemStage = (order.items_summary || []).some(
           (it) => getItemStageMeta(order, it).stageKey === effectiveStageFilter,
@@ -230,14 +298,30 @@ export function OrdersWorkflowCard({
       );
     }
     return list;
-  }, [orders, effectiveSearch, effectiveStageFilter, effectiveOnlyInOffice, showClientColumn]);
+  }, [
+    orders,
+    effectiveSearch,
+    effectiveScope,
+    effectiveStageFilter,
+    effectiveOnlyInOffice,
+    showClientColumn,
+  ]);
 
-  const hasActiveFilters =
-    effectiveSearch.trim().length > 0 ||
-    effectiveStageFilter !== "all" ||
-    effectiveOnlyInOffice;
-
-  const displayCount = hasActiveFilters ? filteredOrders.length : (totalCount ?? filteredOrders.length);
+  const scopeButtonLabel =
+    effectiveScope === "active"
+      ? "Active Orders"
+      : effectiveScope === "completed"
+        ? "Completed Orders"
+        : title && title !== "Orders"
+          ? title
+          : "All Orders";
+  const scopeDisplayCount =
+    effectiveScope === "all" &&
+    effectiveSearch.trim().length === 0 &&
+    effectiveStageFilter === "all" &&
+    !effectiveOnlyInOffice
+      ? (totalCount ?? filteredOrders.length)
+      : filteredOrders.length;
 
   return (
     <>
@@ -247,12 +331,83 @@ export function OrdersWorkflowCard({
       >
         <CardHeader className="shrink-0 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex shrink-0 items-center gap-1.5 pr-1">
-              <CardTitle className="text-[15px] font-semibold text-slate-900">{title}</CardTitle>
-              {canViewOrders ? (
-                <span className="text-xs font-medium text-slate-500 tabular-nums">
-                  ({displayCount})
-                </span>
+            <div className="relative shrink-0" ref={scopeMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsScopeMenuOpen((prev) => !prev)}
+                data-testid="orders-scope-btn"
+                aria-haspopup="menu"
+                aria-expanded={isScopeMenuOpen}
+                className={cn(
+                  "inline-flex h-9 items-center gap-2 rounded-[4px] border bg-white px-3 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                  effectiveScope === "all"
+                    ? "border-slate-300"
+                    : "border-blue-300 bg-blue-50/60 text-blue-800 hover:bg-blue-50",
+                )}
+              >
+                <span>{scopeButtonLabel}</span>
+                {canViewOrders ? (
+                  <span className="rounded-[3px] bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                    {scopeDisplayCount}
+                  </span>
+                ) : null}
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 text-slate-400 transition-transform duration-150",
+                    isScopeMenuOpen && "rotate-180 text-slate-600",
+                  )}
+                />
+              </button>
+
+              {isScopeMenuOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Filter orders scope"
+                  data-testid="orders-scope-menu"
+                  className="absolute left-0 z-30 mt-1.5 w-52 rounded-[6px] border border-slate-200 bg-white p-1 shadow-lg"
+                >
+                  {(
+                    [
+                      { key: "all", label: "All Orders", count: scopeCounts.all },
+                      { key: "active", label: "Active Orders", count: scopeCounts.active },
+                      { key: "completed", label: "Completed Orders", count: scopeCounts.completed },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = effectiveScope === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        data-testid={`orders-scope-opt-${opt.key}`}
+                        onClick={() => {
+                          setScopeValue(opt.key);
+                          setIsScopeMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors",
+                          selected
+                            ? "bg-blue-50 font-semibold text-blue-700"
+                            : "font-medium text-slate-700 hover:bg-slate-100",
+                        )}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Check
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              selected ? "opacity-100 text-blue-600" : "opacity-0",
+                            )}
+                          />
+                          {opt.label}
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                          {opt.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               ) : null}
             </div>
 
@@ -303,7 +458,6 @@ export function OrdersWorkflowCard({
                   aria-label="Filter orders by stage"
                 >
                   <option value="all">All Stages</option>
-                  <option value="active">Active</option>
                   <option value="in_queue">In Queue</option>
                   <option value="in_printing">In Printing</option>
                   <option value="in_making">At Fitting</option>
@@ -493,8 +647,23 @@ export function OrdersWorkflowCard({
                           </TableCell>
                         ) : null}
 
-                        <TableCell className="hidden px-3 text-xs text-slate-700 md:table-cell">
-                          <span className="font-medium text-slate-800">{item.item_name}</span>
+                        <TableCell
+                          data-testid={`item-category-cell-${order.order_number}-${item.category}`}
+                          className={cn(
+                            "hidden px-3 text-xs md:table-cell",
+                            item.category === "id_card"
+                              ? "bg-sky-50/85 text-sky-950"
+                              : "bg-violet-50/85 text-violet-950",
+                          )}
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            {item.category === "id_card" ? (
+                              <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+                            ) : (
+                              <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                            )}
+                            <span>{item.item_name}</span>
+                          </span>
                         </TableCell>
 
                         <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">

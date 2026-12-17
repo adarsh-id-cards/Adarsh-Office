@@ -27,6 +27,7 @@ import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
+import { OverflowChipsPopover } from "@/components/shared/OverflowChipsPopover";
 import { formatDateTimeIST, formatShortDate } from "@/lib/utils";
 
 export function ClientsListPage(): React.ReactElement {
@@ -242,14 +243,46 @@ export function ClientsListPage(): React.ReactElement {
                                 {ord.order_number}
                               </Link>
                             ))}
-                            {client.order_count > 3 ? (
-                              <Link
-                                to={`/clients/${client.id}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-[11px] font-medium text-slate-500 hover:text-slate-700"
+                            {client.recent_orders.length > 3 || client.order_count > 3 ? (
+                              <OverflowChipsPopover
+                                remainingCount={Math.max(
+                                  client.recent_orders.length - 3,
+                                  client.order_count - 3,
+                                )}
+                                title={`More Orders (${Math.max(
+                                  client.recent_orders.length - 3,
+                                  client.order_count - 3,
+                                )})`}
+                                triggerLabel={`Show more orders for ${client.name}`}
+                                testId={`client-orders-more-${client.id}`}
                               >
-                                +{client.order_count - 3}
-                              </Link>
+                                {(close) => (
+                                  <>
+                                    {client.recent_orders!.slice(3).map((ord) => (
+                                      <Link
+                                        key={ord.id}
+                                        to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
+                                        onClick={() => close()}
+                                        className="flex items-center justify-between rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
+                                      >
+                                        <span>{ord.order_number}</span>
+                                        <span className="text-[11px] font-normal text-slate-500">
+                                          Open order
+                                        </span>
+                                      </Link>
+                                    ))}
+                                    {client.order_count > client.recent_orders!.length ? (
+                                      <Link
+                                        to={`/clients/${client.id}`}
+                                        onClick={() => close()}
+                                        className="rounded-[4px] border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-center text-xs font-medium text-blue-700 hover:bg-blue-100"
+                                      >
+                                        View all {client.order_count} orders in Profile
+                                      </Link>
+                                    ) : null}
+                                  </>
+                                )}
+                              </OverflowChipsPopover>
                             ) : null}
                           </div>
                         ) : (

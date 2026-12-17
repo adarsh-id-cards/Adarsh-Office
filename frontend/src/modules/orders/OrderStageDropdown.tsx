@@ -196,12 +196,14 @@ interface OrderStageDropdownProps {
   order: OrderListItem;
   item: OrderListSummaryItem;
   canManage: boolean;
+  onOpenSendToLabour?: () => void;
 }
 
 export function OrderStageDropdown({
   order,
   item,
   canManage,
+  onOpenSendToLabour,
 }: OrderStageDropdownProps): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
@@ -209,6 +211,7 @@ export function OrderStageDropdown({
   const [isOpen, setIsOpen] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = React.useState<PendingUndoAction>(null);
+  const [labourCompleteWarning, setLabourCompleteWarning] = React.useState(false);
 
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -356,11 +359,10 @@ export function OrderStageDropdown({
     item.ordered_quantity > 0 && item.dispatched_quantity >= item.ordered_quantity;
   const alreadyDispatchedAny = item.dispatched_quantity > 0;
 
-  // For Lanyard Fitting: choose In Office or By Labour (+ assign via Send To Labour) before Ready to Dispatch.
-  // For ID Card Making: internal office making directly confirms Ready to Dispatch once Printed.
-  const isFittingAssignedReady = isLanyard
-    ? makingLocation === "in_office" || (makingLocation === "by_labour" && hasAnyLabourAssigned)
-    : true;
+  // For Lanyard Fitting: By Labour must first be marked received/complete via Send To Labour drawer;
+  // In Office fitting can confirm Ready to Dispatch directly once Assigned.
+  const requiresLabourDrawerCompletion =
+    isLanyard && isPrintingDone && !isMakingDone && makingLocation === "by_labour";
 
   const isBusy = printingStatusMutation.isPending || makingMutation.isPending;
   const canEdit = canManage && order.status !== "cancelled" && order.status !== "draft";
@@ -379,6 +381,7 @@ export function OrderStageDropdown({
         onClick={() => {
           setLocalError(null);
           setPendingUndo(null);
+          setLabourCompleteWarning(false);
           setIsOpen((prev) => !prev);
         }}
         title={stageMeta.title || "Click to select stage"}
@@ -449,6 +452,51 @@ export function OrderStageDropdown({
                 </p>
               ) : (
                 <div className="space-y-1">
+                  {labourCompleteWarning ? (
+                    <div
+                      data-testid="stage-labour-complete-warning"
+                      role="alert"
+                      className="mb-2 rounded-[5px] border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="font-semibold text-amber-950">
+                            Complete Labour Fitting First
+                          </p>
+                          <p className="leading-relaxed text-amber-900">
+                            This order is in By Labour fitting. First mark it received / completed
+                            from the Send To Labour drawer (step before Ready to Dispatch).
+                          </p>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setLabourCompleteWarning(false)}
+                              data-testid="stage-labour-warning-dismiss-btn"
+                              className="rounded-[4px] border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              OK
+                            </button>
+                            {onOpenSendToLabour ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLabourCompleteWarning(false);
+                                  setIsOpen(false);
+                                  onOpenSendToLabour();
+                                }}
+                                data-testid="stage-open-send-labour-btn"
+                                className="rounded-[4px] bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                              >
+                                Open Send To Labour
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
                   {pendingUndo ? (
                     <div
                       data-testid="stage-undo-warning"
@@ -569,14 +617,14 @@ export function OrderStageDropdown({
                               ? "Card printed — in office making"
                               : "Moves ID Card from Printing to Making"
                             : isPrintingDone
-                              ? isFittingAssignedReady
-                                ? makingLocation === "by_labour"
-                                  ? makingLabourerName
-                                    ? `By Labour (${makingLabourerName})`
-                                    : `By Labour (${(liveJob?.making_assignments ?? summaryJob?.making_assignments ?? []).filter((a) => Boolean(a.labourer)).length || "Split"})`
-                                  : "Fitting In Office"
+                              ? makingLocation === "in_office"
+                                ? "Fitting In Office"
                                 : makingLocation === "by_labour"
-                                  ? "By Labour — click Send To Labour"
+                                  ? hasAnyLabourAssigned
+                                    ? makingLabourerName
+                                      ? `By Labour (${makingLabourerName})`
+                                      : `By Labour (${(liveJob?.making_assignments ?? summaryJob?.making_assignments ?? []).filter((a) => Boolean(a.labourer)).length || "Split"})`
+                                    : "By Labour — click Send To Labour"
                                   : "Choose Fitting: In Office or By Labour"
                               : "Moves Lanyard from Printing to Fitting"
                     }
@@ -612,9 +660,11 @@ export function OrderStageDropdown({
                           disabled={!canEdit || isBusy}
                           onClick={() => {
                             if (makingLocation === "by_labour") {
+                              setLabourCompleteWarning(false);
                               setPendingUndo({ kind: "switch_to_office" });
                               return;
                             }
+                            setLabourCompleteWarning(false);
                             setPendingUndo(null);
                             makingMutation.mutate({
                               making_location: "in_office",
@@ -671,7 +721,10 @@ export function OrderStageDropdown({
                       isBusy ||
                       alreadyDispatchedAny ||
                       !isPrintingDone ||
-                      (!isMakingDone && isLanyard && !isFittingAssignedReady)
+                      (!isMakingDone &&
+                        isLanyard &&
+                        makingLocation !== "in_office" &&
+                        makingLocation !== "by_labour")
                     }
                     label="3. Ready to Dispatch"
                     hint={
@@ -679,24 +732,29 @@ export function OrderStageDropdown({
                         ? isLanyard
                           ? "Move to At Fitting first"
                           : "Move to Making first"
-                        : isLanyard && !isMakingDone && !isFittingAssignedReady
-                          ? makingLocation === "by_labour"
-                            ? "Use Send To Labour button first"
-                            : "Assign In Office or By Labour first"
-                          : isMakingDone
-                            ? alreadyDispatchedAny
-                              ? "Dispatched items already recorded"
-                              : "Confirmed done — click to undo"
-                            : isLanyard
-                              ? "Confirm fitting is done"
-                              : "Confirm card making is done"
+                        : requiresLabourDrawerCompletion
+                          ? "First mark complete in Send To Labour drawer"
+                          : isLanyard && !isMakingDone && makingLocation !== "in_office"
+                            ? "Assign In Office or By Labour first"
+                            : isMakingDone
+                              ? alreadyDispatchedAny
+                                ? "Dispatched items already recorded"
+                                : "Confirmed done — click to undo"
+                              : isLanyard
+                                ? "Confirm fitting is done"
+                                : "Confirm card making is done"
                     }
                     testId="stage-check-making-done"
                     onToggle={() => {
                       if (isMakingDone) {
+                        setLabourCompleteWarning(false);
                         setPendingUndo({ kind: "undo_ready" });
+                      } else if (requiresLabourDrawerCompletion) {
+                        setPendingUndo(null);
+                        setLabourCompleteWarning(true);
                       } else {
                         setPendingUndo(null);
+                        setLabourCompleteWarning(false);
                         makingMutation.mutate({
                           making_location: isLanyard ? makingLocation || "in_office" : "in_office",
                           making_status: "completed",

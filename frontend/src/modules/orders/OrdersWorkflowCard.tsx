@@ -691,6 +691,15 @@ export function OrdersWorkflowCard({
                             order={order}
                             item={item}
                             canManage={canManageProduction || canManageOrders}
+                            onOpenSendToLabour={
+                              isLanyard
+                                ? () =>
+                                    setSendLabourTargetOrder({
+                                      id: order.id,
+                                      order_number: order.order_number,
+                                    })
+                                : undefined
+                            }
                           />
                         </TableCell>
 

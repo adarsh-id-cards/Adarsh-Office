@@ -64,11 +64,18 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("stage-check-making").click();
     await expect(page.getByTestId("stage-assign-box")).toBeVisible();
     await page.getByTestId("stage-assign-labour-btn").click();
+    await expect(page.getByTestId(`stage-dropdown-${orderNumber}-lanyard`)).toBeHidden();
 
-    // Verify Send To Labour button becomes active
-    const sendLabourBtn = page.getByTestId(`send-to-labour-btn-${orderNumber}`);
-    await expect(sendLabourBtn).toBeEnabled();
-    await sendLabourBtn.click();
+    // Verify trying to mark Ready to Dispatch directly while assigned By Labour stops with a warning
+    await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
+    await expect(page.getByTestId(`stage-dropdown-${orderNumber}-lanyard`)).toBeVisible();
+    await page.getByTestId("stage-check-making-done").click();
+    await expect(page.getByTestId("stage-labour-complete-warning")).toBeVisible();
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Labour Fitting/i);
+    await page.getByTestId("stage-open-send-labour-btn").click();
+
+    // Verify Send To Labour drawer opens directly (and button on row is also enabled)
+    await expect(page.getByTestId(`send-to-labour-btn-${orderNumber}`)).toBeEnabled();
 
     // Verify Step 1 (Assign Fitting Labour: Single / Split Between Labours)
     await expect(page.getByTestId("labour-step-assign")).toBeVisible();

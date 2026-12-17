@@ -45,6 +45,39 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     // 4. Create Lanyard Order via New Order Drawer directly from Dashboard
     await page.getByTestId("qa-new-order").click();
     await page.getByLabel(/Client Name/i).fill(clientName);
+
+    // Verify bottom Lanyard Holder Select flips upward when space below is tight,
+    // ID Card Holder & Lanyard Holder stay independent, and Manage Holder lists & removes options
+    const lanyardHolderTrigger = page.locator("#lanyard-holder-custom-trigger");
+    await lanyardHolderTrigger.scrollIntoViewIfNeeded();
+    await lanyardHolderTrigger.click();
+    const listbox = page.locator('[role="listbox"]');
+    await expect(listbox).toBeVisible();
+    await expect(listbox).toHaveAttribute("data-direction", "up");
+    await page.keyboard.press("Escape");
+
+    // Pick a holder on ID Card only -> Lanyard Holder stays empty
+    const firstHolderValue = await page
+      .locator("#card-holder option")
+      .nth(1)
+      .getAttribute("value");
+    if (firstHolderValue) {
+      await page.locator("#card-holder").selectOption(firstHolderValue);
+      await expect(page.locator("#lanyard-holder")).toHaveValue("");
+    }
+
+    // Open Holder Manager drawer, verify existing options shown, add & remove a temporary holder
+    await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
+    await expect(page.getByText(/Existing Holder/i)).toBeVisible();
+    const tempHolderName = `Temp Holder ${suffix}`;
+    await page.locator("#new-catalog-option-name").fill(tempHolderName);
+    await page.getByTestId("save-catalog-option-btn").click();
+    // Reopen Manage Holder, locate the temporary holder & remove it cleanly
+    await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
+    await page.getByRole("button", { name: `Remove ${tempHolderName}` }).click();
+    await expect(page.getByRole("button", { name: `Remove ${tempHolderName}` })).toBeHidden();
+    await page.getByRole("button", { name: /^Done$/i }).click();
+
     await page.getByTestId("lanyard-qty-input").fill("150");
     await page.locator("#lanyard-size").selectOption({ label: "16 mm" });
     await page.getByTestId("submit-create-order-btn").click();

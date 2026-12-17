@@ -2,6 +2,7 @@
 import uuid
 
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
 from rest_framework import generics, permissions, status
 from rest_framework.request import Request
@@ -150,3 +151,24 @@ class AccessoryCatalogListAPIView(generics.ListAPIView):
         if applicable_to and applicable_to != "both":
             queryset = queryset.filter(applicable_to__in=[applicable_to, "both"])
         return queryset
+
+
+class CatalogOptionDetailAPIView(APIView):
+    """Archive/remove a catalog specification option (`DELETE /api/v1/catalog/{id}/`)."""
+
+    permission_classes = [permissions.IsAuthenticated, HasModulePermission]
+    required_permission = "orders.manage"
+
+    def delete(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        option = get_object_or_404(CatalogOption.objects.active(), pk=pk)
+        option.archive(user=request.user, reason="Removed from catalog options list.")
+        record_audit_log(
+            action="catalog_option_removed",
+            module="orders",
+            summary=f"Removed {option.get_category_display()} option '{option.name}'.",
+            actor=request.user,
+            target_type="CatalogOption",
+            target_id=str(option.id),
+            request=request,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)

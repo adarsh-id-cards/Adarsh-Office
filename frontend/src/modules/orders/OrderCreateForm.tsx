@@ -9,6 +9,7 @@ import {
   Plus,
   Ribbon,
   Save,
+  Trash2,
   UserPlus,
 } from "lucide-react";
 import { catalogService } from "@/services/catalogService";
@@ -35,7 +36,7 @@ import type {
 const CATALOG_CATEGORY_TITLES: Record<CatalogCategory, string> = {
   card_type: "Card Type",
   lanyard_size: "Lanyard Size",
-  holder: "ID Card Holder",
+  holder: "Holder",
   hook: "Lanyard Hook / Fitting",
   accessory: "Additional Accessory",
 };
@@ -280,20 +281,6 @@ export function OrderCreateForm({
     setSelectedParentOrderId("");
   };
 
-  const syncHolderSelection = (optId: string | null) => {
-    const req = optId ? "required" : "not_required";
-    setCardState((prev) => ({
-      ...prev,
-      holder_option: optId,
-      holder_requirement: req,
-    }));
-    setLanyardState((prev) => ({
-      ...prev,
-      holder_option: optId,
-      holder_requirement: req,
-    }));
-  };
-
   const updateSlot = (slot: FormSlot, updater: (prev: DraftSlotState) => DraftSlotState) => {
     if (slot === "id_card") {
       setCardState(updater);
@@ -301,6 +288,63 @@ export function OrderCreateForm({
       setLanyardState(updater);
     }
   };
+
+  const existingCatalogOptionsForModal = React.useMemo(() => {
+    if (!catalog || !catalogModal) return [];
+    switch (catalogModal.category) {
+      case "holder":
+        return catalog.holders;
+      case "lanyard_size":
+        return catalog.lanyard_sizes;
+      case "hook":
+        return catalog.hooks;
+      case "card_type":
+        return catalog.card_types;
+      case "accessory":
+        return catalog.accessories;
+      default:
+        return [];
+    }
+  }, [catalog, catalogModal]);
+
+  const deleteCatalogOptionMutation = useMutation({
+    mutationFn: (optionId: string) => catalogService.deleteOption(optionId),
+    onSuccess: (_res, removedId) => {
+      void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
+      setCardState((prev) => {
+        if (prev.holder_option === removedId) {
+          return { ...prev, holder_option: null, holder_requirement: "not_required" };
+        }
+        return prev;
+      });
+      setLanyardState((prev) => {
+        if (prev.holder_option === removedId) {
+          return { ...prev, holder_option: null, holder_requirement: "not_required" };
+        }
+        if (prev.hook_option === removedId) {
+          return { ...prev, hook_option: null, hook_requirement: "not_required" };
+        }
+        if (prev.lanyard_size_option === removedId) {
+          const fallbackSize =
+            (catalog?.lanyard_sizes || []).find((s) => s.id !== removedId)?.id || null;
+          return { ...prev, lanyard_size_option: fallbackSize };
+        }
+        return prev;
+      });
+      addToast({
+        title: "Option Removed",
+        description: "Removed from active dropdown choices.",
+        variant: "default",
+      });
+    },
+    onError: (err) => {
+      setNewOptionError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not remove option.",
+      );
+    },
+  });
 
   const createCatalogOptionMutation = useMutation({
     mutationFn: () => {
@@ -329,27 +373,29 @@ export function OrderCreateForm({
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
       if (catalogModal) {
-        if (created.category === "holder") {
-          syncHolderSelection(created.id);
-        } else {
-          updateSlot(catalogModal.slot, (prev) => {
-            switch (created.category) {
-              case "card_type":
-                return { ...prev, card_type_option: created.id };
-              case "lanyard_size":
-                return { ...prev, lanyard_size_option: created.id };
-              case "hook":
-                return {
-                  ...prev,
-                  hook_requirement: "required",
-                  hook_option: created.id,
-                  attachment_party: "completed_by_adarsh",
-                };
-              default:
-                return prev;
-            }
-          });
-        }
+        updateSlot(catalogModal.slot, (prev) => {
+          switch (created.category) {
+            case "holder":
+              return {
+                ...prev,
+                holder_requirement: "required",
+                holder_option: created.id,
+              };
+            case "card_type":
+              return { ...prev, card_type_option: created.id };
+            case "lanyard_size":
+              return { ...prev, lanyard_size_option: created.id };
+            case "hook":
+              return {
+                ...prev,
+                hook_requirement: "required",
+                hook_option: created.id,
+                attachment_party: "completed_by_adarsh",
+              };
+            default:
+              return prev;
+          }
+        });
       }
       addToast({
         title: `${created.name} Added`,
@@ -952,7 +998,14 @@ export function OrderCreateForm({
                   <Select
                     id="card-holder"
                     value={cardState.holder_option || ""}
-                    onChange={(e) => syncHolderSelection(e.target.value || null)}
+                    onChange={(e) => {
+                      const optId = e.target.value || null;
+                      setCardState((prev) => ({
+                        ...prev,
+                        holder_option: optId,
+                        holder_requirement: optId ? "required" : "not_required",
+                      }));
+                    }}
                   >
                     <option value="">— No Holder —</option>
                     {(catalog?.holders || []).map((h) => (
@@ -1098,7 +1151,14 @@ export function OrderCreateForm({
                   <Select
                     id="lanyard-holder"
                     value={lanyardState.holder_option || ""}
-                    onChange={(e) => syncHolderSelection(e.target.value || null)}
+                    onChange={(e) => {
+                      const optId = e.target.value || null;
+                      setLanyardState((prev) => ({
+                        ...prev,
+                        holder_option: optId,
+                        holder_requirement: optId ? "required" : "not_required",
+                      }));
+                    }}
                   >
                     <option value="">— No Holder —</option>
                     {(catalog?.holders || []).map((h) => (
@@ -1152,82 +1212,138 @@ export function OrderCreateForm({
         ) : null}
       </form>
 
-      {/* Quick Add Custom Catalog Option Drawer */}
+      {/* Quick Add / Manage Custom Catalog Option Drawer */}
       <Drawer
         open={Boolean(catalogModal)}
         onOpenChange={(open) => {
           if (!open) setCatalogModal(null);
         }}
-        title={catalogModal ? `Add ${catalogModal.categoryLabel}` : "Add Catalog Option"}
+        title={catalogModal ? `Manage ${catalogModal.categoryLabel}` : "Catalog Options"}
         size="sm"
       >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setNewOptionError(null);
-            createCatalogOptionMutation.mutate();
-          }}
-          className="space-y-4"
-        >
-          {newOptionError ? (
-            <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{newOptionError}</span>
-            </div>
-          ) : null}
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setNewOptionError(null);
+              createCatalogOptionMutation.mutate();
+            }}
+            className="space-y-3.5 rounded-[6px] border border-slate-200 bg-slate-50/50 p-3"
+          >
+            {newOptionError ? (
+              <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{newOptionError}</span>
+              </div>
+            ) : null}
 
-          <FormField id="new-catalog-option-name" label="Option Name" required>
-            <Input
-              id="new-catalog-option-name"
-              value={newOptionName}
-              onChange={(e) => setNewOptionName(e.target.value)}
-              placeholder={
-                catalogModal?.category === "lanyard_size"
-                  ? "e.g. 25 mm"
-                  : catalogModal?.category === "hook"
-                    ? "e.g. Carabiner Metal Hook"
-                    : catalogModal?.category === "holder"
-                      ? "e.g. Waterproof Zipper Pouch"
-                      : "Enter option name..."
-              }
-              required
-            />
-          </FormField>
-
-          {catalogModal?.category === "lanyard_size" ? (
-            <FormField
-              id="new-catalog-batch-cap"
-              label="Pieces Per Batch"
-              hint="e.g. 30 for 16 mm, 25 for 20 mm."
-            >
+            <FormField id="new-catalog-option-name" label="Add New Option" required>
               <Input
-                id="new-catalog-batch-cap"
-                type="number"
-                min={1}
-                max={500}
-                value={newBatchCapacity}
-                onChange={(e) => setNewBatchCapacity(e.target.value)}
+                id="new-catalog-option-name"
+                value={newOptionName}
+                onChange={(e) => setNewOptionName(e.target.value)}
+                placeholder={
+                  catalogModal?.category === "lanyard_size"
+                    ? "e.g. 25 mm"
+                    : catalogModal?.category === "hook"
+                      ? "e.g. Carabiner Metal Hook"
+                      : catalogModal?.category === "holder"
+                        ? "e.g. Waterproof Zipper Pouch"
+                        : "Enter option name..."
+                }
+                required
               />
             </FormField>
-          ) : null}
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
+            {catalogModal?.category === "lanyard_size" ? (
+              <FormField
+                id="new-catalog-batch-cap"
+                label="Pieces Per Batch"
+                hint="e.g. 30 for 16 mm, 25 for 20 mm."
+              >
+                <Input
+                  id="new-catalog-batch-cap"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={newBatchCapacity}
+                  onChange={(e) => setNewBatchCapacity(e.target.value)}
+                />
+              </FormField>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={createCatalogOptionMutation.isPending || !newOptionName.trim()}
+                data-testid="save-catalog-option-btn"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {createCatalogOptionMutation.isPending ? "Saving..." : "Add Option"}
+              </Button>
+            </div>
+          </form>
+
+          {/* Existing Options List — Keep or Remove */}
+          <div className="rounded-[6px] border border-slate-200 bg-white">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-3 py-2">
+              <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
+                Existing {catalogModal?.categoryLabel || "Options"} (
+                {existingCatalogOptionsForModal.length})
+              </span>
+            </div>
+            {existingCatalogOptionsForModal.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-slate-400">
+                No existing options in this category.
+              </p>
+            ) : (
+              <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
+                {existingCatalogOptionsForModal.map((opt) => (
+                  <li
+                    key={opt.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50/60"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-slate-800">{opt.name}</span>
+                      {opt.batch_capacity ? (
+                        <span className="text-[0.6875rem] text-slate-500">
+                          {opt.batch_capacity} pcs/batch
+                        </span>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={deleteCatalogOptionMutation.isPending}
+                      onClick={() => {
+                        setNewOptionError(null);
+                        deleteCatalogOptionMutation.mutate(opt.id);
+                      }}
+                      title={`Remove ${opt.name}`}
+                      aria-label={`Remove ${opt.name}`}
+                      data-testid={`remove-catalog-opt-${opt.id}`}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 text-[0.6875rem] font-medium text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex justify-end border-t border-slate-100 pt-3">
             <Button
               type="button"
               variant="outline"
               onClick={() => setCatalogModal(null)}
               disabled={createCatalogOptionMutation.isPending}
             >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={createCatalogOptionMutation.isPending || !newOptionName.trim()}
-            >
-              {createCatalogOptionMutation.isPending ? "Saving..." : "Save Option"}
+              Done
             </Button>
           </div>
-        </form>
+        </div>
       </Drawer>
     </>
   );

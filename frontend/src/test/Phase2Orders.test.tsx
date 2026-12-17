@@ -25,6 +25,8 @@ vi.mock("@/services/authService", () => ({
 vi.mock("@/services/catalogService", () => ({
   catalogService: {
     getCatalogOverview: vi.fn(),
+    createOption: vi.fn(),
+    deleteOption: vi.fn(),
   },
 }));
 
@@ -367,6 +369,19 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     // Verify Lanyard specific fields (Lanyard Size, Hook) rendered
     expect(screen.getByLabelText(/Lanyard Size/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Hook$/i)).toBeInTheDocument();
+
+    // Verify ID Card Holder and Lanyard Holder are independent (disconnected)
+    const cardHolderSelect = screen.getByTestId("id-card-form-section").querySelector("#card-holder") as HTMLSelectElement;
+    const lanyardHolderSelect = screen.getByTestId("lanyard-form-section").querySelector("#lanyard-holder") as HTMLSelectElement;
+    await user.selectOptions(cardHolderSelect, "cccc3333-0000-0000-0000-000000000001");
+    expect(cardHolderSelect.value).toBe("cccc3333-0000-0000-0000-000000000001");
+    expect(lanyardHolderSelect.value).toBe("");
+
+    // Open Holder Manage drawer -> shows existing holders & remove button
+    const cardAddHolderBtn = screen.getByTestId("id-card-form-section").querySelector('button[class*="text-blue-700"]') as HTMLButtonElement;
+    await user.click(cardAddHolderBtn);
+    expect(await screen.findByTestId("remove-catalog-opt-cccc3333-0000-0000-0000-000000000001")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Done$/i }));
 
     // Submit the order
     await user.click(screen.getByTestId("submit-create-order-btn"));

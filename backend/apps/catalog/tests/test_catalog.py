@@ -50,6 +50,14 @@ class TestCatalogEndpoints:
         assert self.api.get(reverse("v1:catalog-lanyard-sizes")).status_code == status.HTTP_200_OK
         assert self.api.get(reverse("v1:catalog-accessories")).status_code == status.HTTP_200_OK
 
+        # Delete/archive custom hook option removes it from active overview while keeping DB row archived
+        created_id = create1.json()["id"]
+        del_res = self.api.delete(reverse("v1:catalog-detail", kwargs={"pk": created_id}))
+        assert del_res.status_code == status.HTTP_204_NO_CONTENT
+        overview_after = self.api.get(overview_url).json()
+        assert all(h["id"] != created_id for h in overview_after["hooks"])
+        assert CatalogOption.objects.get(pk=created_id).is_archived is True
+
         # Permission enforcement on POST /catalog/
         RolePermission.objects.create(
             role=UserRole.OFFICE_WORKER,

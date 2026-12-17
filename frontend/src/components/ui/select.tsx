@@ -73,12 +73,58 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const triggerRef = React.useRef<HTMLButtonElement>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
     const [isOpen, setIsOpen] = React.useState(false);
+    const [openUpward, setOpenUpward] = React.useState(false);
+    const [menuMaxHeight, setMenuMaxHeight] = React.useState<number>(240);
     const [highlightedIndex, setHighlightedIndex] = React.useState(-1);
 
     // Merge external ref with nativeSelectRef
     React.useImperativeHandle(ref, () => nativeSelectRef.current as HTMLSelectElement);
 
     const options = React.useMemo(() => extractOptions(children), [children]);
+
+    const updateDropdownPlacement = React.useCallback(() => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      let boundTop = 8;
+      let boundBottom = window.innerHeight - 8;
+
+      let parent = trigger.parentElement;
+      while (parent) {
+        const style = window.getComputedStyle(parent);
+        if (
+          style.overflowY === "auto" ||
+          style.overflowY === "scroll" ||
+          style.overflowY === "hidden"
+        ) {
+          const pRect = parent.getBoundingClientRect();
+          if (pRect.height > 0 && parent !== document.body && parent !== document.documentElement) {
+            boundTop = Math.max(boundTop, pRect.top + 4);
+            boundBottom = Math.min(boundBottom, pRect.bottom - 4);
+          }
+        }
+        parent = parent.parentElement;
+      }
+
+      const spaceBelow = Math.max(0, boundBottom - rect.bottom - 4);
+      const spaceAbove = Math.max(0, rect.top - boundTop - 4);
+      const estimatedHeight = Math.min(240, Math.max(120, options.length * 36 + 12));
+      const shouldFlipUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+      setOpenUpward(shouldFlipUp);
+      const available = shouldFlipUp ? spaceAbove : spaceBelow;
+      setMenuMaxHeight(Math.max(110, Math.min(240, Math.floor(available))));
+    }, [options.length]);
+
+    React.useLayoutEffect(() => {
+      if (!isOpen) return;
+      updateDropdownPlacement();
+      window.addEventListener("resize", updateDropdownPlacement);
+      window.addEventListener("scroll", updateDropdownPlacement, true);
+      return () => {
+        window.removeEventListener("resize", updateDropdownPlacement);
+        window.removeEventListener("scroll", updateDropdownPlacement, true);
+      };
+    }, [isOpen, updateDropdownPlacement]);
 
     const isControlled = value !== undefined;
     const [uncontrolledValue, setUncontrolledValue] = React.useState<string>(() => {
@@ -198,7 +244,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     };
 
     return (
-      <div ref={containerRef} className="relative w-full">
+      <div ref={containerRef} className={cn("relative w-full", isOpen && "z-50")}>
         {/* Hidden but fully attached native select for Playwright, form submission & accessibility */}
         <select
           ref={nativeSelectRef}
@@ -267,7 +313,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <div
             role="listbox"
             tabIndex={-1}
-            className="absolute left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5"
+            style={{ maxHeight: `${menuMaxHeight}px` }}
+            data-direction={openUpward ? "up" : "down"}
+            className={cn(
+              "absolute left-0 right-0 z-50 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5",
+              openUpward ? "bottom-full mb-1" : "top-full mt-1",
+            )}
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;

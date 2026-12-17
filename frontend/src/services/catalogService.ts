@@ -23,4 +23,10 @@ export const catalogService = {
       body: payload,
     });
   },
+
+  async deleteOption(optionId: string): Promise<void> {
+    return apiRequest<void>(`/catalog/${optionId}/`, {
+      method: "DELETE",
+    });
+  },
 };

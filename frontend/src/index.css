@@ -13,6 +13,13 @@
     font-size: 16px;
   }
 
+  /* Smoothly scale rem-based UI typography, padding, controls, and badges down for 1000px–1279px screens */
+  @media (min-width: 1000px) and (max-width: 1279px) {
+    html {
+      font-size: clamp(12.5px, calc(12.5px + 3.5 * ((100vw - 1000px) / 279)), 16px);
+    }
+  }
+
   body {
     @apply font-sans text-sm leading-relaxed text-slate-900 antialiased;
     margin: 0;

@@ -241,7 +241,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           aria-expanded={isOpen}
           className={cn(
             "group flex w-full items-center justify-between rounded-[4px] border bg-white px-3 text-left font-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 select-none",
-            compact ? "h-8 text-[12.5px]" : "h-9 text-[13px]",
+            compact ? "h-8 text-[0.78125rem]" : "h-9 text-[0.8125rem]",
             hasError
               ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/20"
               : isOpen
@@ -287,7 +287,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                     onClick={() => !opt.disabled && handleSelectOption(opt.value)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                     className={cn(
-                      "flex cursor-pointer items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[13px] transition-colors select-none",
+                      "flex cursor-pointer items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[0.8125rem] transition-colors select-none",
                       isSelected
                         ? "bg-blue-50 font-medium text-blue-700"
                         : isHighlighted

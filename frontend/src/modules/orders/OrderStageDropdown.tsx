@@ -387,7 +387,7 @@ export function OrderStageDropdown({
         title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-8 w-[172px] cursor-pointer items-center justify-between gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-8 w-[10.75rem] cursor-pointer items-center justify-between gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
         )}
       >
@@ -411,7 +411,7 @@ export function OrderStageDropdown({
               aria-label={`Stage checklist for ${order.order_number} ${item.item_name}`}
               data-testid={`stage-dropdown-${order.order_number}-${item.category}`}
               style={{ top: coords.top, left: coords.left }}
-              className="fixed z-50 max-h-[calc(100vh-24px)] w-[316px] overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
+              className="fixed z-50 max-h-[calc(100vh-24px)] w-[19.75rem] overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
             >
               {/* Header */}
               <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">

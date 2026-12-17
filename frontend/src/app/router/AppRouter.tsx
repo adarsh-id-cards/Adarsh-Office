@@ -2,6 +2,7 @@ import * as React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { AppShellLayout } from "@/app/layouts/AppShellLayout";
+import { SmallScreenNotice } from "@/components/shared/SmallScreenNotice";
 import { LoginPage } from "@/modules/auth/LoginPage";
 import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { ClientsListPage } from "@/modules/clients/ClientsListPage";
@@ -17,7 +18,10 @@ import { SettingsPage } from "@/modules/system/SettingsPage";
 
 export function AppRouter(): React.ReactElement {
   return (
-    <Routes>
+    <>
+      <SmallScreenNotice />
+      <div className="hidden min-[1000px]:contents">
+        <Routes>
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<ProtectedRoute />}>
@@ -54,5 +58,7 @@ export function AppRouter(): React.ReactElement {
         </Route>
       </Route>
     </Routes>
+      </div>
+    </>
   );
 }

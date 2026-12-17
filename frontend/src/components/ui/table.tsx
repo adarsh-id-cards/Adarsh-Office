@@ -26,7 +26,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
           wrapperClassName,
         )}
       >
-        <table ref={ref} className={cn("w-full caption-bottom text-[13px]", className)} {...props} />
+        <table ref={ref} className={cn("w-full caption-bottom text-[0.8125rem]", className)} {...props} />
         {footer}
       </div>
     </TableStickyContext.Provider>
@@ -80,7 +80,7 @@ export const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-9 whitespace-nowrap px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-slate-500",
+      "h-9 whitespace-nowrap px-3 xl:px-4 text-left align-middle text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500",
       className,
     )}
     {...props}
@@ -94,7 +94,7 @@ export const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("px-4 py-2.5 align-middle text-[13px] leading-snug text-slate-700", className)}
+    className={cn("px-3 py-2.5 align-middle text-[0.8125rem] leading-snug text-slate-700 xl:px-4", className)}
     {...props}
   />
 ));

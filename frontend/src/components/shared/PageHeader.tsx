@@ -49,13 +49,13 @@ export function PageHeader({
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[22px]">
+          <h1 className="text-[1.25rem] font-semibold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[1.375rem]">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle || description ? (
-          <p className="text-[13px] leading-normal text-slate-500">{subtitle || description}</p>
+          <p className="text-[0.8125rem] leading-normal text-slate-500">{subtitle || description}</p>
         ) : null}
       </div>
 

@@ -345,7 +345,7 @@ export function OrdersWorkflowCard({
                 aria-haspopup="menu"
                 aria-expanded={isScopeMenuOpen}
                 className={cn(
-                  "inline-flex h-9 items-center gap-2 rounded-[4px] border bg-white px-3 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                  "inline-flex h-9 items-center gap-2 rounded-[4px] border bg-white px-3 text-[0.8125rem] font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
                   effectiveScope === "all"
                     ? "border-slate-300"
                     : "border-blue-300 bg-blue-50/60 text-blue-800 hover:bg-blue-50",
@@ -353,7 +353,7 @@ export function OrdersWorkflowCard({
               >
                 <span>{scopeButtonLabel}</span>
                 {canViewOrders ? (
-                  <span className="rounded-[3px] bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                  <span className="rounded-[3px] bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-slate-600 tabular-nums">
                     {scopeDisplayCount}
                   </span>
                 ) : null}
@@ -543,21 +543,21 @@ export function OrdersWorkflowCard({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-3 sm:px-4">Order #</TableHead>
+                  <TableHead className="px-2.5 xl:px-4">Order #</TableHead>
                   {showClientColumn ? (
-                    <TableHead className="px-2.5 sm:px-3">Client</TableHead>
+                    <TableHead className="px-2.5 xl:px-3">Client</TableHead>
                   ) : null}
-                  <TableHead className="hidden px-3 md:table-cell">Items</TableHead>
-                  <TableHead className="px-2.5 text-right sm:px-3">Qty</TableHead>
-                  <TableHead className="hidden px-3 text-center sm:table-cell">Stage</TableHead>
-                  <TableHead className="px-2.5 text-left sm:px-3">
+                  <TableHead className="hidden px-2.5 md:table-cell xl:px-3">Items</TableHead>
+                  <TableHead className="px-2.5 text-right xl:px-3">Qty</TableHead>
+                  <TableHead className="hidden px-2.5 text-center sm:table-cell xl:px-3">Stage</TableHead>
+                  <TableHead className="px-2.5 text-left xl:px-3">
                     <button
                       type="button"
                       onClick={toggleOnlyInOffice}
                       title="Click to show only orders with items remaining in office"
                       data-testid="sort-in-office-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveOnlyInOffice
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300"
                           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
@@ -567,7 +567,7 @@ export function OrdersWorkflowCard({
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </TableHead>
-                  <TableHead className="px-3 text-right sm:px-4">Action</TableHead>
+                  <TableHead className="px-2.5 text-right xl:px-4">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -615,7 +615,7 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-3 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 sm:px-4"
+                            className="px-2.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-4"
                           >
                             <span>{order.order_number}</span>
                           </TableCell>
@@ -624,12 +624,12 @@ export function OrdersWorkflowCard({
                         {showClientColumn && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-2.5 font-medium text-slate-900 align-middle border-r border-slate-100 sm:px-3"
+                            className="px-2.5 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-3"
                           >
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block max-w-[120px] sm:max-w-[200px] md:max-w-[240px] truncate hover:text-blue-600 hover:underline"
+                              className="block max-w-[10rem] xl:max-w-[15rem] truncate hover:text-blue-600 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -640,13 +640,13 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "hidden px-3 text-xs md:table-cell",
+                            "hidden px-2.5 text-xs md:table-cell xl:px-3",
                             item.category === "id_card"
                               ? "bg-sky-50/85 text-sky-950"
                               : "bg-violet-50/85 text-violet-950",
                           )}
                         >
-                          <span className="inline-flex items-center gap-1.5 font-medium">
+                          <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
                             {item.category === "id_card" ? (
                               <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-600" />
                             ) : (
@@ -656,12 +656,12 @@ export function OrdersWorkflowCard({
                           </span>
                         </TableCell>
 
-                        <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap sm:px-3">
+                        <TableCell className="px-2.5 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-3">
                           {item.ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
                         <TableCell
-                          className="hidden px-3 text-center whitespace-nowrap sm:table-cell"
+                          className="hidden px-2.5 text-center whitespace-nowrap sm:table-cell xl:px-3"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <OrderStageDropdown
@@ -680,15 +680,15 @@ export function OrdersWorkflowCard({
                           />
                         </TableCell>
 
-                        <TableCell className="px-2.5 text-left whitespace-nowrap sm:px-3">
+                        <TableCell className="px-2.5 text-left whitespace-nowrap xl:px-3">
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-8 w-[96px] items-center justify-center text-xs text-slate-400">
+                            <span className="inline-flex h-8 w-[6rem] items-center justify-center text-xs text-slate-400">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2.5 text-[12.5px] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2.5 text-[0.78125rem] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -704,14 +704,14 @@ export function OrdersWorkflowCard({
                               }}
                               title="Click to dispatch remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[0.78125rem] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
                           ) : (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[96px] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[12.5px] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-8 w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 text-[0.78125rem] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -719,7 +719,7 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className="px-3 text-right whitespace-nowrap sm:px-4"
+                          className="px-2.5 text-right whitespace-nowrap xl:px-4"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center justify-end gap-1.5">

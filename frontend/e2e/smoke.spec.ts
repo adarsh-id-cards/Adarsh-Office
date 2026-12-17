@@ -118,26 +118,49 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("dispatch-drawer-send-all-btn").click();
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
 
-    // 7. Verify all application routes render cleanly with no errors or horizontal overflow
-    for (const route of [
-      "/dashboard",
-      "/clients",
-      "/labour",
-      "/production",
-      "/system/users",
-      "/system/activity-logs",
-      "/system/logs",
-      "/system/settings",
+    // 7. Verify all application routes render cleanly at 1280px & 1000px with no errors or horizontal overflow
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 1000, height: 720 },
     ]) {
-      await page.goto(route);
-      await page.waitForLoadState("networkidle");
-      const hasOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 4,
-      );
-      expect(hasOverflow, `Unexpected horizontal overflow on ${route}`).toBe(false);
+      await page.setViewportSize(vp);
+      for (const route of [
+        "/dashboard",
+        "/clients",
+        "/labour",
+        "/production",
+        "/system/users",
+        "/system/activity-logs",
+        "/system/logs",
+        "/system/settings",
+      ]) {
+        await page.goto(route);
+        await page.waitForLoadState("networkidle");
+        await expect(sidebar).toBeVisible();
+        const overflow = await page.evaluate(() => {
+          const docOverflow =
+            document.documentElement.scrollWidth > document.documentElement.clientWidth + 4;
+          const tableWrap = document.querySelector('[data-table-scroll-container="true"]');
+          const tableOverflow = tableWrap
+            ? tableWrap.scrollWidth > tableWrap.clientWidth + 4
+            : false;
+          return { docOverflow, tableOverflow };
+        });
+        expect(overflow.docOverflow, `Doc horizontal overflow on ${route} at ${vp.width}px`).toBe(false);
+        expect(overflow.tableOverflow, `Table horizontal overflow on ${route} at ${vp.width}px`).toBe(
+          false,
+        );
+      }
     }
 
-    // 8. Sign out cleanly
+    // 8. Verify viewports below 1000px show SmallScreenNotice guard
+    await page.setViewportSize({ width: 900, height: 700 });
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("small-screen-notice")).toBeVisible();
+    await expect(page.getByTestId("orders-dashboard-panel")).toBeHidden();
+
+    // Restore 1280x800 and sign out cleanly
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByTestId("user-profile-menu-trigger").click();
     await page.getByTestId("logout-button").click();
     await expect(page).toHaveURL(/\/login$/);

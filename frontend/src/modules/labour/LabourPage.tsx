@@ -222,11 +222,11 @@ export function LabourPage(): React.ReactElement {
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-4">Labourer</TableHead>
-                  <TableHead className="px-3">Assigned Orders</TableHead>
-                  <TableHead className="px-3">Raw Materials Needed</TableHead>
-                  <TableHead className="px-3 text-right">Done</TableHead>
-                  <TableHead className="px-4 text-right">Actions</TableHead>
+                  <TableHead className="px-3 xl:px-4">Labourer</TableHead>
+                  <TableHead className="px-2.5 xl:px-3">Assigned Orders</TableHead>
+                  <TableHead className="px-2.5 xl:px-3">Raw Materials Needed</TableHead>
+                  <TableHead className="px-2.5 xl:px-3 text-right">Done</TableHead>
+                  <TableHead className="px-3 xl:px-4 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -243,7 +243,7 @@ export function LabourPage(): React.ReactElement {
                       onClick={() => navigate(`/labour/${lab.id}`)}
                       className="cursor-pointer transition-colors hover:bg-slate-50/90"
                     >
-                      <TableCell className="px-4 align-middle">
+                      <TableCell className="px-3 xl:px-4 align-middle">
                         <Link
                           to={`/labour/${lab.id}`}
                           onClick={(e) => e.stopPropagation()}
@@ -275,7 +275,7 @@ export function LabourPage(): React.ReactElement {
                                 to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
                                 onClick={(e) => e.stopPropagation()}
                                 title={`${aj.order_number} · ${aj.item_name} (${aj.assigned_quantity.toLocaleString("en-IN")} pcs)`}
-                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
+                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
                                 {aj.order_number}
                               </Link>
@@ -330,7 +330,7 @@ export function LabourPage(): React.ReactElement {
                                   });
                                 }}
                                 title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
-                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11.5px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.71875rem] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
                               >
                                 <Layers className="h-3 w-3 shrink-0 text-amber-700" />
                                 <span className="font-semibold text-amber-900">
@@ -395,7 +395,7 @@ export function LabourPage(): React.ReactElement {
                       </TableCell>
 
                       <TableCell
-                        className="px-4 align-middle text-right"
+                        className="px-3 xl:px-4 align-middle text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1.5">

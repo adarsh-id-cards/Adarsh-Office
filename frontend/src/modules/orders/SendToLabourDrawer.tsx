@@ -331,7 +331,7 @@ function LabourerWorkspacePanel({
                             [row.key]: e.target.value,
                           }))
                         }
-                        className="ml-auto h-7 w-16 text-right font-mono text-xs tabular-nums"
+                        className="ml-auto h-8 w-24 text-right font-mono text-xs tabular-nums"
                         aria-label={`Give quantity for ${row.name}`}
                       />
                     </td>
@@ -340,7 +340,7 @@ function LabourerWorkspacePanel({
                         type="button"
                         size="sm"
                         variant={row.needToGiveNow > 0 ? "default" : "outline"}
-                        className="h-7 px-2.5 text-[11px]"
+                        className="h-8 px-3 text-[0.75rem]"
                         disabled={materialMutation.isPending || !canGive}
                         onClick={() =>
                           materialMutation.mutate({
@@ -363,7 +363,7 @@ function LabourerWorkspacePanel({
 
         {showOtherInput ? (
           <div
-            className="grid gap-1.5 border-t border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_72px_auto_auto]"
+            className="grid gap-2 border-t border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_6rem_auto_auto]"
             data-testid="other-fitting-item-row"
           >
             <Input
@@ -373,7 +373,7 @@ function LabourerWorkspacePanel({
                 setCustomName(e.target.value);
               }}
               placeholder="Other fitting item name..."
-              className="h-7 bg-white text-xs"
+              className="h-8 bg-white text-xs"
             />
             <Input
               type="number"
@@ -384,12 +384,12 @@ function LabourerWorkspacePanel({
                 setCustomQty(e.target.value);
               }}
               placeholder="Qty"
-              className="h-7 bg-white text-xs"
+              className="h-8 w-full bg-white text-right font-mono text-xs tabular-nums"
             />
             <Button
               type="button"
               size="sm"
-              className="h-7"
+              className="h-8 px-3"
               disabled={materialMutation.isPending}
               onClick={() => {
                 const name = customName.trim();

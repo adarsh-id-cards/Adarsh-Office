@@ -16,8 +16,8 @@ const buttonVariants = cva(
         destructive: "bg-red-600 text-white hover:bg-red-700",
       },
       size: {
-        default: "h-9 px-3.5 text-[13px]",
-        sm: "h-8 px-3 text-[12.5px]",
+        default: "h-9 px-3.5 text-[0.8125rem]",
+        sm: "h-8 px-2.5 xl:px-3 text-[0.78125rem]",
         lg: "h-10 px-5 text-sm",
         icon: "h-9 w-9 p-0",
       },

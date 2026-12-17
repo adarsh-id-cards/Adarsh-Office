@@ -206,12 +206,12 @@ export function ClientsListPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-4 text-left">Client Name</TableHead>
-                      <TableHead className="px-3 text-left">Order #</TableHead>
-                      <TableHead className="px-3 text-left">Orders</TableHead>
-                      <TableHead className="px-3 text-left">Last Order</TableHead>
-                      <TableHead className="px-3 text-left">Created</TableHead>
-                      <TableHead className="px-4 text-center">Actions</TableHead>
+                      <TableHead className="px-3 xl:px-4 text-left">Client Name</TableHead>
+                      <TableHead className="px-2.5 xl:px-3 text-left">Order #</TableHead>
+                      <TableHead className="px-2.5 xl:px-3 text-left">Orders</TableHead>
+                      <TableHead className="px-2.5 xl:px-3 text-left">Last Order</TableHead>
+                      <TableHead className="px-2.5 xl:px-3 text-left">Created</TableHead>
+                      <TableHead className="px-3 xl:px-4 text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -221,16 +221,17 @@ export function ClientsListPage(): React.ReactElement {
                       onClick={() => navigate(`/clients/${client.id}`)}
                       className="cursor-pointer transition-colors hover:bg-slate-50/90"
                     >
-                      <TableCell className="px-4 text-left">
+                      <TableCell className="px-3 xl:px-4 text-left">
                         <Link
                           to={`/clients/${client.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                          className="block max-w-[12rem] xl:max-w-[16rem] truncate font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                          title={client.name}
                         >
                           {client.name}
                         </Link>
                       </TableCell>
-                      <TableCell className="px-3 text-left">
+                      <TableCell className="px-2.5 xl:px-3 text-left">
                         {client.recent_orders && client.recent_orders.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5">
                             {client.recent_orders.slice(0, 3).map((ord) => (
@@ -238,7 +239,7 @@ export function ClientsListPage(): React.ReactElement {
                                 key={ord.id}
                                 to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
+                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[0.71875rem] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
                                 {ord.order_number}
                               </Link>
@@ -289,17 +290,17 @@ export function ClientsListPage(): React.ReactElement {
                           <span className="text-xs text-slate-400">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="px-3 text-left text-[13px] tabular-nums whitespace-nowrap">
+                      <TableCell className="px-2.5 xl:px-3 text-left text-[0.8125rem] tabular-nums whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{client.order_count}</span>
                       </TableCell>
-                      <TableCell className="px-3 text-left text-[12.5px] text-slate-600 whitespace-nowrap">
+                      <TableCell className="px-2.5 xl:px-3 text-left text-[0.78125rem] text-slate-600 whitespace-nowrap">
                         {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                       </TableCell>
-                      <TableCell className="px-3 text-left text-[12.5px] text-slate-500 whitespace-nowrap">
+                      <TableCell className="px-2.5 xl:px-3 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap">
                         {formatDateTimeIST(client.created_at)}
                       </TableCell>
                       <TableCell
-                        className="px-4 text-center whitespace-nowrap"
+                        className="px-3 xl:px-4 text-center whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Link

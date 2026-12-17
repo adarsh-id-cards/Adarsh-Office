@@ -144,7 +144,7 @@ export function OverlaySurface({
   const overlayNode = (
     <div
       className={cn(
-        "fixed inset-0 z-50 m-0 flex bg-slate-900/45 backdrop-blur-[1px]",
+        "fixed inset-0 z-50 m-0 flex max-[999px]:hidden bg-slate-900/45 backdrop-blur-[1px]",
         isDrawer ? "justify-end" : "items-center justify-center p-4",
       )}
       role="dialog"
@@ -176,7 +176,7 @@ export function OverlaySurface({
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-[15px] font-semibold leading-snug text-slate-900">
+            <h2 id={titleId} className="text-[0.9375rem] font-semibold leading-snug text-slate-900">
               {title}
             </h2>
             {description ? (

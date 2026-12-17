@@ -175,7 +175,7 @@ export function TopHeader(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
-                className="flex h-9 items-center gap-2.5 rounded-[4px] border border-slate-200 bg-white px-2.5 text-left text-[13px] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="flex h-9 items-center gap-2.5 rounded-[4px] border border-slate-200 bg-white px-2.5 text-left text-[0.8125rem] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
                 data-testid="user-profile-menu-trigger"
@@ -185,7 +185,7 @@ export function TopHeader(): React.ReactElement {
                 </div>
                 <div className="hidden sm:block">
                   <p className="font-semibold leading-tight text-slate-900">{user.full_name}</p>
-                  <p className="text-[11px] leading-tight text-slate-500">{user.role_label}</p>
+                  <p className="text-[0.6875rem] leading-tight text-slate-500">{user.role_label}</p>
                 </div>
               </button>
 
@@ -195,7 +195,7 @@ export function TopHeader(): React.ReactElement {
                   role="menu"
                 >
                   <div className="border-b border-slate-100 px-3 py-2">
-                    <p className="text-[13px] font-semibold text-slate-900">{user.full_name}</p>
+                    <p className="text-[0.8125rem] font-semibold text-slate-900">{user.full_name}</p>
                     <p className="truncate text-xs text-slate-500">{user.email}</p>
                     <div className="mt-2">
                       <Badge variant={user.is_owner_admin ? "default" : "neutral"}>
@@ -213,7 +213,7 @@ export function TopHeader(): React.ReactElement {
                         setIsMenuOpen(false);
                         navigate("/system/settings");
                       }}
-                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-100"
+                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[0.8125rem] text-slate-700 hover:bg-slate-100"
                     >
                       <Settings className="h-4 w-4 text-slate-500" />
                       Settings
@@ -226,7 +226,7 @@ export function TopHeader(): React.ReactElement {
                         setIsMenuOpen(false);
                         setIsPasswordDialogOpen(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-100"
+                      className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-[0.8125rem] text-slate-700 hover:bg-slate-100"
                     >
                       <KeyRound className="h-4 w-4 text-slate-500" />
                       Change Password

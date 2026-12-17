@@ -31,7 +31,7 @@ export function SidebarNav(): React.ReactElement {
               to={item.path}
               onClick={() => setMobileSidebarOpen(false)}
               className={cn(
-                "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                "group flex h-9 items-center gap-2 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
                 active
                   ? "bg-blue-50/90 font-semibold text-blue-700"
                   : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
@@ -60,10 +60,10 @@ export function SidebarNav(): React.ReactElement {
             <CreditCard className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[12.5px] font-bold leading-tight tracking-tight text-slate-900">
+            <p className="truncate text-[0.78125rem] font-bold leading-tight tracking-tight text-slate-900">
               PRO OFFICE
             </p>
-            <p className="truncate text-[10.5px] font-medium text-slate-500">{envConfig.companyName}</p>
+            <p className="truncate text-[0.65625rem] font-medium text-slate-500">{envConfig.companyName}</p>
           </div>
         </div>
         <button
@@ -83,7 +83,7 @@ export function SidebarNav(): React.ReactElement {
       >
         {primarySections.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-slate-400">
               {section.title === "TODAY" ? "Home" : "Workspace"}
             </p>
             {renderSectionItems(section.items)}
@@ -94,7 +94,7 @@ export function SidebarNav(): React.ReactElement {
       {/* Compact Secondary Navigation: Administration */}
       {adminSection ? (
         <div className="border-t border-slate-100 bg-slate-50/40 px-2.5 py-3">
-          <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-slate-400">
             Administration
           </p>
           {renderSectionItems(adminSection.items)}
@@ -116,7 +116,7 @@ export function SidebarNav(): React.ReactElement {
 
   return (
     <>
-      <aside className="hidden w-[168px] shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden w-[10.5rem] shrink-0 lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
         <div

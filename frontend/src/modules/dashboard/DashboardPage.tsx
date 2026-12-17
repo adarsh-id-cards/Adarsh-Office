@@ -173,7 +173,7 @@ export function DashboardPage(): React.ReactElement {
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
                   Active Orders
                 </span>
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-blue-50 text-blue-600">
@@ -199,7 +199,7 @@ export function DashboardPage(): React.ReactElement {
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
                   Registered Clients
                 </span>
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 text-slate-600">
@@ -225,7 +225,7 @@ export function DashboardPage(): React.ReactElement {
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
                   Jobs in Production
                 </span>
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-amber-50 text-amber-600">
@@ -260,7 +260,7 @@ export function DashboardPage(): React.ReactElement {
           <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
             <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
                   Completed Orders
                 </span>
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-emerald-50 text-emerald-600">

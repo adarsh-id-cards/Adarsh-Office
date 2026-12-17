@@ -378,13 +378,13 @@ export function ProductionDashboardPage(): React.ReactElement {
                 >
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="px-5">Order &amp; Client</TableHead>
-                    <TableHead className="px-3">Item &amp; Specs</TableHead>
-                    <TableHead className="px-3 text-right">Required Qty</TableHead>
-                    <TableHead className="px-3">1. Printing</TableHead>
-                    <TableHead className="px-3">2. Making</TableHead>
-                    <TableHead className="px-3">3. Dispatch Readiness</TableHead>
-                    <TableHead className="px-5 text-right">Action</TableHead>
+                    <TableHead className="px-3 xl:px-5">Order &amp; Client</TableHead>
+                    <TableHead className="px-2.5 xl:px-3">Item &amp; Specs</TableHead>
+                    <TableHead className="px-2.5 xl:px-3 text-right">Required Qty</TableHead>
+                    <TableHead className="px-2.5 xl:px-3">1. Printing</TableHead>
+                    <TableHead className="px-2.5 xl:px-3">2. Making</TableHead>
+                    <TableHead className="px-2.5 xl:px-3">3. Dispatch Readiness</TableHead>
+                    <TableHead className="px-3 xl:px-5 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -392,7 +392,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                     const isCard = job.item.category === "id_card";
                     return (
                       <TableRow key={job.id}>
-                        <TableCell className="px-5">
+                        <TableCell className="px-3 xl:px-5">
                           <div className="flex items-center gap-1.5">
                             <Link
                               to={`/dashboard?search=${encodeURIComponent(job.item.order_number)}`}
@@ -403,12 +403,12 @@ export function ProductionDashboardPage(): React.ReactElement {
                           </div>
                           <Link
                             to={`/clients/${job.item.client_id}`}
-                            className="mt-0.5 block max-w-[190px] truncate text-[13px] font-medium text-slate-800 hover:text-blue-600 hover:underline"
+                            className="mt-0.5 block max-w-[10rem] xl:max-w-[12rem] truncate text-[0.8125rem] font-medium text-slate-800 hover:text-blue-600 hover:underline"
                             title={job.item.client_name}
                           >
                             {job.item.client_name}
                           </Link>
-                          <span className="text-[11.5px] text-slate-400">
+                          <span className="text-[0.71875rem] text-slate-400">
                             {formatShortDate(job.item.order_date)}
                           </span>
                         </TableCell>
@@ -509,7 +509,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                           )}
                         </TableCell>
 
-                        <TableCell className="px-5 text-right whitespace-nowrap">
+                        <TableCell className="px-3 xl:px-5 text-right whitespace-nowrap">
                           <Link
                             to={`/production/jobs/${job.id}`}
                             className="inline-flex h-7 items-center rounded-[4px] border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"

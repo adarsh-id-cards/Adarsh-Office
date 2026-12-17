@@ -100,7 +100,7 @@ export function ActivityLogsPage(): React.ReactElement {
               />
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="w-[148px]">
+              <div className="w-[9.25rem]">
                 <Select
                   value={moduleFilter}
                   onChange={(e) => setModuleFilter(e.target.value)}
@@ -175,9 +175,9 @@ export function ActivityLogsPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-5">Timestamp (IST)</TableHead>
-                      <TableHead className="px-3">Event</TableHead>
-                      <TableHead className="px-3">Module</TableHead>
+                      <TableHead className="px-3 xl:px-5">Timestamp (IST)</TableHead>
+                      <TableHead className="px-2.5 xl:px-3">Event</TableHead>
+                      <TableHead className="px-2.5 xl:px-3">Module</TableHead>
                       <TableHead className="px-3">Actor</TableHead>
                       <TableHead className="px-3">Summary</TableHead>
                       <TableHead className="px-5">IP Address</TableHead>

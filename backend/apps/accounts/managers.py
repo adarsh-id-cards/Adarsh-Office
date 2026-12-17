@@ -16,22 +16,21 @@ class UserManager(BaseUserManager):
     def _create_user(
         self,
         username: str,
-        email: str,
+        email: str | None,
         password: str | None,
         **extra_fields: Any,
     ):
         if not username or not username.strip():
             raise ValueError("The username field must be set.")
-        if not email or not email.strip():
-            raise ValueError("The email field must be set.")
 
         role = extra_fields.get("role", "office_worker")
-        if role not in {"owner_admin", "office_worker"}:
+        if role not in {"owner_admin", "office_worker", "labour"}:
             raise ValidationError(
-                f"Invalid user role '{role}'. Only internal roles ('owner_admin', 'office_worker') are permitted."
+                f"Invalid user role '{role}'. Only internal roles ('owner_admin', 'office_worker', 'labour') are permitted."
             )
 
-        normalized_email = self.normalize_email(email.strip()).lower()
+        clean_email = email.strip() if isinstance(email, str) else ""
+        normalized_email = self.normalize_email(clean_email).lower() if clean_email else None
         clean_username = username.strip()
 
         user = self.model(

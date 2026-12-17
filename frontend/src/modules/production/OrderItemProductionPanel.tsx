@@ -1325,7 +1325,8 @@ export function OrderItemProductionPanel({
                     !canManageProduction ||
                     updateMakingMutation.isPending ||
                     !isPrintingDone ||
-                    !makingLocation
+                    !makingLocation ||
+                    (makingLocation === "by_labour" && !makingLabourerId)
                   }
                   data-testid="making-complete-panel-btn"
                 >

@@ -107,8 +107,8 @@ export function UsersPage(): React.ReactElement {
       setFormError("Username is required.");
       return;
     }
-    if (password.length < 4) {
-      setFormError("Password must be at least 4 characters.");
+    if (password.length < 8) {
+      setFormError("Password must be at least 8 characters.");
       return;
     }
     createUserMutation.mutate();
@@ -262,7 +262,7 @@ export function UsersPage(): React.ReactElement {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 4 characters"
+              placeholder="Minimum 8 characters"
             />
           </FormField>
 

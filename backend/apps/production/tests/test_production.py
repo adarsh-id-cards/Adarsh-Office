@@ -824,4 +824,88 @@ class TestProductionManagement:
         )
         assert bad.status_code == status.HTTP_400_BAD_REQUEST
 
+    def test_by_labour_cannot_complete_without_labourer_or_pending_split_assignments(self) -> None:
+        order_res = self.api.post(
+            reverse("v1:order-list-create"),
+            {
+                "client_name": "Labour Gate Academy",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Gate Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 200,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert order_res.status_code == status.HTTP_201_CREATED
+        job_id = order_res.json()["items"][0]["production_job"]["id"]
+
+        # Move printing to completed (At Fitting)
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+
+        # Direct By Labour -> completed without assigning any labourer MUST be rejected
+        making_url = reverse("v1:production-job-making", kwargs={"pk": job_id})
+        unassigned_res = self.api.post(
+            making_url,
+            {"making_location": "by_labour", "making_status": "completed"},
+            format="json",
+        )
+        assert unassigned_res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Create 2 labourers and split job; direct completion while split workers incomplete MUST be rejected
+        l1 = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Gate Worker One"},
+            format="json",
+        ).json()["id"]
+        l2 = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Gate Worker Two"},
+            format="json",
+        ).json()["id"]
+
+        split_res = self.api.post(
+            reverse("v1:production-job-making-assignments", kwargs={"pk": job_id}),
+            {
+                "assignments": [
+                    {"location": "by_labour", "labourer": l1, "quantity": 100},
+                    {"location": "by_labour", "labourer": l2, "quantity": 100},
+                ]
+            },
+            format="json",
+        )
+        assert split_res.status_code == status.HTTP_200_OK
+
+        # Direct /making/ completed while split workers are incomplete -> rejected 400
+        bypass_res = self.api.post(
+            making_url,
+            {"making_location": "by_labour", "making_status": "completed"},
+            format="json",
+        )
+        assert bypass_res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Mark both split workers received via Send To Labour per-worker endpoint -> succeeds cleanly
+        for asg in split_res.json()["making_assignments"]:
+            r = self.api.post(
+                reverse("v1:making-assignment-status", kwargs={"assignment_id": asg["id"]}),
+                {"status": "completed"},
+                format="json",
+            )
+            assert r.status_code == status.HTTP_200_OK
+        final_job = self.api.get(reverse("v1:production-job-detail", kwargs={"pk": job_id})).json()
+        assert final_job["is_ready_for_dispatch"] is True
+
 

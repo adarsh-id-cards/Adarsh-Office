@@ -61,7 +61,7 @@ class CreateUserSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150, trim_whitespace=True)
     email = serializers.EmailField(required=False, allow_blank=True, default="")
     password = serializers.CharField(
-        min_length=4,
+        min_length=8,
         write_only=True,
         style={"input_type": "password"},
         trim_whitespace=False,
@@ -69,7 +69,7 @@ class CreateUserSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=UserRole.choices, default=UserRole.OFFICE_WORKER)
 
     def validate_username(self, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = value.replace("\x00", "").strip()
         if not cleaned:
             raise serializers.ValidationError("Username is required.")
         if User.objects.filter(username__iexact=cleaned).exists():
@@ -77,10 +77,14 @@ class CreateUserSerializer(serializers.Serializer):
         return cleaned
 
     def validate_email(self, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = value.replace("\x00", "").strip()
         if cleaned and User.objects.filter(email__iexact=cleaned).exists():
             raise serializers.ValidationError("A user with this email already exists.")
         return cleaned
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value)
+        return value
 
     def create(self, validated_data: dict) -> User:
         email = (validated_data.get("email") or "").strip() or None
@@ -89,7 +93,7 @@ class CreateUserSerializer(serializers.Serializer):
             username=validated_data["username"],
             password=validated_data["password"],
             email=email,
-            full_name=validated_data["full_name"],
+            full_name=validated_data["full_name"].replace("\x00", "").strip(),
             role=role,
             is_staff=(role == UserRole.OWNER_ADMIN),
         )

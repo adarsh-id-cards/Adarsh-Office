@@ -117,8 +117,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
     )
     email = models.EmailField(
         unique=True,
+        null=True,
+        blank=True,
         db_index=True,
-        help_text="Work email address.",
+        help_text="Optional work email address.",
     )
     full_name = models.CharField(
         max_length=150,
@@ -156,7 +158,7 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
         ordering = ["full_name", "username"]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(role__in=["owner_admin", "office_worker"]),
+                condition=models.Q(role__in=["owner_admin", "office_worker", "labour"]),
                 name="ck_user_valid_internal_role",
             ),
         ]

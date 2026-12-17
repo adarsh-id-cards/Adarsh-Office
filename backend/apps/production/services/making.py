@@ -179,6 +179,35 @@ def update_making_stage(
             raise DRFValidationError(
                 {"making_location": "Select whether making was done In Office or By Labour."}
             )
+        if is_lanyard and locked_job.making_location == MakingLocation.BY_LABOUR:
+            current_assignments = list(locked_job.making_assignments.order_by("created_at"))
+            has_assigned_labourer = bool(
+                locked_job.making_labourer_id
+                or any(
+                    a.location == MakingLocation.BY_LABOUR and a.labourer_id is not None
+                    for a in current_assignments
+                )
+            )
+            if not has_assigned_labourer:
+                raise DRFValidationError(
+                    {
+                        "making_status": (
+                            "First assign a labourer and mark fitting received / completed "
+                            "from the Send To Labour drawer before marking Ready to Dispatch."
+                        )
+                    }
+                )
+            if len(current_assignments) > 1 and any(
+                a.status != MakingStatus.COMPLETED for a in current_assignments
+            ):
+                raise DRFValidationError(
+                    {
+                        "making_status": (
+                            "First mark fitting received / completed for all split labourers "
+                            "in the Send To Labour drawer before marking Ready to Dispatch."
+                        )
+                    }
+                )
         locked_job.making_status = MakingStatus.COMPLETED
         locked_job.making_completed_at = now
         locked_job.printing_status = PrintingStatus.COMPLETED

@@ -264,3 +264,106 @@ class TestAccountsAndAuthentication:
         )
         assert res.status_code == status.HTTP_200_OK
         assert res.json()["user"]["username"] == "bypass.admin"
+
+    def test_security_rbac_csrf_optional_email_and_password_policy(self) -> None:
+        admin = User.objects.create_user(
+            username="sec.admin",
+            email="sec.admin@adarshidcards.local",
+            full_name="Sec Admin",
+            password="StrongPassword#2026",
+            role=UserRole.OWNER_ADMIN,
+        )
+        users_url = reverse("v1:auth-user-list")
+
+        # 1. Weak password rejected cleanly with 400
+        api = APIClient()
+        api.force_authenticate(user=admin)
+        weak_res = api.post(
+            users_url,
+            {
+                "full_name": "Weak Pass User",
+                "username": "weak.user",
+                "password": "123",
+                "role": UserRole.OFFICE_WORKER,
+            },
+            format="json",
+        )
+        assert weak_res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # 2. Creating multiple users with optional blank email and labour role succeeds without 500/409
+        m_res = api.post(
+            users_url,
+            {
+                "full_name": "Manager Blank Email",
+                "username": "mgr.noemail",
+                "email": "",
+                "password": "ManagerPassword#2026",
+                "role": UserRole.OFFICE_WORKER,
+            },
+            format="json",
+        )
+        assert m_res.status_code == status.HTTP_201_CREATED
+        assert m_res.json()["email"] is None
+
+        l_res = api.post(
+            users_url,
+            {
+                "full_name": "Labour Account",
+                "username": "lab.account",
+                "email": "",
+                "password": "LabourPassword#2026",
+                "role": UserRole.LABOUR,
+            },
+            format="json",
+        )
+        assert l_res.status_code == status.HTTP_201_CREATED
+        assert l_res.json()["role"] == UserRole.LABOUR
+
+        # 3. Labour account has 0 permissions and gets 403 across all operational & admin endpoints
+        labour_user = User.objects.get(username="lab.account")
+        lab_api = APIClient()
+        lab_api.force_authenticate(user=labour_user)
+        for ep in [
+            reverse("v1:order-list-create"),
+            reverse("v1:client-list-create"),
+            reverse("v1:production-overview"),
+            reverse("v1:labour:labourer-list-create"),
+            reverse("v1:audit-log-list"),
+            users_url,
+        ]:
+            assert lab_api.get(ep).status_code == status.HTTP_403_FORBIDDEN
+
+        # 4. Deactivated user gets 403 across module endpoints even with existing auth
+        mgr_user = User.objects.get(username="mgr.noemail")
+        mgr_api = APIClient()
+        mgr_api.force_authenticate(user=mgr_user)
+        assert mgr_api.get(reverse("v1:order-list-create")).status_code == status.HTTP_200_OK
+        mgr_user.is_active = False
+        mgr_user.save(update_fields=["is_active"])
+        assert mgr_api.get(reverse("v1:order-list-create")).status_code == status.HTTP_403_FORBIDDEN
+
+        # 5. CSRF enforcement rejects session-authenticated POST without X-CSRFToken
+        csrf_client = APIClient(enforce_csrf_checks=True)
+        csrf_res = csrf_client.get(reverse("v1:auth-csrf"))
+        csrf_token = csrf_res.json()["csrfToken"]
+        login_ok = csrf_client.post(
+            reverse("v1:auth-login"),
+            {"username": "sec.admin", "password": "StrongPassword#2026"},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        assert login_ok.status_code == status.HTTP_200_OK
+        post_csrf_token = login_ok.json()["csrfToken"]
+        no_csrf_mut = csrf_client.post(
+            reverse("v1:client-list-create"),
+            {"name": "CSRF Blocked Client"},
+            format="json",
+        )
+        assert no_csrf_mut.status_code == status.HTTP_403_FORBIDDEN
+        with_csrf_mut = csrf_client.post(
+            reverse("v1:client-list-create"),
+            {"name": "CSRF Allowed Client"},
+            format="json",
+            HTTP_X_CSRFTOKEN=post_csrf_token,
+        )
+        assert with_csrf_mut.status_code == status.HTTP_201_CREATED

@@ -53,9 +53,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     },
     onSettled: () => {
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
-      queryClient.removeQueries({
-        predicate: (q) => q.queryKey[0] !== "auth",
-      });
+      window.setTimeout(() => {
+        queryClient.removeQueries({
+          predicate: (q) => q.queryKey[0] !== "auth",
+        });
+      }, 0);
     },
   });
 

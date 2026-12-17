@@ -303,13 +303,13 @@ export function OrdersWorkflowCard({
                   aria-label="Filter orders by stage"
                 >
                   <option value="all">All Stages</option>
-                  <option value="active">Active Only</option>
+                  <option value="active">Active</option>
                   <option value="in_queue">In Queue</option>
-                  <option value="in_printing">Printing</option>
-                  <option value="in_making">At Making / Fitting</option>
-                  <option value="ready_to_dispatch">Ready to Dispatch</option>
+                  <option value="in_printing">In Printing</option>
+                  <option value="in_making">At Fitting</option>
+                  <option value="ready_to_dispatch">Dispatch Ready</option>
                   <option value="partial_dispatch">Partial Dispatch</option>
-                  <option value="completed">Completed</option>
+                  <option value="completed">Dispatched</option>
                 </Select>
               </div>
             ) : null}

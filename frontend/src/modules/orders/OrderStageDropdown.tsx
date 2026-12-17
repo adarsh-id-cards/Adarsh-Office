@@ -103,7 +103,7 @@ function getStageTriggerButtonClasses(
 export function getItemStageMeta(
   order: OrderListItem,
   item: OrderListSummaryItem,
-): { stageKey: OrderStageKey; label: string } {
+): { stageKey: OrderStageKey; label: string; title?: string } {
   if (order.status === "cancelled") return { stageKey: "cancelled", label: "Cancelled" };
   if (order.status === "draft") return { stageKey: "draft", label: "Draft" };
   if (item.ordered_quantity > 0 && item.dispatched_quantity >= item.ordered_quantity) {
@@ -114,7 +114,10 @@ export function getItemStageMeta(
     if (order.stage_key) {
       return {
         stageKey: order.stage_key,
-        label: order.stage_label || "In Queue",
+        label:
+          order.stage_key === "ready_to_dispatch"
+            ? "Dispatch Ready"
+            : order.stage_label || "In Queue",
       };
     }
     return { stageKey: "in_queue", label: "In Queue" };
@@ -124,7 +127,7 @@ export function getItemStageMeta(
     if (item.dispatched_quantity > 0) {
       return { stageKey: "partial_dispatch", label: "Partial Dispatch" };
     }
-    return { stageKey: "ready_to_dispatch", label: "Ready to Dispatch" };
+    return { stageKey: "ready_to_dispatch", label: "Dispatch Ready" };
   }
   if (job?.printing_status === "completed") {
     if (isLanyard) {
@@ -135,21 +138,18 @@ export function getItemStageMeta(
           const doneCount = splitAssignments.filter((a) => a.status === "completed").length;
           return {
             stageKey: "in_making",
-            label:
-              doneCount > 0
-                ? `Fitting · ${doneCount}/${splitCount} Received`
-                : `Fitting · Split (${splitCount})`,
+            label: doneCount > 0 ? `Split ${doneCount}/${splitCount}` : `Split (${splitCount})`,
+            title: `${doneCount}/${splitCount} split labourers received`,
           };
         }
         return {
           stageKey: "in_making",
-          label: job.making_labourer_name
-            ? `Fitting · ${job.making_labourer_name}`
-            : "Fitting · By Labour",
+          label: "Labour Fitting",
+          title: job.making_labourer_name ? `By Labour: ${job.making_labourer_name}` : "By Labour",
         };
       }
       if (job.making_location === "in_office") {
-        return { stageKey: "in_making", label: "Fitting · Office" };
+        return { stageKey: "in_making", label: "Office Fitting" };
       }
       return { stageKey: "in_making", label: "At Fitting" };
     }
@@ -340,15 +340,17 @@ export function OrderStageDropdown({
           setPendingUndo(null);
           setIsOpen((prev) => !prev);
         }}
-        title="Click to select stage"
+        title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-8 w-[152px] cursor-pointer items-center justify-between gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
         )}
       >
-        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-[2px]", stageTone.dot)} />
-        <span>{stageMeta.label}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-[2px]", stageTone.dot)} />
+          <span className="truncate">{stageMeta.label}</span>
+        </span>
         <ChevronDown
           className={cn(
             "h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-150",

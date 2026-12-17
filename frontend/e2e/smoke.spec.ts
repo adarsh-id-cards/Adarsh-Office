@@ -88,11 +88,11 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       const lab1Id = (await tabs.nth(0).getAttribute("data-testid"))!.replace("labourer-tab-", "");
       const lab2Id = (await tabs.nth(1).getAttribute("data-testid"))!.replace("labourer-tab-", "");
 
-      // Mark labourer 1 Received separately -> still in fitting (1/2 Received)
+      // Mark labourer 1 Received separately -> still in fitting (Split 1/2)
       await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
-      await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText("1/2 Received");
+      await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText("Split 1/2");
 
-      // Mark labourer 2 Received separately -> moves to Ready to Dispatch & closes drawer
+      // Mark labourer 2 Received separately -> moves to Dispatch Ready & closes drawer
       await page.getByTestId(`labourer-tab-${lab2Id}`).click();
       await page.getByTestId(`mark-worker-done-btn-${lab2Id}`).click();
     } else {
@@ -103,7 +103,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     }
 
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
-      "Ready to Dispatch",
+      "Dispatch Ready",
     );
 
     // 6. Dispatch full quantity from Dashboard (Send All immediately dispatches all ready items & closes drawer)

@@ -4,9 +4,11 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import {
   ArrowLeft,
   Edit3,
+  Trash2,
 } from "lucide-react";
 import { clientService } from "@/services/clientService";
 import { ApiClientError } from "@/services/apiClient";
+import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { FormField } from "@/components/forms/FormField";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import {
   InfiniteScrollSentinel,
   getNextPaginatedPage,
@@ -28,11 +31,15 @@ export function ClientDetailPage(): React.ReactElement {
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
   const addToast = useUiShellStore((state) => state.addToast);
+  const canManageClients = hasPermission("clients.manage");
 
   const [isRenameOpen, setIsRenameOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
   const [renameError, setRenameError] = React.useState<string | null>(null);
+  const [isRemoveOpen, setIsRemoveOpen] = React.useState(false);
+  const [removeError, setRemoveError] = React.useState<string | null>(null);
 
   const {
     data: client,
@@ -69,12 +76,23 @@ export function ClientDetailPage(): React.ReactElement {
   const updateMutation = useMutation({
     mutationFn: (payload: { name?: string; is_archived?: boolean; archive_reason?: string }) =>
       clientService.updateClient(clientId!, payload),
-    onSuccess: (updated) => {
+    onSuccess: (updated, vars) => {
       void queryClient.invalidateQueries({ queryKey: ["clients"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["production"] });
+      if (vars.is_archived) {
+        setIsRemoveOpen(false);
+        setRemoveError(null);
+        addToast({
+          title: "Client Removed",
+          description: `'${updated.name}' has been removed from the active clients list.`,
+          variant: "success",
+        });
+        navigate("/clients", { replace: true });
+        return;
+      }
       addToast({
-        title: "Client Updated",
+        title: "Client Renamed",
         description: `Updated record for '${updated.name}'.`,
         variant: "success",
       });
@@ -85,6 +103,8 @@ export function ClientDetailPage(): React.ReactElement {
       const msg = err instanceof ApiClientError ? err.message : "Unable to update client.";
       if (isRenameOpen) {
         setRenameError(msg);
+      } else if (isRemoveOpen) {
+        setRemoveError(msg);
       } else {
         addToast({
           title: "Client Update Failed",
@@ -134,77 +154,69 @@ export function ClientDetailPage(): React.ReactElement {
         backLink={{ to: "/clients", label: "Clients" }}
         title={client.name}
         badge={
-          <Badge dot variant={client.is_archived ? "warning" : "success"}>
-            {client.is_archived ? "Archived" : "Active"}
-          </Badge>
+          client.is_archived ? (
+            <Badge dot variant="warning">
+              Archived
+            </Badge>
+          ) : undefined
         }
         subtitle={`Created ${formatDateTimeIST(client.created_at)} • Last order: ${
           client.last_order_date ? formatShortDate(client.last_order_date) : "None"
         }`}
         actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setRenameValue(client.name);
-              setRenameError(null);
-              setIsRenameOpen(true);
-            }}
-          >
-            <Edit3 className="h-4 w-4" />
-            Rename
-          </Button>
+          canManageClients ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setRenameValue(client.name);
+                  setRenameError(null);
+                  setIsRenameOpen(true);
+                }}
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Rename
+              </Button>
+              {!client.is_archived ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  onClick={() => {
+                    setRemoveError(null);
+                    setIsRemoveOpen(true);
+                  }}
+                  data-testid="client-detail-remove-btn"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </Button>
+              ) : null}
+            </>
+          ) : undefined
         }
       />
 
-      {/* Order Summary Metrics */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4">
-        <Card>
-          <CardContent className="p-4 sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Total Orders
-            </p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-              {client.order_count}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4 sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Active Orders
-            </p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-blue-600 tabular-nums">
-              {client.active_order_count ??
-                orders.filter(
-                  (o) =>
-                    o.stage_key !== "completed" &&
-                    o.status !== "completed" &&
-                    o.status !== "cancelled",
-                ).length}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="col-span-2 sm:col-span-1">
-          <CardContent className="p-4 sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Completed Orders
-            </p>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">
-              {client.completed_order_count ??
-                orders.filter((o) => o.stage_key === "completed" || o.status === "completed")
-                  .length}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Order History Section (shared Orders table without Client column) */}
+      {/* Full-Height Order History Section (shared Orders table without Client column) */}
       <OrdersWorkflowCard
         title="Order History"
         orders={orders}
         totalCount={totalOrdersCount}
+        scopeTotals={{
+          all: client.order_count,
+          active:
+            client.active_order_count ??
+            orders.filter(
+              (o) =>
+                o.stage_key !== "completed" &&
+                o.status !== "completed" &&
+                o.status !== "cancelled",
+            ).length,
+          completed:
+            client.completed_order_count ??
+            orders.filter((o) => o.stage_key === "completed" || o.status === "completed").length,
+        }}
         isLoading={isOrdersLoading}
         isFetching={isOrdersFetching && !isOrdersLoading && !isFetchingNextPage}
         isError={isOrdersError}
@@ -274,6 +286,39 @@ export function ClientDetailPage(): React.ReactElement {
           </div>
         </form>
       </Drawer>
+
+      {/* Remove Client Confirmation Modal */}
+      <ConfirmDeleteDialog
+        open={isRemoveOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsRemoveOpen(false);
+            setRemoveError(null);
+          }
+        }}
+        title="Remove Client"
+        description="Are you sure you want to remove this client from the active Clients list?"
+        targetName={client.name}
+        details={[
+          { label: "Total Orders", value: `${client.order_count}` },
+          ...(client.last_order_date
+            ? [{ label: "Last Order", value: formatShortDate(client.last_order_date) }]
+            : []),
+        ]}
+        warningNote="The client will be archived and hidden from the active directory. All existing order history will remain preserved."
+        confirmLabel="Remove Client"
+        pendingLabel="Removing..."
+        isPending={updateMutation.isPending}
+        errorMessage={removeError}
+        onConfirm={() => {
+          setRemoveError(null);
+          updateMutation.mutate({
+            is_archived: true,
+            archive_reason: "Removed from Client profile",
+          });
+        }}
+        testId="remove-client-detail-confirm-dialog"
+      />
     </div>
   );
 }

@@ -343,3 +343,22 @@ def _making_target_quantity(job: ProductionJob) -> int:
     )
 
 
+def _release_job_labour_material_links(job: ProductionJob) -> None:
+    """Delete auto-consumed USED rows and detach manual GIVEN/RETURNED rows from a job.
+
+    Preserves physical material handovers on the labourer's general ledger when a job is
+    reverted from Fitting or switched from By Labour to In Office.
+    """
+    from apps.labour.models import MaterialTransactionType
+
+    job.labour_material_transactions.filter(
+        transaction_type=MaterialTransactionType.USED,
+    ).delete()
+    job.labour_material_transactions.exclude(
+        transaction_type=MaterialTransactionType.USED,
+    ).update(
+        production_job=None,
+        making_assignment=None,
+    )
+
+

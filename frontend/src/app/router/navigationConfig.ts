@@ -12,7 +12,6 @@ import {
   Building2,
   FileSpreadsheet,
   HardHat,
-  Settings,
   Users,
 } from "lucide-react";
 import type { AuthUser } from "@/types/auth";
@@ -68,15 +67,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     section: "ADMINISTRATION",
     description: "System audit trail and sign-in activity.",
     requiredPermission: "audit_logs.view",
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    path: "/system/settings",
-    matchPaths: ["/system/settings"],
-    icon: Settings,
-    section: "ADMINISTRATION",
-    description: "Account settings and system health.",
   },
 ];
 

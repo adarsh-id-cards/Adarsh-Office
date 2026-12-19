@@ -539,10 +539,10 @@ export function OrderStageDropdown({
                               ? "Moves back 1 step to In Queue and clears active printing progress."
                               : pendingUndo.kind === "undo_making"
                                 ? isLanyard
-                                  ? "Moves back 1 step to 1. Printing. All fitting choices (In Office / By Labour), assigned labourer & labour material records will be removed."
+                                  ? "Moves back 1 step to 1. Printing and clears fitting assignment (In Office / By Labour). Any materials already given remain safely on the labourer's general ledger."
                                   : "Moves back 1 step to 1. Printing and resets card making status."
                                 : pendingUndo.kind === "switch_to_office"
-                                  ? "Clears the By Labour assignment, selected labourer & fitting material records for this item."
+                                  ? "Clears the By Labour assignment for this item. Any materials already given remain safely on the labourer's general ledger."
                                   : `Moves back 1 step to ${isLanyard ? "2. At Fitting" : "2. Making"}.`}
                           </p>
                           <div className="flex items-center justify-end gap-1.5 pt-1">

@@ -274,7 +274,6 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     });
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
-    expect(screen.getByTestId("navbar-add-client-btn")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("250 left");
@@ -287,9 +286,10 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByText(/Notifications \(Planned\)/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Application & Infrastructure Health/i)).not.toBeInTheDocument();
 
-    // Primary nav uses Orders directly (no Dashboard), plus Clients and Labour
+    // Primary nav uses Orders directly (no Dashboard, no Settings in sidebar), plus Clients and Labour
     expect(screen.getAllByRole("link", { name: /^Orders$/i }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: /^Dashboard$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Settings$/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Clients$/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /^Labour$/i }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();

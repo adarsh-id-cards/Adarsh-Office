@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/app/providers/AuthProvider";
 import { AppRouter } from "@/app/router/AppRouter";
 import { authService } from "@/services/authService";
 import { catalogService } from "@/services/catalogService";
+import { orderService } from "@/services/orderService";
 import { productionService } from "@/services/productionService";
 import type { AuthUser } from "@/types/auth";
 import type { ProductionJobDetailRecord, ProductionOverviewCounts } from "@/types/production";
@@ -24,6 +24,19 @@ vi.mock("@/services/authService", () => ({
 vi.mock("@/services/catalogService", () => ({
   catalogService: {
     getCatalogOverview: vi.fn(),
+  },
+}));
+
+vi.mock("@/services/orderService", () => ({
+  orderService: {
+    listOrders: vi.fn(),
+    getOrder: vi.fn(),
+    createOrder: vi.fn(),
+    updateOrder: vi.fn(),
+    deleteOrder: vi.fn(),
+    deleteOrderItem: vi.fn(),
+    updateOrderItemQuantities: vi.fn(),
+    getPendingSummary: vi.fn(),
   },
 }));
 
@@ -252,66 +265,37 @@ describe("Phase 3 Production Management Dashboard & Lanyard Batch Calculator", (
       page_size: 25,
       results: [mockLanyardJob],
     });
+    vi.mocked(orderService.listOrders).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      page_size: 50,
+      results: [],
+    });
+    vi.mocked(orderService.getPendingSummary).mockResolvedValue({
+      total_remaining_quantity: 0,
+      total_id_card_remaining: 0,
+      total_lanyard_remaining: 0,
+      office_ready_totals: { total: 0, id_cards: 0, lanyards: 0 },
+      client_count: 0,
+      order_count: 0,
+      clients: [],
+    });
   });
 
-  it("renders Production Dashboard overview buckets and independent item queue", async () => {
+  it("redirects legacy /production route cleanly to /orders workspace", async () => {
     renderAt("/production");
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "Production Management" }),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
     });
-
-    expect(screen.getByText("Awaiting Printing")).toBeInTheDocument();
-    expect(screen.getByText("In Making")).toBeInTheDocument();
-    expect(screen.getByText("Ready for Dispatch")).toBeInTheDocument();
-    expect(await screen.findByText("School Lanyards 16mm")).toBeInTheDocument();
-    expect(screen.getByText("ORD-1001")).toBeInTheDocument();
   });
 
-  it("displays transparent Lanyard Batch Calculator (34 batches = 1,020 pcs, 20 surplus) and records printing run", async () => {
-    vi.mocked(productionService.getJob).mockResolvedValue(mockLanyardJob);
-    vi.mocked(productionService.createPrintingRun).mockResolvedValue({
-      ...mockLanyardJob,
-      printing_status: "completed",
-      printing_status_label: "Completed",
-      successful_printed_quantity: 1020,
-      total_printed_quantity: 1020,
-      assembly_status: "ready_for_assembly",
-      assembly_status_label: "Ready for Assembly",
-      is_assembly_ready: true,
-    });
-
-    const user = userEvent.setup();
+  it("redirects legacy /production/jobs/:jobId route cleanly to /orders workspace", async () => {
     renderAt(`/production/jobs/${mockLanyardJob.id}`);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "School Lanyards 16mm" }),
-      ).toBeInTheDocument();
-    });
-
-    // Verify transparent lanyard batch calculation panel
-    const calcPanel = screen.getByTestId("lanyard-batch-calculator-panel");
-    expect(calcPanel).toHaveTextContent("30 pcs / batch");
-    expect(calcPanel).toHaveTextContent("34 batches");
-    expect(calcPanel).toHaveTextContent("1,020 pcs");
-    expect(calcPanel).toHaveTextContent("20 pcs");
-
-    // Record printing run
-    await user.click(screen.getByTestId("record-printing-run-btn"));
-
-    await waitFor(() => {
-      expect(productionService.createPrintingRun).toHaveBeenCalledWith(
-        mockLanyardJob.id,
-        expect.objectContaining({
-          planned_batches: 34,
-          planned_quantity: 1020,
-          actual_printed_quantity: 1020,
-          rejected_quantity: 0,
-        }),
-      );
+      expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
     });
   });
 });

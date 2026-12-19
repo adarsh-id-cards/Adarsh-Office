@@ -5,14 +5,10 @@ import { OrderCreateForm } from "@/modules/orders/OrderCreateForm";
 export function OrderCreatePage(): React.ReactElement {
   const [searchParams] = useSearchParams();
   const preselectedClientId = searchParams.get("clientId");
-  const preselectedContinueOrderId = searchParams.get("continueOrderId");
 
   return (
     <div className="space-y-4">
-      <OrderCreateForm
-        preselectedClientId={preselectedClientId}
-        preselectedContinueOrderId={preselectedContinueOrderId}
-      />
+      <OrderCreateForm preselectedClientId={preselectedClientId} />
     </div>
   );
 }

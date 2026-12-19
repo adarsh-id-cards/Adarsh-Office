@@ -908,4 +908,76 @@ class TestProductionManagement:
         final_job = self.api.get(reverse("v1:production-job-detail", kwargs={"pk": job_id})).json()
         assert final_job["is_ready_for_dispatch"] is True
 
+    def test_undo_fitting_or_switch_to_office_preserves_given_labour_materials(self) -> None:
+        from apps.labour.models import LabourMaterialTransaction, MaterialTransactionType
+
+        order_res = self.api.post(
+            reverse("v1:order-list-create"),
+            {
+                "client_name": "Preserve Ledger School",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 100,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert order_res.status_code == status.HTTP_201_CREATED
+        job_id = order_res.json()["items"][0]["production_job"]["id"]
+
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            reverse("v1:production-job-printing-status", kwargs={"pk": job_id}),
+            {"printing_status": "completed"},
+            format="json",
+        )
+        worker_id = self.api.post(
+            reverse("v1:labour:labourer-list-create"),
+            {"name": "Ledger Keep Worker"},
+            format="json",
+        ).json()["id"]
+        self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": job_id}),
+            {"making_location": "by_labour", "making_labourer": worker_id, "making_status": "in_progress"},
+            format="json",
+        )
+
+        # Give material linked to this job
+        give_res = self.api.post(
+            reverse("v1:labour:labourer-materials", kwargs={"labourer_id": worker_id}),
+            {
+                "material_name": "Jointer (16 mm)",
+                "unit": "pcs",
+                "quantity": 120,
+                "transaction_type": "given",
+                "production_job": job_id,
+            },
+            format="json",
+        )
+        assert give_res.status_code == status.HTTP_201_CREATED
+        tx_id = give_res.json()["transaction"]["id"]
+
+        # Switch fitting from By Labour -> In Office
+        switch_res = self.api.post(
+            reverse("v1:production-job-making", kwargs={"pk": job_id}),
+            {"making_location": "in_office", "making_labourer": None, "making_status": "in_progress"},
+            format="json",
+        )
+        assert switch_res.status_code == status.HTTP_200_OK
+
+        # GIVEN transaction must still exist on labourer's general ledger (detached from job)
+        tx = LabourMaterialTransaction.objects.get(pk=tx_id)
+        assert tx.transaction_type == MaterialTransactionType.GIVEN
+        assert tx.production_job_id is None
+        assert tx.quantity == 120
+
 

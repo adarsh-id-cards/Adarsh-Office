@@ -34,7 +34,6 @@ import type {
   CatalogCategory,
   CreateOrderItemInput,
   OrderAudience,
-  OrderDetailRecord,
 } from "@/types/orders";
 
 const ORDER_AUDIENCE_OPTIONS: Array<{ value: OrderAudience; label: string }> = [
@@ -109,7 +108,6 @@ function getTodayIso(): string {
 
 export interface OrderCreateFormProps {
   preselectedClientId?: string | null;
-  preselectedContinueOrderId?: string | null;
   /** When inside a Drawer, footer is rendered by the Drawer shell; otherwise inline bar is shown. */
   renderInDrawer?: boolean;
   onSuccess?: (createdOrderId: string) => void;
@@ -124,7 +122,6 @@ export const ORDER_CREATE_FORM_ID = "create-order-form";
 
 export function OrderCreateForm({
   preselectedClientId = null,
-  preselectedContinueOrderId = null,
   renderInDrawer = false,
   onSuccess,
   onFooterStateChange,
@@ -141,12 +138,6 @@ export function OrderCreateForm({
   const [selectedClient, setSelectedClient] = React.useState<ClientRecord | null>(null);
   const [audienceType, setAudienceType] = React.useState<OrderAudience>("student");
   const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
-  const [isContinuation, setIsContinuation] = React.useState<boolean>(
-    Boolean(preselectedContinueOrderId),
-  );
-  const [selectedParentOrderId, setSelectedParentOrderId] = React.useState<string>(
-    preselectedContinueOrderId || "",
-  );
   const clientDropdownRef = React.useRef<HTMLDivElement>(null);
   const lastPreloadedClientIdRef = React.useRef<string | null>(null);
 
@@ -247,26 +238,11 @@ export function OrderCreateForm({
   const exactMatchClient = suggestions.find((c) => c.normalized_name === normalizedTyped);
   const effectiveExistingClient = selectedClient || exactMatchClient || null;
 
-  const { data: clientOrdersData } = useQuery({
-    queryKey: ["orders", "client-history-for-create", effectiveExistingClient?.id],
-    queryFn: () =>
-      orderService.listOrders({
-        client: effectiveExistingClient!.id,
-        page_size: 25,
-      }),
-    enabled: Boolean(effectiveExistingClient?.id),
-  });
-
   const { data: clientPendingSummary } = useQuery({
     queryKey: ["orders", "pending-summary", "client-for-create", effectiveExistingClient?.id],
     queryFn: () => orderService.getPendingSummary(effectiveExistingClient!.id),
     enabled: Boolean(effectiveExistingClient?.id),
   });
-
-  const eligiblePreviousOrders = React.useMemo(
-    () => (clientOrdersData?.results || []).filter((o) => o.status !== "cancelled"),
-    [clientOrdersData?.results],
-  );
 
   const clientInOfficeByAudience = React.useMemo(() => {
     const empty = (): Record<OrderAudience, AudienceOfficeBucket> => ({
@@ -282,73 +258,13 @@ export function OrderCreateForm({
         other: fromServer.other || empty().other,
       };
     }
-    const acc = empty();
-    for (const ord of eligiblePreviousOrders) {
-      if (ord.status === "draft" || ord.status === "cancelled") continue;
-      const aud: OrderAudience = ord.audience_type || "student";
-      for (const it of ord.items_summary || []) {
-        const job = it.production_job;
-        const isReady = Boolean(
-          job?.is_ready_for_dispatch ||
-            job?.is_production_completed ||
-            ord.status === "partially_completed",
-        );
-        const rem =
-          it.remaining_quantity !== undefined
-            ? it.remaining_quantity
-            : Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0));
-        if (!isReady || rem <= 0) continue;
-        acc[aud].total += rem;
-        if (it.category === "id_card") acc[aud].id_cards += rem;
-        else if (it.category === "lanyard") acc[aud].lanyards += rem;
-        if (!acc[aud].order_numbers.includes(ord.order_number)) {
-          acc[aud].order_numbers.push(ord.order_number);
-        }
-      }
-    }
-    return acc;
-  }, [clientPendingSummary, eligiblePreviousOrders]);
+    return empty();
+  }, [clientPendingSummary]);
 
   const anyClientInOfficeTotal =
     clientInOfficeByAudience.student.total +
     clientInOfficeByAudience.staff.total +
     clientInOfficeByAudience.other.total;
-
-  const findPreferredOrderForAudience = React.useCallback(
-    (aud: OrderAudience) => {
-      return (
-        eligiblePreviousOrders.find(
-          (o) =>
-            (o.audience_type || "student") === aud &&
-            (o.items_summary || []).some(
-              (it) =>
-                (it.remaining_quantity ??
-                  Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0))) >
-                0,
-            ),
-        ) ||
-        eligiblePreviousOrders.find((o) => (o.audience_type || "student") === aud) ||
-        eligiblePreviousOrders[0] ||
-        null
-      );
-    },
-    [eligiblePreviousOrders],
-  );
-
-  React.useEffect(() => {
-    if (effectiveExistingClient && isContinuation && eligiblePreviousOrders.length > 0) {
-      const stillValid = eligiblePreviousOrders.some((o) => o.id === selectedParentOrderId);
-      if (!stillValid) {
-        setSelectedParentOrderId(eligiblePreviousOrders[0]!.id);
-      }
-    }
-  }, [effectiveExistingClient, isContinuation, eligiblePreviousOrders, selectedParentOrderId]);
-
-  const { data: parentOrderDetail } = useQuery({
-    queryKey: ["orders", "detail", selectedParentOrderId],
-    queryFn: () => orderService.getOrder(selectedParentOrderId),
-    enabled: Boolean(isContinuation && selectedParentOrderId),
-  });
 
   const handleClientInputChange = (value: string) => {
     if (formError) setFormError(null);
@@ -359,8 +275,6 @@ export function OrderCreateForm({
       value.trim().replace(/\s+/g, " ").toLowerCase() !== selectedClient.normalized_name
     ) {
       setSelectedClient(null);
-      setIsContinuation(false);
-      setSelectedParentOrderId("");
     }
   };
 
@@ -368,7 +282,6 @@ export function OrderCreateForm({
     setSelectedClient(client);
     setClientSearchText(client.name);
     setIsDropdownOpen(false);
-    setSelectedParentOrderId("");
   };
 
   const updateSlot = (slot: FormSlot, updater: (prev: DraftSlotState) => DraftSlotState) => {
@@ -430,9 +343,7 @@ export function OrderCreateForm({
     },
     onError: (err) => {
       setNewOptionError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not remove option.",
+        err instanceof ApiClientError ? err.message : "Could not remove option.",
       );
       setPendingDeleteOption(null);
     },
@@ -531,17 +442,11 @@ export function OrderCreateForm({
       fallbackName: string,
     ): CreateOrderItemInput => {
       const { quantityText: _q, ...rest } = slotState;
-      const clean: CreateOrderItemInput = {
+      return {
         ...rest,
         item_name: rest.item_name.trim() || fallbackName,
         ordered_quantity: qty,
       };
-      if (!isContinuation || !selectedParentOrderId) {
-        delete clean.original_item;
-        delete clean.allocate_from_surplus_quantity;
-        delete clean.use_remaining_surplus;
-      }
-      return clean;
     };
 
     if (cardQty > 0) {
@@ -560,8 +465,7 @@ export function OrderCreateForm({
       return orderService.createOrder({
         client_id: effectiveClient ? effectiveClient.id : null,
         client_name: effectiveClient ? undefined : clientSearchText.trim(),
-        original_order:
-          isContinuation && selectedParentOrderId ? selectedParentOrderId : null,
+        original_order: null,
         audience_type: audienceType,
         order_date: getTodayIso(),
         expected_completion_date: null,
@@ -643,147 +547,7 @@ export function OrderCreateForm({
 
   const handleQuantityChange = (slot: FormSlot, nextText: string) => {
     if (formError) setFormError(null);
-    const nextQty = parseQty(nextText);
-    updateSlot(slot, (prev) => {
-      const parentItemObj = parentOrderDetail?.items.find((p) => p.id === prev.original_item);
-      const maxAvail = parentItemObj ? Math.max(0, parentItemObj.available_surplus_quantity ?? 0) : 0;
-      return {
-        ...prev,
-        quantityText: nextText,
-        allocate_from_surplus_quantity: prev.use_remaining_surplus
-          ? Math.min(maxAvail, nextQty)
-          : Math.min(prev.allocate_from_surplus_quantity || 0, nextQty),
-      };
-    });
-  };
-
-  const renderContinuationLink = (
-    slot: FormSlot,
-    slotState: DraftSlotState,
-    slotQty: number,
-    parentOrder: OrderDetailRecord,
-  ) => {
-    const categoryFilter = slot === "id_card" ? "id_card" : "lanyard";
-    const eligibleItems = parentOrder.items.filter((p) => p.category === categoryFilter);
-    if (eligibleItems.length === 0) return null;
-
-    const linkedParentItem = eligibleItems.find((p) => p.id === slotState.original_item);
-    const availLeftover = linkedParentItem
-      ? Math.max(0, linkedParentItem.available_surplus_quantity ?? 0)
-      : 0;
-    const maxUsable = Math.min(availLeftover, Math.max(0, slotQty));
-    const carriedQty = Math.min(slotState.allocate_from_surplus_quantity || 0, maxUsable);
-    const netToProduce = Math.max(0, slotQty - carriedQty);
-    const selectedSizeObj = (catalog?.lanyard_sizes || []).find(
-      (s) => s.id === slotState.lanyard_size_option,
-    );
-    const batchCap = slot === "id_card" ? 1 : selectedSizeObj?.batch_capacity || 30;
-    const minBatches =
-      slot === "lanyard" && netToProduce > 0 ? Math.ceil(netToProduce / batchCap) : 0;
-    const minPrintQty = slot === "lanyard" ? minBatches * batchCap : netToProduce;
-
-    return (
-      <div className="rounded-[4px] border border-blue-200/80 bg-blue-50/40 p-3 space-y-2 text-xs">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField id={`continue-${slot}`} label={`Link to ${parentOrder.order_number} Item`}>
-            <Select
-              id={`continue-${slot}`}
-              value={slotState.original_item || ""}
-              onChange={(e) => {
-                const pid = e.target.value || null;
-                const pObj = eligibleItems.find((p) => p.id === pid);
-                const pAvail = pObj?.available_surplus_quantity ?? 0;
-                updateSlot(slot, (prev) => {
-                  if (!pObj) {
-                    return {
-                      ...prev,
-                      original_item: null,
-                      item_name: slot === "id_card" ? "ID Cards" : "Lanyards",
-                      allocate_from_surplus_quantity: 0,
-                      use_remaining_surplus: false,
-                    };
-                  }
-                  const curQty = parseQty(prev.quantityText);
-                  const autoUse = Math.min(curQty, pAvail);
-                  return {
-                    ...prev,
-                    original_item: pObj.id,
-                    item_name: pObj.item_name,
-                    card_orientation: pObj.card_orientation || "vertical",
-                    card_printing: pObj.card_printing || "double_sided",
-                    card_type_option: pObj.card_type_option,
-                    card_type_custom_name: pObj.card_type_custom_name || "",
-                    lanyard_size_option: pObj.lanyard_size_option,
-                    lanyard_design_requirements: pObj.lanyard_design_requirements || "",
-                    lanyard_printing_specs: pObj.lanyard_printing_specs || "",
-                    holder_requirement: pObj.holder_requirement || "not_required",
-                    holder_option: pObj.holder_option,
-                    hook_requirement: pObj.hook_requirement || "not_required",
-                    hook_option: pObj.hook_option,
-                    attachment_party: pObj.attachment_party || "completed_by_client",
-                    allocate_from_surplus_quantity: autoUse,
-                    use_remaining_surplus: pAvail > 0,
-                  };
-                });
-              }}
-            >
-              <option value="">— No Link —</option>
-              {eligibleItems.map((pItem) => (
-                <option key={pItem.id} value={pItem.id}>
-                  {pItem.item_name} ({pItem.available_surplus_quantity ?? 0} left)
-                </option>
-              ))}
-            </Select>
-          </FormField>
-
-          {linkedParentItem ? (
-            <FormField
-              id={`carry-qty-${slot}`}
-              label={`Use Remaining Stock (Max ${maxUsable.toLocaleString("en-IN")})`}
-            >
-              <Input
-                id={`carry-qty-${slot}`}
-                type="number"
-                min={0}
-                max={maxUsable}
-                value={carriedQty}
-                onChange={(e) => {
-                  const parsed = parseInt(e.target.value, 10);
-                  const clamped = Number.isNaN(parsed)
-                    ? 0
-                    : Math.min(maxUsable, Math.max(0, parsed));
-                  updateSlot(slot, (prev) => ({
-                    ...prev,
-                    allocate_from_surplus_quantity: clamped,
-                    use_remaining_surplus: clamped > 0,
-                  }));
-                }}
-              />
-            </FormField>
-          ) : null}
-        </div>
-
-        {linkedParentItem ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[4px] border border-blue-100 bg-white px-2.5 py-1.5 text-slate-700 tabular-nums">
-            <span>
-              From {parentOrder.order_number}:{" "}
-              <strong className="text-amber-700">&minus;{carriedQty}</strong>
-            </span>
-            <span>
-              To Build: <strong className="text-blue-700">{netToProduce}</strong>
-            </span>
-            {slot === "lanyard" ? (
-              <span>
-                Plan ({batchCap}/batch):{" "}
-                <strong className="text-slate-900">
-                  {minPrintQty} pcs ({minBatches} {minBatches === 1 ? "batch" : "batches"})
-                </strong>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    );
+    updateSlot(slot, (prev) => ({ ...prev, quantityText: nextText }));
   };
 
   return (
@@ -980,156 +744,6 @@ export function OrderCreateForm({
                   );
                 })}
               </div>
-
-              {eligiblePreviousOrders.length > 0 && !isContinuation ? (
-                <div className="mt-2 flex items-center justify-between gap-2 border-t border-amber-200/70 pt-2 text-[11px] text-amber-900">
-                  <span>
-                    Check before printing duplicate stock — you can dispatch or link the existing order.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const preferred = findPreferredOrderForAudience(audienceType);
-                      setIsContinuation(true);
-                      if (preferred) setSelectedParentOrderId(preferred.id);
-                    }}
-                    className="shrink-0 rounded-[4px] border border-amber-300 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100"
-                  >
-                    Link Previous Order
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {resolvedExistingClient && eligiblePreviousOrders.length > 0 ? (
-            <div className="mt-3 rounded-[4px] border border-slate-200/80 bg-white p-3 space-y-2.5">
-              <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-                <p className="text-xs font-medium text-slate-700">
-                  Continue from a previous order for {resolvedExistingClient.name}?
-                </p>
-                <div className="inline-flex h-8 shrink-0 items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsContinuation(false);
-                      setSelectedParentOrderId("");
-                    }}
-                    className={`inline-flex h-full items-center rounded-[3px] px-3 text-xs font-medium transition-colors ${
-                      !isContinuation
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    No
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsContinuation(true);
-                      const preferred = findPreferredOrderForAudience(audienceType);
-                      if (!selectedParentOrderId && preferred) {
-                        setSelectedParentOrderId(preferred.id);
-                      }
-                    }}
-                    data-testid="continuation-yes-btn"
-                    className={`inline-flex h-full items-center rounded-[3px] px-3 text-xs font-medium transition-colors ${
-                      isContinuation
-                        ? "bg-white text-blue-700 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Yes (Extension)
-                  </button>
-                </div>
-              </div>
-
-              {isContinuation ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <FormField id="parent-order-select" label="Previous Order">
-                    <Select
-                      id="parent-order-select"
-                      value={selectedParentOrderId}
-                      onChange={(e) => {
-                        setSelectedParentOrderId(e.target.value);
-                        setCardState((p) => ({
-                          ...p,
-                          original_item: null,
-                          item_name: "ID Cards",
-                          allocate_from_surplus_quantity: 0,
-                          use_remaining_surplus: false,
-                        }));
-                        setLanyardState((p) => ({
-                          ...p,
-                          original_item: null,
-                          item_name: "Lanyards",
-                          allocate_from_surplus_quantity: 0,
-                          use_remaining_surplus: false,
-                        }));
-                      }}
-                    >
-                      {eligiblePreviousOrders.map((ord) => {
-                        const leftoverSum = ord.items_summary.reduce(
-                          (sum, it) => sum + (it.available_surplus_quantity ?? 0),
-                          0,
-                        );
-                        const readySum = (ord.items_summary || []).reduce((sum, it) => {
-                          const isReady = Boolean(
-                            it.production_job?.is_ready_for_dispatch ||
-                              it.production_job?.is_production_completed ||
-                              ord.status === "partially_completed",
-                          );
-                          const rem =
-                            it.remaining_quantity ??
-                            Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0));
-                          return sum + (isReady && rem > 0 ? rem : 0);
-                        }, 0);
-                        const audLabel =
-                          ord.audience_type_label ||
-                          (ord.audience_type === "staff"
-                            ? "Staff"
-                            : ord.audience_type === "other"
-                              ? "Others"
-                              : "Students");
-                        return (
-                          <option key={ord.id} value={ord.id}>
-                            {ord.order_number} &middot; {audLabel} &middot; {ord.order_date}
-                            {readySum > 0 ? ` (${readySum} in office)` : ""}
-                            {leftoverSum > 0 ? ` (${leftoverSum} leftover)` : ""}
-                          </option>
-                        );
-                      })}
-                    </Select>
-                  </FormField>
-
-                  {parentOrderDetail ? (
-                    <div className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
-                      <p className="font-medium text-slate-700">
-                        Leftover from {parentOrderDetail.order_number}:
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {parentOrderDetail.items.map((pItem) => (
-                          <span
-                            key={pItem.id}
-                            className="inline-flex items-center gap-1 rounded-[4px] bg-white px-2 py-0.5 text-[11.5px] text-slate-700 ring-1 ring-inset ring-slate-200 tabular-nums"
-                          >
-                            <span>{pItem.item_name}:</span>
-                            <strong
-                              className={
-                                (pItem.available_surplus_quantity ?? 0) > 0
-                                  ? "text-amber-700"
-                                  : "text-slate-500"
-                              }
-                            >
-                              {(pItem.available_surplus_quantity ?? 0).toLocaleString("en-IN")} left
-                            </strong>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
             </div>
           ) : null}
         </div>
@@ -1158,10 +772,6 @@ export function OrderCreateForm({
             </CardHeader>
 
             <CardContent className="space-y-3 p-4">
-              {isContinuation && parentOrderDetail
-                ? renderContinuationLink("id_card", cardState, cardQty, parentOrderDetail)
-                : null}
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField id="card-qty" label="Quantity">
                   <Input
@@ -1272,10 +882,6 @@ export function OrderCreateForm({
             </CardHeader>
 
             <CardContent className="space-y-3 p-4">
-              {isContinuation && parentOrderDetail
-                ? renderContinuationLink("lanyard", lanyardState, lanyardQty, parentOrderDetail)
-                : null}
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField id="lanyard-qty" label="Quantity">
                   <Input

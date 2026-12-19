@@ -46,18 +46,20 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
 
-    // 3. Verify clean Sidebar Navigation (Orders directly — no Dashboard; Operations: Clients, Labour; Administration: Users, Logs, Settings)
+    // 3. Verify clean Sidebar Navigation (Orders, Clients, Labour; Administration: Users, Logs — no Dashboard or Settings clutter)
     const sidebar = page.locator("aside");
     await expect(sidebar.getByRole("link", { name: /^Orders$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Dashboard$/i })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: /^Settings$/i })).toHaveCount(0);
     await expect(sidebar.getByRole("link", { name: /^Clients$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Labour$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Users$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Logs$/i })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: /^Settings$/i })).toBeVisible();
 
-    // Legacy /dashboard redirects cleanly to /orders
+    // Legacy /dashboard and /production redirect cleanly to /orders
     await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/orders$/);
+    await page.goto("/production");
     await expect(page).toHaveURL(/\/orders$/);
 
     // 4. Create Staff Lanyard Order via New Order Drawer directly from Dashboard
@@ -281,6 +283,19 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("confirm-delete-submit-btn").click();
     await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toHaveCount(0);
 
+    // Verify Clients list cleanup: quick Rename + confirmed Remove on a temp client, and no stat cards on Client Detail
+    await page.goto("/clients");
+    await page.waitForLoadState("networkidle");
+    const tempClientName = `Temp Client ${suffix}`;
+    await page.getByTestId("open-create-client-dialog").click();
+    await page.locator("#client-name-field").fill(tempClientName);
+    await page.getByRole("button", { name: /Save Client/i }).click();
+    await expect(page.getByText(tempClientName).first()).toBeVisible();
+    await page.getByRole("button", { name: `Remove ${tempClientName}` }).click();
+    await expect(page.getByTestId("remove-client-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByText(tempClientName)).toHaveCount(0);
+
     // 7. Verify all application routes render cleanly at 1280px, 1024px & 1000px with no errors or horizontal overflow
     for (const vp of [
       { width: 1280, height: 800 },
@@ -292,7 +307,6 @@ test.describe("Pro Office End-to-End Application Verification", () => {
         "/orders",
         "/clients",
         "/labour",
-        "/production",
         "/system/users",
         "/system/activity-logs",
         "/system/logs",

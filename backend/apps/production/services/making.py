@@ -19,7 +19,13 @@ from ..models import (
     ProductionJob,
     ProductionStage,
 )
-from .common import _ensure_order_eligible_for_production, _log_production_history, _making_target_quantity, sync_order_and_item_from_production
+from .common import (
+    _ensure_order_eligible_for_production,
+    _log_production_history,
+    _making_target_quantity,
+    _release_job_labour_material_links,
+    sync_order_and_item_from_production,
+)
 
 
 _UNSET = object()
@@ -68,7 +74,7 @@ def update_making_stage(
         if making_location in {MakingLocation.IN_OFFICE, MakingLocation.UNASSIGNED}:
             if prev_loc == MakingLocation.BY_LABOUR or prev_labourer_id is not None:
                 locked_job.making_assignments.all().delete()
-                locked_job.labour_material_transactions.all().delete()
+                _release_job_labour_material_links(locked_job)
             locked_job.making_labourer = None
             locked_job.making_assigned_at = None
 

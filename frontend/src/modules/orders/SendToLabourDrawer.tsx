@@ -11,6 +11,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { catalogService } from "@/services/catalogService";
 import { labourService } from "@/services/labourService";
 import { orderService } from "@/services/orderService";
 import { productionService } from "@/services/productionService";
@@ -122,6 +123,12 @@ interface LabourerWorkspacePanelProps {
   onInvalidate: () => void;
 }
 
+type DrawerCategoryTab = "all" | "order" | "jointer" | "hook" | "holder" | "other";
+
+function normalizeMaterialKey(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 function LabourerWorkspacePanel({
   labourerId,
   labourerName,
@@ -135,6 +142,8 @@ function LabourerWorkspacePanel({
 }: LabourerWorkspacePanelProps): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
+  const [mode, setMode] = React.useState<"given" | "returned">("given");
+  const [categoryTab, setCategoryTab] = React.useState<DrawerCategoryTab>("all");
   const [giveQtyMap, setGiveQtyMap] = React.useState<Record<string, string>>({});
   const [showOtherInput, setShowOtherInput] = React.useState(false);
   const [customName, setCustomName] = React.useState("");
@@ -158,6 +167,11 @@ function LabourerWorkspacePanel({
     },
   });
 
+  const { data: catalog } = useQuery({
+    queryKey: ["catalog", "overview"],
+    queryFn: () => catalogService.getCatalogOverview(),
+  });
+
   const { data: materialsData, isLoading } = useQuery({
     queryKey: ["labourers", labourerId, "materials"],
     queryFn: () => labourService.getLabourerMaterials(labourerId),
@@ -165,6 +179,8 @@ function LabourerWorkspacePanel({
   });
 
   React.useEffect(() => {
+    setMode("given");
+    setCategoryTab("all");
     setGiveQtyMap({});
     setShowOtherInput(false);
     setCustomName("");
@@ -185,18 +201,23 @@ function LabourerWorkspacePanel({
         transaction_type: payload.transaction_type,
         production_job: jobId,
       }),
-    onSuccess: (res) => {
+    onSuccess: (res, vars) => {
       onError(null);
       setCustomName("");
       setCustomQty("");
       setShowOtherInput(false);
-      setGiveQtyMap({});
+      const norm = normalizeMaterialKey(vars.material_name);
+      setGiveQtyMap((prev) => {
+        const next = { ...prev };
+        delete next[norm];
+        return next;
+      });
       void queryClient.invalidateQueries({ queryKey: ["labourers", labourerId, "materials"] });
       onInvalidate();
       addToast({
         title:
           res.transaction.transaction_type === "returned"
-            ? "Got Back Recorded"
+            ? "Return Recorded"
             : "Fitting Item Given",
         description: `${labourerName}: ${res.transaction.quantity} ${res.transaction.unit} ${res.transaction.material_name}`,
         variant: "success",
@@ -208,60 +229,135 @@ function LabourerWorkspacePanel({
   });
 
   const fittingRows = React.useMemo(() => {
-    const balances = materialsData?.balances || [];
-    const matchedKeys = new Set<string>();
+    const balances = (materialsData?.balances || []).filter(
+      (b) => !normalizeMaterialKey(b.name).startsWith("printed lanyards"),
+    );
+    const seenNorms = new Set<string>();
 
-    const rows = templates.map((tpl) => {
-      const targetLower = tpl.name.trim().toLowerCase();
+    type RowShape = {
+      key: string;
+      normName: string;
+      name: string;
+      unit: string;
+      group: "jointer" | "hook" | "holder" | "other";
+      isOrderItem: boolean;
+      needed: number;
+      withLabour: number;
+      needToGiveNow: number;
+    };
+
+    const rows: RowShape[] = [];
+
+    // 1. Order-specific required fitting items pinned first
+    for (const tpl of templates) {
+      const targetLower = normalizeMaterialKey(tpl.name);
       const bal =
         balances.find((b) => {
-          const lower = b.name.trim().toLowerCase();
+          const lower = normalizeMaterialKey(b.name);
           return (
             lower === targetLower ||
             (tpl.altMatchNames || []).some((alt) => Boolean(alt) && lower === alt)
           );
         }) ||
         (!targetLower.includes("(")
-          ? balances.find((b) => b.name.trim().toLowerCase().startsWith(tpl.matchPrefix))
+          ? balances.find((b) => normalizeMaterialKey(b.name).startsWith(tpl.matchPrefix))
           : undefined);
-      if (bal) matchedKeys.add(bal.key);
+      const resolvedName = bal?.name || tpl.name;
+      const norm = normalizeMaterialKey(resolvedName);
+      if (seenNorms.has(norm)) continue;
+      seenNorms.add(norm);
       const withLabour = bal?.on_hand_quantity ?? 0;
       const needed = Math.max(0, assignedQty);
       const needToGiveNow = Math.max(0, needed - withLabour);
-      return {
+      const group: RowShape["group"] =
+        tpl.matchPrefix === "jointer"
+          ? "jointer"
+          : tpl.matchPrefix === "hook"
+            ? "hook"
+            : tpl.matchPrefix === "holder"
+              ? "holder"
+              : "other";
+      rows.push({
         key: bal?.key || tpl.key,
-        name: bal?.name || tpl.name,
+        normName: norm,
+        name: resolvedName,
         unit: bal?.unit || tpl.unit,
+        group,
+        isOrderItem: true,
         needed,
         withLabour,
         needToGiveNow,
-        isSufficient: withLabour >= needed && needed > 0,
-      };
-    });
-
-    for (const bal of balances) {
-      if (matchedKeys.has(bal.key)) continue;
-      if (bal.name.trim().toLowerCase().startsWith("printed lanyards")) continue;
-      if (!bal.is_custom) continue;
-      if (bal.required_quantity <= 0 && bal.on_hand_quantity <= 0) continue;
-      const needToGiveNow = Math.max(0, bal.required_quantity - bal.on_hand_quantity);
-      rows.push({
-        key: bal.key,
-        name: bal.name,
-        unit: bal.unit,
-        needed: bal.required_quantity,
-        withLabour: bal.on_hand_quantity,
-        needToGiveNow,
-        isSufficient: bal.on_hand_quantity >= bal.required_quantity,
       });
     }
+
+    const addCatalogOrBalance = (
+      name: string,
+      unit: string,
+      group: RowShape["group"],
+    ) => {
+      const norm = normalizeMaterialKey(name);
+      if (!norm || norm.startsWith("printed lanyards") || seenNorms.has(norm)) return;
+      seenNorms.add(norm);
+      const bal = balances.find((b) => normalizeMaterialKey(b.name) === norm);
+      const withLabour = bal?.on_hand_quantity ?? 0;
+      const needed = bal?.required_quantity ?? 0;
+      const needToGiveNow = bal?.more_to_give_quantity ?? Math.max(0, needed - withLabour);
+      rows.push({
+        key: bal?.key || `${group}:${norm}`,
+        normName: norm,
+        name: bal?.name || name,
+        unit: bal?.unit || unit || "pcs",
+        group,
+        isOrderItem: false,
+        needed,
+        withLabour,
+        needToGiveNow,
+      });
+    };
+
+    // 2. All active catalog fitting options so any item can be given cleanly in 1 click
+    if (catalog) {
+      for (const sz of catalog.lanyard_sizes) {
+        addCatalogOrBalance(`Jointer (${sz.name})`, "pcs", "jointer");
+      }
+      for (const hk of catalog.hooks) {
+        addCatalogOrBalance(hk.name, "pcs", "hook");
+      }
+      for (const hd of catalog.holders) {
+        addCatalogOrBalance(hd.name, "pcs", "holder");
+      }
+      for (const acc of catalog.accessories) {
+        addCatalogOrBalance(acc.name, "pcs", "other");
+      }
+    }
+
+    // 3. Any remaining held/needed items from labourer balances
+    for (const bal of balances) {
+      if (bal.required_quantity <= 0 && bal.on_hand_quantity <= 0) continue;
+      const norm = normalizeMaterialKey(bal.name);
+      const inferred: RowShape["group"] = norm.startsWith("jointer")
+        ? "jointer"
+        : norm.includes("hook")
+          ? "hook"
+          : norm.includes("holder")
+            ? "holder"
+            : "other";
+      addCatalogOrBalance(bal.name, bal.unit, inferred);
+    }
+
     return rows;
-  }, [templates, materialsData?.balances, assignedQty]);
+  }, [templates, catalog, materialsData?.balances, assignedQty]);
+
+  const visibleRows = React.useMemo(() => {
+    if (categoryTab === "all") return fittingRows;
+    if (categoryTab === "order") return fittingRows.filter((r) => r.isOrderItem);
+    return fittingRows.filter((r) => r.group === categoryTab);
+  }, [fittingRows, categoryTab]);
 
   const transactions = (materialsData?.transactions || []).filter(
     (tx) =>
-      tx.transaction_type === "given" &&
-      !tx.material_name.trim().toLowerCase().startsWith("printed lanyards"),
+      tx.transaction_type !== "used" &&
+      !normalizeMaterialKey(tx.material_name).startsWith("printed lanyards"),
   );
 
   if (isLoading) {
@@ -273,117 +369,95 @@ function LabourerWorkspacePanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Fitting Items Section */}
-      <div className="shrink-0 overflow-hidden rounded-[6px] border border-slate-200 bg-white">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-800">Fitting Items</span>
+      <div className="flex max-h-[54%] min-h-[190px] shrink-0 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-xs font-semibold text-slate-800">Fitting Items</span>
             {showWorkerStatusBadge ? (
               <Badge variant={workerStatus === "completed" ? "success" : "default"}>
                 {workerStatus === "completed" ? `${labourerName} · Received` : `${labourerName} · Pending`}
               </Badge>
             ) : null}
+            {(
+              [
+                { key: "all", label: "All" },
+                { key: "order", label: "Order" },
+                { key: "jointer", label: "Jointers" },
+                { key: "hook", label: "Hooks" },
+                { key: "holder", label: "Holders" },
+                { key: "other", label: "Other" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setCategoryTab(tab.key)}
+                className={cn(
+                  "rounded-[4px] px-2 py-0.5 text-[11px] font-medium transition-colors",
+                  categoryTab === tab.key
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              onError(null);
-              setShowOtherInput((prev) => !prev);
-            }}
-            data-testid="toggle-other-fitting-item-btn"
-            className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
-          >
-            <Plus className="h-3 w-3" />
-            {showOtherInput ? "Hide Other" : "Add Other"}
-          </button>
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50/60 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-              <tr>
-                <th className="px-3.5 py-2">Fitting Item</th>
-                <th className="px-2.5 py-2 text-right">Needs</th>
-                <th className="px-2.5 py-2 text-right">Has Now</th>
-                <th className="px-2.5 py-2 text-center">Status</th>
-                <th className="px-2.5 py-2 text-right">Give Now</th>
-                <th className="px-3.5 py-2 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {fittingRows.map((row) => {
-                const rawVal = giveQtyMap[row.key] ?? String(row.needToGiveNow);
-                const parsedQty = parseInt(rawVal.trim(), 10);
-                const canGive = Number.isFinite(parsedQty) && parsedQty > 0;
-                return (
-                  <tr key={row.key} className="hover:bg-slate-50/40">
-                    <td className="px-3.5 py-2.5 font-medium text-slate-900">{row.name}</td>
-                    <td className="px-2.5 py-2.5 text-right font-mono text-slate-700 tabular-nums">
-                      {row.needed.toLocaleString("en-IN")}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                      {row.withLabour > 0 ? (
-                        <span className="font-semibold text-blue-700">
-                          {row.withLabour.toLocaleString("en-IN")}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">0</span>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
-                      {row.isSufficient ? (
-                        <Badge variant="success">Sufficient</Badge>
-                      ) : (
-                        <Badge variant="warning">
-                          Need {row.needToGiveNow.toLocaleString("en-IN")}
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-right">
-                      <Input
-                        type="number"
-                        min={0}
-                        value={rawVal}
-                        onChange={(e) =>
-                          setGiveQtyMap((prev) => ({
-                            ...prev,
-                            [row.key]: e.target.value,
-                          }))
-                        }
-                        className="ml-auto h-8 w-24 text-right font-mono text-xs tabular-nums"
-                        aria-label={`Give quantity for ${row.name}`}
-                      />
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={row.needToGiveNow > 0 ? "default" : "outline"}
-                        className="h-8 px-3 text-[0.75rem]"
-                        disabled={materialMutation.isPending || !canGive}
-                        onClick={() =>
-                          materialMutation.mutate({
-                            material_name: row.name,
-                            unit: row.unit,
-                            quantity: parsedQty,
-                            transaction_type: "given",
-                          })
-                        }
-                      >
-                        Give
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("given");
+                  onError(null);
+                }}
+                className={cn(
+                  "rounded-[3px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                  mode === "given"
+                    ? "bg-blue-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900",
+                )}
+              >
+                Give
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("returned");
+                  onError(null);
+                }}
+                className={cn(
+                  "rounded-[3px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                  mode === "returned"
+                    ? "bg-slate-800 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900",
+                )}
+              >
+                Return
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onError(null);
+                setShowOtherInput((prev) => !prev);
+              }}
+              data-testid="toggle-other-fitting-item-btn"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
+            >
+              <Plus className="h-3 w-3" />
+              {showOtherInput ? "Hide Other" : "Add Other"}
+            </button>
+          </div>
         </div>
 
         {showOtherInput ? (
           <div
-            className="grid gap-2 border-t border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-[1fr_6rem_auto_auto]"
+            className="grid shrink-0 gap-2 border-b border-slate-200 bg-blue-50/40 p-2.5 sm:grid-cols-[1fr_6rem_auto_auto]"
             data-testid="other-fitting-item-row"
           >
             <Input
@@ -422,11 +496,11 @@ function LabourerWorkspacePanel({
                   material_name: name,
                   unit: "pcs",
                   quantity: qty,
-                  transaction_type: "given",
+                  transaction_type: mode,
                 });
               }}
             >
-              Give
+              {mode === "returned" ? "Return" : "Give"}
             </Button>
             <button
               type="button"
@@ -438,34 +512,161 @@ function LabourerWorkspacePanel({
             </button>
           </div>
         ) : null}
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Fitting Item</th>
+                <th className="px-2 py-2 text-right">Needs</th>
+                <th className="px-2 py-2 text-right">Has Now</th>
+                <th className="px-2 py-2 text-center">Status</th>
+                <th className="px-2 py-2 text-right">
+                  {mode === "returned" ? "Return Qty" : "Give Now"}
+                </th>
+                <th className="px-3 py-2 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleRows.map((row) => {
+                const defaultVal =
+                  mode === "given"
+                    ? row.needToGiveNow > 0
+                      ? String(row.needToGiveNow)
+                      : ""
+                    : row.withLabour > 0
+                      ? String(row.withLabour)
+                      : "";
+                const rawVal = giveQtyMap[row.normName] ?? defaultVal;
+                const parsedQty = Number(rawVal.trim());
+                const canSubmit = Number.isFinite(parsedQty) && parsedQty > 0;
+                return (
+                  <tr
+                    key={row.key}
+                    className={cn("hover:bg-slate-50/40", row.isOrderItem && "bg-blue-50/20")}
+                  >
+                    <td className="px-3 py-1.5 font-medium text-slate-900">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{row.name}</span>
+                        {row.isOrderItem ? (
+                          <span className="rounded-[3px] bg-blue-100/80 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-blue-800">
+                            Order
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono text-slate-600 tabular-nums">
+                      {row.needed > 0 ? row.needed.toLocaleString("en-IN") : "—"}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">
+                      {row.withLabour > 0 ? (
+                        <span className="font-semibold text-blue-700">
+                          {row.withLabour.toLocaleString("en-IN")}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">0</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                      {row.needToGiveNow > 0 ? (
+                        <Badge variant="warning">
+                          Need {row.needToGiveNow.toLocaleString("en-IN")}
+                        </Badge>
+                      ) : row.withLabour > 0 ? (
+                        <Badge variant="success">
+                          {row.needed > 0 ? "Sufficient" : "In Stock"}
+                        </Badge>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      <Input
+                        type="number"
+                        min={0}
+                        placeholder="0"
+                        value={rawVal}
+                        onChange={(e) =>
+                          setGiveQtyMap((prev) => ({
+                            ...prev,
+                            [row.normName]: e.target.value,
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && canSubmit && !materialMutation.isPending) {
+                            e.preventDefault();
+                            materialMutation.mutate({
+                              material_name: row.name,
+                              unit: row.unit,
+                              quantity: parsedQty,
+                              transaction_type: mode,
+                            });
+                          }
+                        }}
+                        className="ml-auto h-7 w-20 text-right font-mono text-xs tabular-nums"
+                        aria-label={`${mode === "returned" ? "Return" : "Give"} quantity for ${row.name}`}
+                      />
+                    </td>
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          mode === "returned"
+                            ? "outline"
+                            : row.needToGiveNow > 0 || canSubmit
+                              ? "default"
+                              : "outline"
+                        }
+                        className="h-7 px-2.5 text-[11.5px]"
+                        disabled={materialMutation.isPending || !canSubmit}
+                        onClick={() =>
+                          materialMutation.mutate({
+                            material_name: row.name,
+                            unit: row.unit,
+                            quantity: parsedQty,
+                            transaction_type: mode,
+                          })
+                        }
+                      >
+                        {mode === "returned" ? "Return" : "Give"}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Remaining Height: Scrollable Past Given History Table */}
+      {/* Remaining Height: Scrollable Past History Table */}
       <div
-        className="flex min-h-[180px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+        className="flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
         data-testid="labourer-past-history-section"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3 py-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
             <History className="h-3.5 w-3.5 text-slate-500" />
-            Past Given History ({transactions.length})
+            Past History ({transactions.length})
           </span>
           <span className="text-[11px] font-medium text-slate-500">{labourerName}</span>
         </div>
 
         {transactions.length === 0 ? (
           <div className="flex flex-1 items-center justify-center p-5 text-xs text-slate-500">
-            No fitting items given yet for {labourerName}.
+            No fitting items recorded yet for {labourerName}.
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="w-[126px] px-3 py-2">When</th>
+                  <th className="w-[122px] px-3 py-2">When</th>
                   <th className="px-2.5 py-2">Item</th>
-                  <th className="w-[84px] px-2.5 py-2 text-right">Qty</th>
-                  <th className="w-[88px] px-2.5 py-2 text-right">Order</th>
+                  <th className="w-[74px] px-2 py-2">Type</th>
+                  <th className="w-[84px] px-2 py-2 text-right">Qty</th>
+                  <th className="w-[84px] px-2.5 py-2 text-right">Order</th>
                   <th className="w-9 px-2 py-2 text-center">
                     <span className="sr-only">Delete</span>
                   </th>
@@ -474,17 +675,23 @@ function LabourerWorkspacePanel({
               <tbody className="divide-y divide-slate-100">
                 {transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-slate-50/50">
-                    <td className="px-3 py-2 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">
+                    <td className="px-3 py-1.5 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">
                       {formatShortDateTime(tx.recorded_at)}
                     </td>
-                    <td className="px-2.5 py-2 font-medium text-slate-900">{tx.material_name}</td>
-                    <td className="px-2.5 py-2 text-right font-mono font-medium text-slate-800 whitespace-nowrap tabular-nums">
+                    <td className="px-2.5 py-1.5 font-medium text-slate-900">{tx.material_name}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap">
+                      <Badge variant={tx.transaction_type === "given" ? "default" : "neutral"}>
+                        {tx.transaction_type === "given" ? "Given" : "Returned"}
+                      </Badge>
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono font-medium text-slate-800 whitespace-nowrap tabular-nums">
+                      {tx.transaction_type === "given" ? "+" : "−"}
                       {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
-                      {tx.order_number || "—"}
+                    <td className="px-2.5 py-1.5 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
+                      {tx.order_number || "General"}
                     </td>
-                    <td className="px-2 py-2 text-center">
+                    <td className="px-2 py-1.5 text-center">
                       <button
                         type="button"
                         onClick={() => {

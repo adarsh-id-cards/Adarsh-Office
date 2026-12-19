@@ -8,14 +8,12 @@ export interface CreateOrderDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   preselectedClientId?: string | null;
-  preselectedContinueOrderId?: string | null;
 }
 
 export function CreateOrderDrawer({
   open,
   onOpenChange,
   preselectedClientId = null,
-  preselectedContinueOrderId = null,
 }: CreateOrderDrawerProps): React.ReactElement {
   const [footerState, setFooterState] = React.useState({
     cardQty: 0,
@@ -84,7 +82,6 @@ export function CreateOrderDrawer({
       {open ? (
         <OrderCreateForm
           preselectedClientId={preselectedClientId}
-          preselectedContinueOrderId={preselectedContinueOrderId}
           renderInDrawer
           onFooterStateChange={setFooterState}
           onSuccess={() => {

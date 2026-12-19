@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -9,7 +8,6 @@ import {
   KeyRound,
   Server,
   ShieldCheck,
-  Users,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { systemService } from "@/services/systemService";
@@ -18,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
-import { envConfig } from "@/lib/env";
 import { formatDateTimeIST } from "@/lib/utils";
 
 export function SettingsPage(): React.ReactElement {
@@ -36,44 +33,46 @@ export function SettingsPage(): React.ReactElement {
   });
 
   return (
-    <div className="space-y-4">
-      {/* Quick Administrative Tools Strip */}
-      <div className="grid gap-3.5 sm:grid-cols-2">
-        {user?.is_owner_admin ? (
-          <Link
-            to="/system/users"
-            className="flex items-center gap-3 rounded-[6px] border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
-          >
-            <Users className="h-5 w-5 text-blue-700" />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Users</p>
-              <p className="text-xs text-slate-500">Manage internal staff access</p>
-            </div>
-          </Link>
-        ) : null}
-        {user?.permissions.includes("audit_logs.view") ? (
-          <Link
-            to="/system/activity-logs"
-            className="flex items-center gap-3 rounded-[6px] border border-slate-200 bg-white p-3.5 transition-colors hover:border-blue-300"
-          >
-            <Activity className="h-5 w-5 text-blue-700" />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Logs</p>
-              <p className="text-xs text-slate-500">Review recorded security &amp; audit events</p>
-            </div>
-          </Link>
-        ) : null}
-      </div>
-
-      {/* Live System & Database Health (Moved off Daily Operations Dashboard) */}
+    <div className="mx-auto max-w-4xl space-y-3.5">
+      {/* Signed-In Account */}
       <Card>
-        <CardHeader className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Activity className="h-4 w-4 text-blue-700" />
-              System &amp; Database Health
-            </CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
+          <CardTitle className="text-sm">Signed-In Account</CardTitle>
+          <Button size="sm" variant="outline" onClick={() => setIsPasswordDialogOpen(true)}>
+            <KeyRound className="h-3.5 w-3.5" />
+            Change Password
+          </Button>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-xs sm:grid-cols-2">
+          <div className="flex justify-between rounded-[4px] bg-slate-50/80 px-3 py-2">
+            <span className="text-slate-500">Full Name</span>
+            <span className="font-semibold text-slate-900">{user?.full_name}</span>
           </div>
+          <div className="flex justify-between rounded-[4px] bg-slate-50/80 px-3 py-2">
+            <span className="text-slate-500">Username</span>
+            <span className="font-mono text-slate-800">{user?.username}</span>
+          </div>
+          <div className="flex justify-between rounded-[4px] bg-slate-50/80 px-3 py-2">
+            <span className="text-slate-500">Email</span>
+            <span className="text-slate-800">{user?.email || "—"}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-3 py-2">
+            <span className="text-slate-500">Role</span>
+            <Badge variant={user?.is_owner_admin ? "default" : "neutral"}>
+              <ShieldCheck className="h-3 w-3" />
+              {user?.role_label}
+            </Badge>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Live System & Database Health */}
+      <Card>
+        <CardHeader className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Activity className="h-4 w-4 text-blue-700" />
+            System &amp; Database Health
+          </CardTitle>
           {isHealthLoading ? (
             <Spinner label="Checking health..." />
           ) : isHealthError || !health ? (
@@ -87,28 +86,20 @@ export function SettingsPage(): React.ReactElement {
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
                 <Server className="h-4 w-4 text-slate-400" />
-                <div>
-                  <p className="text-xs font-medium text-slate-800">REST API Service</p>
-                  <p className="text-[11.5px] text-slate-500">
-                    {health?.service || "pro-office-api"}
-                  </p>
-                </div>
+                <span className="text-xs font-medium text-slate-800">API Service</span>
               </div>
               <Badge dot variant={health?.checks.application === "up" ? "success" : "neutral"}>
                 {health?.checks.application || "checking"}
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
                 <Database className="h-4 w-4 text-slate-400" />
-                <div>
-                  <p className="text-xs font-medium text-slate-800">PostgreSQL Database</p>
-                  <p className="text-[11.5px] text-slate-500">Primary store</p>
-                </div>
+                <span className="text-xs font-medium text-slate-800">Database</span>
               </div>
               <Badge
                 dot
@@ -124,95 +115,18 @@ export function SettingsPage(): React.ReactElement {
               </Badge>
             </div>
 
-            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-4 py-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between rounded-[4px] bg-slate-50/80 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-slate-400" />
-                <div>
-                  <p className="text-xs font-medium text-slate-800">Last Check</p>
-                  <p className="text-[11.5px] text-slate-500">
-                    {health ? formatDateTimeIST(health.timestamp) : "Pending..."}
-                  </p>
-                </div>
+                <span className="text-xs font-medium text-slate-800">
+                  {health ? formatDateTimeIST(health.timestamp) : "Pending..."}
+                </span>
               </div>
               <Badge variant="neutral">{health?.timezone || "Asia/Kolkata"}</Badge>
             </div>
           </div>
         </CardContent>
       </Card>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
-            <CardTitle className="text-sm">Signed-In Profile</CardTitle>
-            <Button size="sm" variant="outline" onClick={() => setIsPasswordDialogOpen(true)}>
-              <KeyRound className="h-3.5 w-3.5" />
-              Change Password
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Full Name</span>
-              <span className="font-semibold text-slate-900">{user?.full_name}</span>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Username</span>
-              <span className="font-mono text-slate-800">{user?.username}</span>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Work Email</span>
-              <span className="text-slate-800">{user?.email}</span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Assigned Role</span>
-              <Badge variant={user?.is_owner_admin ? "default" : "neutral"}>
-                <ShieldCheck className="h-3 w-3" />
-                {user?.role_label}
-              </Badge>
-            </div>
-            <div>
-              <p className="mb-1.5 text-slate-500">Permissions</p>
-              <div className="flex flex-wrap gap-1.5">
-                {user?.permissions.map((perm) => (
-                  <span
-                    key={perm}
-                    className="rounded-[4px] bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                  >
-                    {perm}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Workspace Configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Application</span>
-              <span className="font-medium text-slate-900">{envConfig.appName}</span>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Company</span>
-              <span className="font-medium text-slate-900">{envConfig.companyName}</span>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">API Base Path</span>
-              <code className="font-mono text-slate-800">{envConfig.apiBaseUrl}</code>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <span className="text-slate-500">Timezone</span>
-              <span className="font-medium text-slate-900">Asia/Kolkata (IST)</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Authentication</span>
-              <span className="font-medium text-emerald-700">HTTP-Only Session Cookie + CSRF</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
 
       <ChangePasswordDialog
         open={isPasswordDialogOpen}

@@ -439,32 +439,7 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     expect(soloCall?.items[0]?.ordered_quantity).toBe(250);
   });
 
-  it("links a new order as a continuation of a previous order and carries over remaining leftover stock", async () => {
-    const previousLanyardOrder: OrderDetailRecord = {
-      ...mockCreatedOrder,
-      id: "99999999-8888-7777-6666-555555555555",
-      order_number: "ORD-1001",
-      items: [
-        {
-          ...mockCreatedOrder.items[0]!,
-          id: "10000000-0000-0000-0000-000000000009",
-          item_name: "School Lanyards 16mm",
-          category: "lanyard",
-          category_label: "Lanyard",
-          ordered_quantity: 25,
-          dispatched_quantity: 25,
-          remaining_quantity: 0,
-          available_surplus_quantity: 5,
-          lanyard_size_option: "bbbb2222-0000-0000-0000-000000000001",
-          lanyard_size_option_detail: mockCatalog.lanyard_sizes[0]!,
-          card_orientation: "",
-          card_orientation_label: "",
-          card_printing: "",
-          card_printing_label: "",
-        },
-      ],
-    };
-
+  it("shows existing client in-office stock alert without continuation clutter and saves remarks", async () => {
     vi.mocked(clientService.listClients).mockResolvedValue({
       count: 1,
       next: null,
@@ -485,7 +460,7 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
           total_original_ordered_quantity: 25,
           total_replacement_ordered_quantity: 0,
           total_ordered_quantity: 25,
-          total_dispatched_quantity: 25,
+          total_dispatched_quantity: 0,
           created_at: "2026-11-24T10:00:00+05:30",
           updated_at: "2026-11-24T10:00:00+05:30",
         },
@@ -505,92 +480,51 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
       total_original_ordered_quantity: 25,
       total_replacement_ordered_quantity: 0,
       total_ordered_quantity: 25,
-      total_dispatched_quantity: 25,
+      total_dispatched_quantity: 0,
       created_at: "2026-11-24T10:00:00+05:30",
       updated_at: "2026-11-24T10:00:00+05:30",
     });
-    vi.mocked(orderService.listOrders).mockResolvedValue({
-      count: 1,
-      next: null,
-      previous: null,
-      page_size: 25,
-      results: [
-        {
-          id: previousLanyardOrder.id,
-          order_number: "ORD-1001",
-          order_type: "original",
-          order_type_label: "Original Order",
-          client: previousLanyardOrder.client,
-          client_name: "ABC Public School",
-          original_order: null,
-          original_order_number: null,
-          order_date: "2026-11-24",
-          expected_completion_date: null,
-          status: "completed",
-          status_label: "Completed",
-          item_count: 1,
-          total_ordered_quantity: 25,
-          total_dispatched_quantity: 25,
-          replacement_orders_count: 0,
-          items_summary: [
-            {
-              id: "10000000-0000-0000-0000-000000000009",
-              item_name: "School Lanyards 16mm",
-              category: "lanyard",
-              category_label: "Lanyard",
-              ordered_quantity: 25,
-              dispatched_quantity: 25,
-              available_surplus_quantity: 5,
-            },
-          ],
-          notes: "",
-          created_by_username: "office.worker",
-          created_at: "2026-11-24T10:00:00+05:30",
-          updated_at: "2026-11-24T10:00:00+05:30",
+    vi.mocked(orderService.getPendingSummary).mockResolvedValue({
+      total_remaining_quantity: 25,
+      total_id_card_remaining: 0,
+      total_lanyard_remaining: 25,
+      office_ready_totals: {
+        total: 25,
+        id_cards: 0,
+        lanyards: 25,
+        by_audience: {
+          student: { total: 25, id_cards: 0, lanyards: 25, order_numbers: ["ORD-1001"] },
+          staff: { total: 0, id_cards: 0, lanyards: 0, order_numbers: [] },
+          other: { total: 0, id_cards: 0, lanyards: 0, order_numbers: [] },
         },
-      ],
+      },
+      client_count: 1,
+      order_count: 1,
+      clients: [],
     });
-    vi.mocked(orderService.getOrder).mockResolvedValue(previousLanyardOrder);
-    vi.mocked(orderService.createOrder).mockResolvedValue({
-      ...mockCreatedOrder,
-      id: "88888888-7777-6666-5555-444444444444",
-      order_number: "ORD-1002",
-      original_order: previousLanyardOrder.id,
-      original_order_number: "ORD-1001",
-      total_ordered_quantity: 10,
-    });
+    vi.mocked(orderService.createOrder).mockResolvedValue(mockCreatedOrder);
 
     const user = userEvent.setup();
-    renderPage(`/orders/new?clientId=${mockCreatedOrder.client}&continueOrderId=${previousLanyardOrder.id}`);
+    renderPage(`/orders/new?clientId=${mockCreatedOrder.client}`);
 
-    expect(
-      await screen.findByText(/School Lanyards 16mm/i, {}, { timeout: 4000 }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText(/5 left/i)).toBeInTheDocument();
+    expect(await screen.findByTestId("client-in-office-alert")).toBeInTheDocument();
+    expect(screen.getByTestId("client-in-office-student")).toHaveTextContent("25 left");
+    expect(screen.queryByTestId("continuation-yes-btn")).not.toBeInTheDocument();
 
-    // Link lanyard form to the previous order item (School Lanyards 16mm with 5 remaining)
-    const linkSelect = screen.getByLabelText(/Link to ORD-1001 Item/i);
-    await user.selectOptions(linkSelect, "10000000-0000-0000-0000-000000000009");
-
-    // Set Lanyard Quantity = 10 -> carries 5 over, needs 5 more to build, plans 1 batch = 30
-    const qtyInput = screen.getByTestId("lanyard-qty-input");
-    await user.clear(qtyInput);
-    await user.type(qtyInput, "10");
-
-    expect(screen.getByText(/30 pcs \(1 batch\)/i)).toBeInTheDocument();
-
+    await user.type(screen.getByTestId("lanyard-qty-input"), "10");
+    await user.type(screen.getByTestId("order-remarks-input"), "Call principal before dispatch");
     await user.click(screen.getByTestId("submit-create-order-btn"));
 
     await waitFor(() => {
       expect(orderService.createOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           client_id: mockCreatedOrder.client,
-          original_order: previousLanyardOrder.id,
+          original_order: null,
+          notes: "Call principal before dispatch",
           items: [
             expect.objectContaining({
-              original_item: "10000000-0000-0000-0000-000000000009",
+              category: "lanyard",
               ordered_quantity: 10,
-              allocate_from_surplus_quantity: 5,
             }),
           ],
         }),

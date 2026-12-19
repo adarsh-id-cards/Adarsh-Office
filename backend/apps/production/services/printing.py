@@ -20,7 +20,12 @@ from ..models import (
     ProductionStage,
     local_today,
 )
-from .common import _ensure_order_eligible_for_production, _log_production_history, sync_order_and_item_from_production
+from .common import (
+    _ensure_order_eligible_for_production,
+    _log_production_history,
+    _release_job_labour_material_links,
+    sync_order_and_item_from_production,
+)
 
 
 @transaction.atomic
@@ -456,7 +461,7 @@ def update_printing_status_quick(
         elif prev_status in {PrintingStatus.COMPLETED, PrintingStatus.PARTIALLY_PRINTED}:
             locked_job.printing_runs.all().delete()
             locked_job.making_assignments.all().delete()
-            locked_job.labour_material_transactions.all().delete()
+            _release_job_labour_material_links(locked_job)
             locked_job.total_printed_quantity = 0
             locked_job.total_rejected_quantity = 0
             locked_job.successful_printed_quantity = 0
@@ -500,7 +505,7 @@ def update_printing_status_quick(
     # printing_status == PrintingStatus.NOT_STARTED
     locked_job.printing_runs.all().delete()
     locked_job.making_assignments.all().delete()
-    locked_job.labour_material_transactions.all().delete()
+    _release_job_labour_material_links(locked_job)
     locked_job.total_printed_quantity = 0
     locked_job.total_rejected_quantity = 0
     locked_job.successful_printed_quantity = 0

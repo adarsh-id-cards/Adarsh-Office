@@ -9,7 +9,6 @@ import {
   Clock,
   Edit3,
   HardHat,
-  Layers,
   PackagePlus,
   Phone,
   RotateCcw,
@@ -224,7 +223,7 @@ export function LabourerDetailPage(): React.ReactElement {
             data-testid="open-give-material-drawer-btn"
           >
             <PackagePlus className="h-3.5 w-3.5" />
-            Give / Record Material
+            Give Items
           </Button>
           <Button
             size="sm"
@@ -241,64 +240,6 @@ export function LabourerDetailPage(): React.ReactElement {
           </Button>
         </div>
       </div>
-
-      {/* Live Raw Material Balance Summary Bar (Has vs Still To Give) */}
-      {materialBalances.length > 0 ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-            <Layers className="h-3.5 w-3.5 text-amber-700" />
-            Raw Materials:
-          </span>
-          {materialBalances
-            .filter(
-              (b) =>
-                !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
-                (b.required_quantity > 0 || b.on_hand_quantity > 0),
-            )
-            .map((b) =>
-            b.more_to_give_quantity > 0 ? (
-              <button
-                key={b.key}
-                type="button"
-                onClick={() =>
-                  openGiveMaterial({
-                    materialName: b.name,
-                    unit: b.unit,
-                    quantity: b.more_to_give_quantity,
-                    transactionType: "given",
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 font-medium text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
-              >
-                <span>{b.name}:</span>
-                <span className="text-slate-700">
-                  Has {b.on_hand_quantity.toLocaleString("en-IN")}
-                </span>
-                <span className="font-bold text-amber-900">
-                  · Give +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
-                </span>
-              </button>
-            ) : (
-              <span
-                key={b.key}
-                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-medium text-emerald-900 tabular-nums"
-              >
-                <span>{b.name}:</span>
-                <strong className="text-emerald-800">
-                  Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
-                </strong>
-                {b.required_quantity > 0 ? (
-                  <span className="text-[11px] text-emerald-700">
-                    (covers {b.required_quantity.toLocaleString("en-IN")})
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-emerald-700">(on hand)</span>
-                )}
-              </span>
-            ),
-          )}
-        </div>
-      ) : null}
 
       {/* Main Card: Switch between Assigned Orders and Raw Material Stock & Log */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
@@ -391,7 +332,6 @@ export function LabourerDetailPage(): React.ReactElement {
                 <TableRow>
                   <TableHead className="px-4">Order &amp; Client</TableHead>
                   <TableHead className="px-3">Item &amp; Specs</TableHead>
-                  <TableHead className="px-3">Materials Required</TableHead>
                   <TableHead className="px-3">Stage</TableHead>
                   <TableHead className="px-3">Time With Labour</TableHead>
                   <TableHead className="px-4 text-right">Action</TableHead>
@@ -407,7 +347,6 @@ export function LabourerDetailPage(): React.ReactElement {
                     startIso,
                     isDone ? a.making_completed_at : null,
                   );
-                  const materials = a.required_materials || [];
                   const isSplit = a.assigned_quantity < a.ordered_quantity;
 
                   return (
@@ -435,25 +374,6 @@ export function LabourerDetailPage(): React.ReactElement {
                           </span>
                         </p>
                         <p className="text-[11px] text-slate-500">{a.spec_summary}</p>
-                      </TableCell>
-                      <TableCell className="px-3 align-top">
-                        {materials.length === 0 ? (
-                          <span className="text-xs text-slate-400">—</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {materials.map((m) => (
-                              <span
-                                key={m.key}
-                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-700 tabular-nums"
-                              >
-                                <strong className="text-slate-900">
-                                  {m.quantity.toLocaleString("en-IN")}
-                                </strong>{" "}
-                                {m.name}
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </TableCell>
                       <TableCell className="px-3 align-top">
                         <Badge variant={stage.variant}>{stage.label}</Badge>

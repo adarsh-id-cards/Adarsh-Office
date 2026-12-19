@@ -2,17 +2,16 @@
  * Workflow-centered navigation structure for Pro Office (Adarsh ID Cards).
  *
  * Primary Navigation:
- * - Dashboard (/dashboard)
- * - OPERATIONS (Core Working Modules): Clients, Labour
+ * - Orders (/orders), Clients (/clients), Labour (/labour)
  *
  * Secondary Navigation:
- * - ADMINISTRATION: Settings, Users, Logs
+ * - ADMINISTRATION: Users, Logs, Settings
  */
 import {
   Activity,
   Building2,
+  FileSpreadsheet,
   HardHat,
-  LayoutDashboard,
   Settings,
   Users,
 } from "lucide-react";
@@ -21,12 +20,13 @@ import type { NavigationItem, NavigationSection } from "@/types/navigation";
 
 export const NAVIGATION_ITEMS: NavigationItem[] = [
   {
-    id: "dashboard",
-    label: "Dashboard",
-    path: "/dashboard",
-    icon: LayoutDashboard,
-    section: "TODAY",
-    description: "Daily work queue, quick actions, and items needing attention.",
+    id: "orders",
+    label: "Orders",
+    path: "/orders",
+    matchPaths: ["/orders", "/dashboard"],
+    icon: FileSpreadsheet,
+    section: "OPERATIONS",
+    description: "Orders workspace, production stages, labour fitting, and dispatch.",
   },
   {
     id: "clients",

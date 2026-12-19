@@ -116,7 +116,7 @@ export function ClientsListPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       {/* Unified Toolbar + Directory Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <CardHeader className="shrink-0 bg-slate-50/40 px-3.5 py-2.5">
@@ -231,11 +231,11 @@ export function ClientsListPage(): React.ReactElement {
                       onClick={() => navigate(`/clients/${client.id}`)}
                       className="cursor-pointer transition-colors hover:bg-slate-50/90"
                     >
-                      <TableCell className="px-3 xl:px-4 text-left">
+                      <TableCell className="px-2.5 xl:px-3.5 text-left">
                         <Link
                           to={`/clients/${client.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="block max-w-[12rem] xl:max-w-[16rem] truncate font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                          className="block max-w-[15rem] xl:max-w-[20rem] whitespace-normal break-words font-semibold leading-snug text-slate-900 hover:text-blue-600 hover:underline"
                           title={client.name}
                         >
                           {client.name}
@@ -247,7 +247,7 @@ export function ClientsListPage(): React.ReactElement {
                             {client.recent_orders.slice(0, 3).map((ord) => (
                               <Link
                                 key={ord.id}
-                                to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
+                                to={`/orders?search=${encodeURIComponent(ord.order_number)}`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[0.71875rem] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                               >
@@ -272,7 +272,7 @@ export function ClientsListPage(): React.ReactElement {
                                     {client.recent_orders!.slice(3).map((ord) => (
                                       <Link
                                         key={ord.id}
-                                        to={`/dashboard?search=${encodeURIComponent(ord.order_number)}`}
+                                        to={`/orders?search=${encodeURIComponent(ord.order_number)}`}
                                         onClick={() => close()}
                                         className="flex items-center justify-between rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
                                       >

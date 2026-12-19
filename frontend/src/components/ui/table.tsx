@@ -80,7 +80,7 @@ export const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-9 whitespace-nowrap px-3 xl:px-4 text-left align-middle text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500",
+      "h-8 whitespace-nowrap px-2 xl:px-3 text-left align-middle text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500",
       className,
     )}
     {...props}
@@ -94,7 +94,7 @@ export const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("px-3 py-2.5 align-middle text-[0.8125rem] leading-snug text-slate-700 xl:px-4", className)}
+    className={cn("px-2 py-1.5 align-middle text-[0.8125rem] leading-snug text-slate-700 xl:px-3", className)}
     {...props}
   />
 ));

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
@@ -13,10 +14,16 @@ import {
   FileSpreadsheet,
   HardHat,
   PackageCheck,
+  Pencil,
   Tag,
+  Trash2,
   UserCheck,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useUiShellStore } from "@/hooks/useToastStore";
+import { ApiClientError } from "@/services/apiClient";
+import { orderService, type OrderSortKey } from "@/services/orderService";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/input";
@@ -30,12 +37,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
-import type { OrderSortKey } from "@/services/orderService";
 import type { OrderAudience, OrderListItem, OrderListSummaryItem } from "@/types/orders";
 
 function getAudienceBadgeStyle(audience?: OrderAudience): { label: string; badgeClass: string } {
@@ -150,6 +157,152 @@ function getOrderNumericId(orderNumber: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+interface OrderRemarksCellProps {
+  order: OrderListItem;
+  canEdit: boolean;
+  onSaved: () => void;
+}
+
+function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): React.ReactElement {
+  const addToast = useUiShellStore((s) => s.addToast);
+  const [isEditing, setIsEditing] = React.useState(false);
+  const [draft, setDraft] = React.useState(order.notes || "");
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+  React.useEffect(() => {
+    if (!isEditing) {
+      setDraft(order.notes || "");
+    }
+  }, [order.notes, isEditing]);
+
+  React.useEffect(() => {
+    if (isEditing && textareaRef.current) {
+      textareaRef.current.focus();
+      const len = textareaRef.current.value.length;
+      textareaRef.current.setSelectionRange(len, len);
+    }
+  }, [isEditing]);
+
+  const saveMutation = useMutation({
+    mutationFn: (nextNotes: string) =>
+      orderService.updateOrder(order.id, { notes: nextNotes }),
+    onSuccess: () => {
+      setIsEditing(false);
+      onSaved();
+      addToast({
+        title: "Remarks Saved",
+        description: `Updated remarks for ${order.order_number}.`,
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      addToast({
+        title: "Could Not Save Remarks",
+        description: err instanceof ApiClientError ? err.message : "Failed to save remarks.",
+        variant: "error",
+      });
+    },
+  });
+
+  const handleSave = () => {
+    const cleaned = draft.trim();
+    if (cleaned === (order.notes || "").trim()) {
+      setIsEditing(false);
+      return;
+    }
+    saveMutation.mutate(cleaned);
+  };
+
+  const editable = canEdit && order.status !== "cancelled";
+
+  if (isEditing && editable) {
+    return (
+      <div
+        className="min-w-[7rem] max-w-[12rem] xl:max-w-[14rem] space-y-1"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <textarea
+          ref={textareaRef}
+          rows={2}
+          value={draft}
+          disabled={saveMutation.isPending}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSave();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              setDraft(order.notes || "");
+              setIsEditing(false);
+            }
+          }}
+          placeholder="Add remarks..."
+          aria-label={`Remarks for ${order.order_number}`}
+          data-testid={`remarks-input-${order.order_number}`}
+          className="w-full resize-none rounded-[4px] border border-blue-400 bg-white px-2 py-1 text-xs leading-snug text-slate-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-600"
+        />
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            disabled={saveMutation.isPending}
+            onClick={() => {
+              setDraft(order.notes || "");
+              setIsEditing(false);
+            }}
+            className="inline-flex h-6 items-center gap-0.5 rounded-[3px] border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+            data-testid={`remarks-cancel-${order.order_number}`}
+          >
+            <X className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            disabled={saveMutation.isPending}
+            onClick={handleSave}
+            className="inline-flex h-6 items-center gap-0.5 rounded-[3px] bg-blue-600 px-2 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            data-testid={`remarks-save-${order.order_number}`}
+          >
+            <Check className="h-3 w-3" />
+            Save
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const trimmedNotes = (order.notes || "").trim();
+
+  if (!editable) {
+    return (
+      <div className="min-w-[5.5rem] max-w-[10.5rem] xl:max-w-[13.5rem] whitespace-normal break-words text-xs leading-snug text-slate-600">
+        {trimmedNotes || <span className="text-slate-300">—</span>}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        setDraft(order.notes || "");
+        setIsEditing(true);
+      }}
+      data-testid={`remarks-btn-${order.order_number}`}
+      title={trimmedNotes ? `${trimmedNotes} (click to edit)` : "Click to add remarks"}
+      className={cn(
+        "group flex w-full min-w-[5.5rem] max-w-[10.5rem] xl:max-w-[13.5rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1.5 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-200 hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+        trimmedNotes ? "text-slate-700" : "text-slate-400",
+      )}
+    >
+      <span className="min-w-0 flex-1 whitespace-normal break-words">
+        {trimmedNotes || "Add remark..."}
+      </span>
+      <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-slate-400 opacity-60 transition-opacity group-hover:text-blue-600 group-hover:opacity-100" />
+    </button>
+  );
+}
+
 export type OrderScopeFilter = "all" | "active" | "completed";
 
 export interface OrdersWorkflowCardProps {
@@ -216,6 +369,8 @@ export function OrdersWorkflowCard({
   testId = "orders-dashboard-panel",
 }: OrdersWorkflowCardProps): React.ReactElement {
   const { hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const addToast = useUiShellStore((s) => s.addToast);
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
   const canManageProduction = hasPermission("production.manage");
@@ -238,6 +393,63 @@ export function OrdersWorkflowCard({
     id: string;
     order_number: string;
   } | null>(null);
+  const [deleteTargetOrder, setDeleteTargetOrder] = React.useState<OrderListItem | null>(null);
+  const [deleteTargetItem, setDeleteTargetItem] = React.useState<{
+    order: OrderListItem;
+    item: OrderListSummaryItem;
+    isLastItem: boolean;
+  } | null>(null);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+
+  const invalidateOrderQueries = React.useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["clients"] });
+    void queryClient.invalidateQueries({ queryKey: ["production"] });
+    void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+    void queryClient.invalidateQueries({ queryKey: ["labour"] });
+  }, [queryClient]);
+
+  const deleteOrderMutation = useMutation({
+    mutationFn: (orderId: string) => orderService.deleteOrder(orderId),
+    onSuccess: (_res, _orderId) => {
+      const removed = deleteTargetOrder;
+      setDeleteTargetOrder(null);
+      setDeleteError(null);
+      invalidateOrderQueries();
+      addToast({
+        title: "Order Deleted",
+        description: removed
+          ? `${removed.order_number} (${removed.client_name}) has been deleted.`
+          : "Order has been deleted.",
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      setDeleteError(err instanceof ApiClientError ? err.message : "Could not delete order.");
+    },
+  });
+
+  const deleteItemMutation = useMutation({
+    mutationFn: (itemId: string) => orderService.deleteOrderItem(itemId),
+    onSuccess: (res) => {
+      const target = deleteTargetItem;
+      setDeleteTargetItem(null);
+      setDeleteError(null);
+      invalidateOrderQueries();
+      addToast({
+        title: res.deleted_order ? "Order & Last Item Deleted" : "Order Item Deleted",
+        description: target
+          ? res.deleted_order
+            ? `Removed '${target.item.item_name}' and empty order ${target.order.order_number}.`
+            : `Removed '${target.item.item_name}' from ${target.order.order_number}.`
+          : "Order item removed.",
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      setDeleteError(err instanceof ApiClientError ? err.message : "Could not delete order item.");
+    },
+  });
 
   const effectiveSearch = searchValue !== undefined ? searchValue : internalSearch;
   const effectiveScope = orderScope !== undefined ? orderScope : internalScope;
@@ -400,6 +612,7 @@ export function OrdersWorkflowCard({
       if (!query) return true;
       if (order.order_number.toLowerCase().includes(query)) return true;
       if ((order.audience_type_label || "").toLowerCase().includes(query)) return true;
+      if ((order.notes || "").toLowerCase().includes(query)) return true;
       if (showClientColumn && order.client_name.toLowerCase().includes(query)) return true;
       return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
     });
@@ -470,8 +683,8 @@ export function OrdersWorkflowCard({
         className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
         data-testid={testId}
       >
-        <CardHeader className="shrink-0 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <CardHeader className="shrink-0 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative shrink-0" ref={scopeMenuRef}>
               <button
                 type="button"
@@ -581,8 +794,8 @@ export function OrdersWorkflowCard({
                   onClear={handleClearSearch}
                   placeholder={
                     showClientColumn
-                      ? "Search order #, client, or item..."
-                      : "Search order # or item..."
+                      ? "Search order #, client, item, or remarks..."
+                      : "Search order #, item, or remarks..."
                   }
                 />
               </div>
@@ -702,7 +915,7 @@ export function OrdersWorkflowCard({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 xl:px-3">
+                  <TableHead className="px-1.5 xl:px-2.5">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("order_desc", "order_asc")}
@@ -713,7 +926,7 @@ export function OrdersWorkflowCard({
                       }
                       data-testid="sort-order-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveSortBy === "order_asc" || effectiveSortBy === "order_desc"
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
                           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
@@ -730,17 +943,17 @@ export function OrdersWorkflowCard({
                     </button>
                   </TableHead>
                   {showClientColumn ? (
-                    <TableHead className="px-2 xl:px-2.5">Client</TableHead>
+                    <TableHead className="px-1.5 xl:px-2">Client</TableHead>
                   ) : null}
-                  <TableHead className="hidden px-2 md:table-cell xl:px-2.5">Items</TableHead>
-                  <TableHead className="px-2 text-right xl:px-2.5">
+                  <TableHead className="hidden px-1.5 md:table-cell xl:px-2">Items</TableHead>
+                  <TableHead className="px-1.5 text-right xl:px-2">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("qty_desc", "qty_asc")}
                       title="Sort by Qty (Most to Less / Less to Most)"
                       data-testid="sort-qty-header"
                       className={cn(
-                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveSortBy === "qty_desc" || effectiveSortBy === "qty_asc"
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
                           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
@@ -756,15 +969,15 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="hidden px-2 text-center sm:table-cell xl:px-2.5">Stage</TableHead>
-                  <TableHead className="px-2 text-left xl:px-2.5">
+                  <TableHead className="hidden px-1.5 text-center sm:table-cell xl:px-2">Stage</TableHead>
+                  <TableHead className="px-1.5 text-left xl:px-2">
                     <button
                       type="button"
                       onClick={toggleOnlyInOffice}
                       title="Click to show only orders with items remaining in office"
                       data-testid="sort-in-office-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveOnlyInOffice
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300"
                           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
@@ -774,21 +987,21 @@ export function OrdersWorkflowCard({
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </TableHead>
-                  <TableHead className="px-2 text-center xl:px-2.5">
+                  <TableHead className="px-1.5 text-center xl:px-2">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("labour_assigned", "labour_unassigned")}
                       title="Sort by Assign Labour (Assigned / Not Assigned)"
                       data-testid="sort-labour-header"
                       className={cn(
-                        "inline-flex items-center justify-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveSortBy === "labour_assigned" ||
                           effectiveSortBy === "labour_unassigned"
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
                           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
                       )}
                     >
-                      <span>Assign Labour</span>
+                      <span>Labour</span>
                       {effectiveSortBy === "labour_unassigned" ? (
                         <ArrowUp className="h-3 w-3" />
                       ) : effectiveSortBy === "labour_assigned" ? (
@@ -798,14 +1011,14 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="px-2 text-right xl:px-3">
+                  <TableHead className="px-1.5 text-right xl:px-2">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("dispatch_ready", "dispatch_not_ready")}
                       title="Sort by Dispatch (Dispatch Ready / Not Ready)"
                       data-testid="sort-dispatch-header"
                       className={cn(
-                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveSortBy === "dispatch_ready" ||
                           effectiveSortBy === "dispatch_not_ready"
                           ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
@@ -822,25 +1035,31 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
+                  <TableHead className="px-1.5 text-left xl:px-2">Remarks</TableHead>
+                  {canManageOrders ? (
+                    <TableHead className="w-8 px-1 text-center xl:px-1.5">
+                      <span className="sr-only">Delete</span>
+                    </TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
                 {filteredOrders.map((order, orderIdx) => {
-                  const rowItems: OrderListSummaryItem[] =
-                    order.items_summary && order.items_summary.length > 0
-                      ? order.items_summary
-                      : [
-                          {
-                            id: `${order.id}-fallback`,
-                            item_name: "—",
-                            category: "id_card",
-                            category_label: "ID Card",
-                            ordered_quantity: order.total_ordered_quantity,
-                            dispatched_quantity: order.total_dispatched_quantity,
-                            nil_quantity: order.total_nil_quantity ?? 0,
-                            production_job: null,
-                          },
-                        ];
+                  const hasRealItems = Boolean(order.items_summary && order.items_summary.length > 0);
+                  const rowItems: OrderListSummaryItem[] = hasRealItems
+                    ? order.items_summary
+                    : [
+                        {
+                          id: `${order.id}-fallback`,
+                          item_name: "—",
+                          category: "id_card",
+                          category_label: "ID Card",
+                          ordered_quantity: order.total_ordered_quantity,
+                          dispatched_quantity: order.total_dispatched_quantity,
+                          nil_quantity: order.total_nil_quantity ?? 0,
+                          production_job: null,
+                        },
+                      ];
 
                   const isStripedOrder = orderIdx % 2 === 1;
                   const audienceBadge = getAudienceBadgeStyle(order.audience_type);
@@ -898,10 +1117,10 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-2 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-3"
+                            className="px-1.5 py-1.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-2.5"
                           >
-                            <div className="flex flex-col items-start gap-1">
-                              <span>{order.order_number}</span>
+                            <div className="flex flex-col items-start gap-0.5">
+                              <span className="text-[12.5px] leading-tight">{order.order_number}</span>
                               <span
                                 data-testid={`order-audience-badge-${order.order_number}`}
                                 className={cn(
@@ -918,12 +1137,12 @@ export function OrdersWorkflowCard({
                         {showClientColumn && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-2 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-2.5"
+                            className="px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-2"
                           >
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block max-w-[8.5rem] xl:max-w-[11rem] 2xl:max-w-[15rem] truncate hover:text-blue-600 hover:underline"
+                              className="block min-w-[6rem] max-w-[10.5rem] xl:max-w-[14rem] 2xl:max-w-[17rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-600 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -934,28 +1153,50 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "hidden px-2 text-xs md:table-cell xl:px-2.5",
+                            "hidden px-1.5 py-1.5 text-xs md:table-cell xl:px-2",
                             item.category === "id_card"
                               ? "bg-sky-50/85 text-sky-950"
                               : "bg-violet-50/85 text-violet-950",
                           )}
                         >
-                          <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
-                            {item.category === "id_card" ? (
-                              <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-600" />
-                            ) : (
-                              <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
-                            )}
-                            <span>{item.item_name}</span>
-                          </span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="inline-flex min-w-0 items-center gap-1 font-medium leading-snug">
+                              {item.category === "id_card" ? (
+                                <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+                              ) : (
+                                <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                              )}
+                              <span className="whitespace-normal break-words">{item.item_name}</span>
+                            </span>
+                            {canManageOrders && hasRealItems ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteError(null);
+                                  setDeleteTargetItem({
+                                    order,
+                                    item,
+                                    isLastItem: rowItems.length === 1,
+                                  });
+                                }}
+                                title={`Delete item "${item.item_name}" from ${order.order_number}`}
+                                aria-label={`Delete item ${item.item_name} from ${order.order_number}`}
+                                data-testid={`delete-item-btn-${order.order_number}-${item.category}`}
+                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-slate-400 transition-colors hover:bg-red-100/90 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            ) : null}
+                          </div>
                         </TableCell>
 
-                        <TableCell className="px-2 text-right font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-2.5">
+                        <TableCell className="px-1.5 py-1.5 text-right text-[12.5px] font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-2">
                           {item.ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
                         <TableCell
-                          className="hidden px-2 text-center whitespace-nowrap sm:table-cell xl:px-2.5"
+                          className="hidden px-1.5 py-1.5 text-center whitespace-nowrap sm:table-cell xl:px-2"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <OrderStageDropdown
@@ -974,15 +1215,15 @@ export function OrdersWorkflowCard({
                           />
                         </TableCell>
 
-                        <TableCell className="px-2 text-left whitespace-nowrap xl:px-2.5">
+                        <TableCell className="px-1.5 py-1.5 text-left whitespace-nowrap xl:px-2">
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center text-xs text-slate-400">
+                            <span className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center text-xs text-slate-400">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 text-[0.78125rem] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-1.5 text-[11.5px] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -998,7 +1239,7 @@ export function OrdersWorkflowCard({
                               }}
                               title={`Click to dispatch remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-1.5 text-[11.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
@@ -1006,7 +1247,7 @@ export function OrdersWorkflowCard({
                             <span
                               title={`Remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-1.5 text-[11.5px] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -1014,7 +1255,7 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className="px-2 text-center whitespace-nowrap xl:px-2.5"
+                          className="px-1.5 py-1.5 text-center whitespace-nowrap xl:px-2"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isLanyard ? (
@@ -1024,11 +1265,11 @@ export function OrdersWorkflowCard({
                                 size="sm"
                                 variant="outline"
                                 disabled
-                                className="border-violet-200 bg-violet-50/90 text-violet-700 opacity-100"
+                                className="h-7 gap-1 border-violet-200 bg-violet-50/90 px-2 text-[11.5px] text-violet-700 opacity-100"
                                 title="Fitting assigned In Office — mark Ready to Dispatch from Stage when done"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                                <Building2 className="h-3 w-3 shrink-0" />
                                 In Office
                               </Button>
                             ) : isLanyardInOfficeDone ? (
@@ -1037,11 +1278,11 @@ export function OrdersWorkflowCard({
                                 size="sm"
                                 variant="outline"
                                 disabled
-                                className="border-emerald-200 bg-emerald-50 text-emerald-700 opacity-100"
+                                className="h-7 gap-1 border-emerald-200 bg-emerald-50 px-2 text-[11.5px] text-emerald-700 opacity-100"
                                 title="Office fitting completed"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <CheckCircle2 className="h-3 w-3 shrink-0" />
                                 Office Done
                               </Button>
                             ) : isLanyardLabourDone ? (
@@ -1049,7 +1290,7 @@ export function OrdersWorkflowCard({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                className="h-7 gap-1 border-emerald-300 bg-emerald-50 px-2 text-[11.5px] text-emerald-800 hover:bg-emerald-100"
                                 onClick={() =>
                                   setSendLabourTargetOrder({
                                     id: order.id,
@@ -1059,7 +1300,7 @@ export function OrdersWorkflowCard({
                                 title={`Received back from ${allWorkerNames || "Labour"} — click to inspect materials or undo`}
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
                                 Received
                               </Button>
                             ) : isLanyardWithLabour ? (
@@ -1067,7 +1308,7 @@ export function OrdersWorkflowCard({
                                 type="button"
                                 size="sm"
                                 variant="default"
-                                className="border-teal-600 bg-teal-600 text-white hover:bg-teal-700"
+                                className="h-7 gap-1 border-teal-600 bg-teal-600 px-2 text-[11.5px] text-white hover:bg-teal-700"
                                 onClick={() =>
                                   setSendLabourTargetOrder({
                                     id: order.id,
@@ -1077,8 +1318,8 @@ export function OrdersWorkflowCard({
                                 title={`Assigned to ${allWorkerNames} — click to manage materials or mark received`}
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                                <span className="max-w-[7.25rem] truncate">
+                                <UserCheck className="h-3 w-3 shrink-0" />
+                                <span className="max-w-[5.5rem] truncate">
                                   {splitLabourAssignments.length > 1
                                     ? splitDoneCount > 0
                                       ? `Split ${splitDoneCount}/${splitLabourAssignments.length}`
@@ -1094,8 +1335,8 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-700"
-                                    : "text-slate-400"
+                                    ? "h-7 gap-1 border-amber-600 bg-amber-600 px-2 text-[11.5px] text-white hover:bg-amber-700"
+                                    : "h-7 gap-1 px-2 text-[11.5px] text-slate-400"
                                 }
                                 onClick={() =>
                                   setSendLabourTargetOrder({
@@ -1110,8 +1351,8 @@ export function OrdersWorkflowCard({
                                 }
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <HardHat className="h-3.5 w-3.5" />
-                                Send To Labour
+                                <HardHat className="h-3 w-3 shrink-0" />
+                                Send Labour
                               </Button>
                             )
                           ) : (
@@ -1120,7 +1361,7 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className="px-2 text-right whitespace-nowrap xl:px-3"
+                          className="px-1.5 py-1.5 text-right whitespace-nowrap xl:px-2"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <Button
@@ -1128,7 +1369,10 @@ export function OrdersWorkflowCard({
                             size="sm"
                             variant={isDispatchActive ? "default" : "outline"}
                             disabled={!isDispatchActive}
-                            className={!isDispatchActive ? "text-slate-400" : undefined}
+                            className={cn(
+                              "h-7 gap-1 px-2 text-[11.5px]",
+                              !isDispatchActive && "text-slate-400",
+                            )}
                             onClick={() =>
                               setDispatchTargetOrder({
                                 id: order.id,
@@ -1137,10 +1381,46 @@ export function OrdersWorkflowCard({
                             }
                             data-testid={`dispatch-order-btn-${order.order_number}-${item.category}`}
                           >
-                            <PackageCheck className="h-3.5 w-3.5" />
+                            <PackageCheck className="h-3 w-3 shrink-0" />
                             Dispatch
                           </Button>
                         </TableCell>
+
+                        {isFirstRow ? (
+                          <TableCell
+                            rowSpan={rowItems.length}
+                            className="border-l border-slate-100 px-1.5 py-1 align-middle xl:px-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <OrderRemarksCell
+                              order={order}
+                              canEdit={canManageOrders}
+                              onSaved={invalidateOrderQueries}
+                            />
+                          </TableCell>
+                        ) : null}
+
+                        {canManageOrders && isFirstRow ? (
+                          <TableCell
+                            rowSpan={rowItems.length}
+                            className="border-l border-slate-100 px-1 py-1.5 text-center align-middle xl:px-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTargetOrder(order);
+                              }}
+                              title={`Delete order ${order.order_number}`}
+                              aria-label={`Delete order ${order.order_number}`}
+                              data-testid={`delete-order-btn-${order.order_number}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </TableCell>
+                        ) : null}
                       </TableRow>
                     );
                   });
@@ -1171,6 +1451,114 @@ export function OrdersWorkflowCard({
         onOpenChange={(open) => {
           if (!open) setSendLabourTargetOrder(null);
         }}
+      />
+
+      {/* Delete Order Confirmation Modal */}
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTargetOrder)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTargetOrder(null);
+            setDeleteError(null);
+          }
+        }}
+        title={deleteTargetOrder ? `Delete Order ${deleteTargetOrder.order_number}` : "Delete Order"}
+        description="Are you sure you want to permanently delete this entire order? This action cannot be undone."
+        targetName={
+          deleteTargetOrder
+            ? `${deleteTargetOrder.order_number} — ${deleteTargetOrder.client_name}`
+            : undefined
+        }
+        details={
+          deleteTargetOrder
+            ? [
+                {
+                  label: "Order For",
+                  value: getAudienceBadgeStyle(deleteTargetOrder.audience_type).label,
+                },
+                {
+                  label: "Items",
+                  value:
+                    (deleteTargetOrder.items_summary || [])
+                      .map((it) => `${it.item_name} (${it.ordered_quantity.toLocaleString("en-IN")})`)
+                      .join(", ") || `${deleteTargetOrder.total_ordered_quantity} pcs`,
+                },
+                ...(deleteTargetOrder.total_dispatched_quantity > 0
+                  ? [
+                      {
+                        label: "Already Dispatched",
+                        value: `${deleteTargetOrder.total_dispatched_quantity.toLocaleString("en-IN")} pcs`,
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
+        warningNote="All items and production progress on this order will be permanently removed. Raw materials already given to labour will stay on the labourer's ledger."
+        confirmLabel="Delete Order"
+        pendingLabel="Deleting..."
+        isPending={deleteOrderMutation.isPending}
+        errorMessage={deleteError}
+        onConfirm={() => {
+          if (deleteTargetOrder) {
+            setDeleteError(null);
+            deleteOrderMutation.mutate(deleteTargetOrder.id);
+          }
+        }}
+        testId="delete-order-confirm-dialog"
+      />
+
+      {/* Delete Individual Order Item Confirmation Modal */}
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTargetItem)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTargetItem(null);
+            setDeleteError(null);
+          }
+        }}
+        title="Delete Order Item"
+        description={
+          deleteTargetItem
+            ? `Are you sure you want to delete "${deleteTargetItem.item.item_name}" from ${deleteTargetItem.order.order_number}?`
+            : "Are you sure you want to delete this item?"
+        }
+        details={
+          deleteTargetItem
+            ? [
+                { label: "Order", value: deleteTargetItem.order.order_number },
+                { label: "Client", value: deleteTargetItem.order.client_name },
+                {
+                  label: "Item",
+                  value: `${deleteTargetItem.item.item_name} (${deleteTargetItem.item.ordered_quantity.toLocaleString("en-IN")} pcs)`,
+                },
+                ...(deleteTargetItem.item.dispatched_quantity > 0
+                  ? [
+                      {
+                        label: "Already Dispatched",
+                        value: `${deleteTargetItem.item.dispatched_quantity.toLocaleString("en-IN")} pcs`,
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
+        warningNote={
+          deleteTargetItem?.isLastItem
+            ? `This is the only item in ${deleteTargetItem.order.order_number}. Deleting it will also permanently delete the entire order.`
+            : "Only this item and its production progress will be removed. The remaining items in this order will stay intact."
+        }
+        confirmLabel={deleteTargetItem?.isLastItem ? "Delete Item & Order" : "Delete Item"}
+        pendingLabel="Deleting..."
+        isPending={deleteItemMutation.isPending}
+        errorMessage={deleteError}
+        onConfirm={() => {
+          if (deleteTargetItem) {
+            setDeleteError(null);
+            deleteItemMutation.mutate(deleteTargetItem.item.id);
+          }
+        }}
+        testId="delete-order-item-confirm-dialog"
       />
     </>
   );

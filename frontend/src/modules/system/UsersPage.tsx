@@ -115,7 +115,7 @@ export function UsersPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5rem-2px)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       {!isOwnerAdmin ? (
         <Card>
           <CardHeader>

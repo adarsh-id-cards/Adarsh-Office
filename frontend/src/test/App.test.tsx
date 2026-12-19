@@ -48,6 +48,9 @@ vi.mock("@/services/orderService", () => ({
     listOrders: vi.fn(),
     getOrder: vi.fn(),
     createOrder: vi.fn(),
+    updateOrder: vi.fn(),
+    deleteOrder: vi.fn(),
+    deleteOrderItem: vi.fn(),
     updateOrderItemQuantities: vi.fn(),
     getPendingSummary: vi.fn(),
   },
@@ -252,10 +255,19 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByLabelText(/Username or Work Email/i)).toBeInTheDocument();
   });
 
-  it("renders workflow dashboard, primary client and order modules, and secondary administration", async () => {
+  it("renders Orders home page without stats cards, supports remarks/delete confirmations, and shows clean sidebar navigation", async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
+    vi.mocked(orderService.updateOrder).mockResolvedValueOnce({} as never);
+    vi.mocked(orderService.deleteOrder).mockResolvedValueOnce(undefined);
+    vi.mocked(orderService.deleteOrderItem).mockResolvedValueOnce({
+      deleted_item_id: "item-1",
+      deleted_order: false,
+      order_id: "ord-pending-1",
+      order_number: "ORD-2001",
+    });
 
-    renderWithRouter(["/dashboard"]);
+    const user = userEvent.setup();
+    renderWithRouter(["/orders"]);
 
     await waitFor(() => {
       expect(screen.getByTestId("orders-dashboard-panel")).toBeInTheDocument();
@@ -269,20 +281,48 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("ID 100");
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("Lanyards 150");
 
-    expect(screen.getByText("Active Orders")).toBeInTheDocument();
-    expect(screen.getByText("Registered Clients")).toBeInTheDocument();
-    expect(screen.getByText("Jobs in Production")).toBeInTheDocument();
-    expect(screen.getByText("Completed Orders")).toBeInTheDocument();
-
+    // Stats cards are removed from Orders home page
+    expect(screen.queryByText("Registered Clients")).not.toBeInTheDocument();
+    expect(screen.queryByText("Jobs in Production")).not.toBeInTheDocument();
     expect(screen.queryByText(/Notifications \(Planned\)/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Application & Infrastructure Health/i)).not.toBeInTheDocument();
 
-    // Primary nav uses Clients and Labour cleanly; Orders are managed from Dashboard
+    // Primary nav uses Orders directly (no Dashboard), plus Clients and Labour
+    expect(screen.getAllByRole("link", { name: /^Orders$/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: /^Dashboard$/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Clients$/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /^Labour$/i }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: /^Orders$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
+
+    // Remarks column inline edit works
+    await user.click(screen.getByTestId("remarks-btn-ORD-2001"));
+    const remarksInput = screen.getByTestId("remarks-input-ORD-2001");
+    await user.type(remarksInput, "Urgent Monday delivery");
+    await user.click(screen.getByTestId("remarks-save-ORD-2001"));
+    await waitFor(() => {
+      expect(orderService.updateOrder).toHaveBeenCalledWith("ord-pending-1", {
+        notes: "Urgent Monday delivery",
+      });
+    });
+
+    // Item delete opens confirmation modal before calling API
+    await user.click(screen.getByTestId("delete-item-btn-ORD-2001-id_card"));
+    expect(await screen.findByTestId("delete-order-item-confirm-dialog")).toBeInTheDocument();
+    expect(orderService.deleteOrderItem).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
+    await waitFor(() => {
+      expect(orderService.deleteOrderItem).toHaveBeenCalledWith("item-1");
+    });
+
+    // Order delete opens confirmation modal before calling API
+    await user.click(screen.getByTestId("delete-order-btn-ORD-2001"));
+    expect(await screen.findByTestId("delete-order-confirm-dialog")).toBeInTheDocument();
+    expect(orderService.deleteOrder).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
+    await waitFor(() => {
+      expect(orderService.deleteOrder).toHaveBeenCalledWith("ord-pending-1");
+    });
   });
 
   it("hides admin-only links from Office Worker and shows System Health under Settings", async () => {

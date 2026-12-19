@@ -1441,3 +1441,135 @@ class TestOrdersAndReplacements:
         assert summary["office_ready_totals"]["by_audience"]["staff"]["id_cards"] == 25
         assert staff_order["order_number"] in summary["office_ready_totals"]["by_audience"]["staff"]["order_numbers"]
         assert summary["clients"][0]["ready_by_audience"]["staff"]["total"] == 25
+
+    def test_order_and_item_delete_with_linkage_guard_and_remarks_updates(self) -> None:
+        from apps.labour.models import Labourer, LabourMaterialTransaction, MaterialTransactionType
+
+        order_url = reverse("v1:order-list-create")
+        created = self.api.post(
+            order_url,
+            {
+                "client_name": "Delete & Remarks Academy",
+                "status": "confirmed",
+                "notes": "Initial urgent remark",
+                "items": [
+                    {
+                        "item_name": "ID Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 50,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    },
+                    {
+                        "item_name": "Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 50,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    },
+                ],
+            },
+            format="json",
+        ).json()
+        order_id = created["id"]
+        card_item = created["items"][0]
+        lanyard_item = created["items"][1]
+
+        # Search orders by remarks text
+        search_res = self.api.get(order_url, {"search": "urgent remark"})
+        assert search_res.status_code == status.HTTP_200_OK
+        assert any(o["id"] == order_id for o in search_res.json()["results"])
+
+        # Attach a manual GIVEN labour material transaction to the lanyard production job
+        worker = Labourer.objects.create(name="Ledger Safe Worker", created_by=self.user)
+        given_tx = LabourMaterialTransaction.objects.create(
+            labourer=worker,
+            transaction_type=MaterialTransactionType.GIVEN,
+            material_name="Jointer (16 mm)",
+            unit="pcs",
+            quantity=100,
+            production_job_id=lanyard_item["production_job"]["id"],
+            created_by=self.user,
+        )
+
+        # Delete just the Lanyards item -> keeps order & ID Cards item, detaches GIVEN tx safely
+        del_item_res = self.api.delete(
+            reverse("v1:order-item-update", kwargs={"pk": lanyard_item["id"]})
+        )
+        assert del_item_res.status_code == status.HTTP_200_OK
+        assert del_item_res.json()["deleted_order"] is False
+        assert OrderItem.objects.filter(pk=lanyard_item["id"]).exists() is False
+        assert OrderItem.objects.filter(pk=card_item["id"]).exists() is True
+        given_tx.refresh_from_db()
+        assert given_tx.production_job_id is None
+
+        # Complete the remaining ID Card item & dispatch in full -> order becomes COMPLETED
+        card_job_id = card_item["production_job"]["id"]
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/printing/status/",
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/printing/status/",
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{card_job_id}/making/",
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": card_item["id"]}),
+            {"dispatched_quantity": 50},
+            format="json",
+        )
+
+        # Updating ONLY notes (remarks) on a COMPLETED order succeeds, while non-notes fields fail
+        detail_url = reverse("v1:order-detail", kwargs={"pk": order_id})
+        remark_res = self.api.patch(
+            detail_url,
+            {"notes": "Delivered and verified by principal"},
+            format="json",
+        )
+        assert remark_res.status_code == status.HTTP_200_OK
+        assert remark_res.json()["notes"] == "Delivered and verified by principal"
+
+        non_notes_res = self.api.patch(
+            detail_url,
+            {"order_date": "2026-12-01"},
+            format="json",
+        )
+        assert non_notes_res.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Create a linked replacement order -> deleting parent order must return clean 400
+        rep = self.api.post(
+            reverse("v1:order-replacements", kwargs={"pk": order_id}),
+            {
+                "status": "confirmed",
+                "items": [
+                    {
+                        "original_item": card_item["id"],
+                        "ordered_quantity": 5,
+                        "replacement_reason": "lost",
+                    }
+                ],
+            },
+            format="json",
+        ).json()
+        blocked_del = self.api.delete(detail_url)
+        assert blocked_del.status_code == status.HTTP_400_BAD_REQUEST
+
+        # Deleting the last item on the replacement order cleanly deletes the empty replacement order
+        rep_item_id = rep["items"][0]["id"]
+        del_last_res = self.api.delete(
+            reverse("v1:order-item-update", kwargs={"pk": rep_item_id})
+        )
+        assert del_last_res.status_code == status.HTTP_200_OK
+        assert del_last_res.json()["deleted_order"] is True
+        assert Order.objects.filter(pk=rep["id"]).exists() is False
+
+        # Now deleting the parent order succeeds cleanly with 204
+        ok_del = self.api.delete(detail_url)
+        assert ok_del.status_code == status.HTTP_204_NO_CONTENT
+        assert Order.objects.filter(pk=order_id).exists() is False

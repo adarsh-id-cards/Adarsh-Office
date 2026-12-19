@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { AppShellLayout } from "@/app/layouts/AppShellLayout";
 import { SmallScreenNotice } from "@/components/shared/SmallScreenNotice";
@@ -16,6 +16,11 @@ import { UsersPage } from "@/modules/system/UsersPage";
 import { ActivityLogsPage } from "@/modules/system/ActivityLogsPage";
 import { SettingsPage } from "@/modules/system/SettingsPage";
 
+function RedirectToOrdersWithQuery(): React.ReactElement {
+  const location = useLocation();
+  return <Navigate to={`/orders${location.search}`} replace />;
+}
+
 export function AppRouter(): React.ReactElement {
   return (
     <>
@@ -26,18 +31,18 @@ export function AppRouter(): React.ReactElement {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShellLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route index element={<Navigate to="/orders" replace />} />
+          <Route path="/orders" element={<DashboardPage />} />
+          <Route path="/dashboard" element={<RedirectToOrdersWithQuery />} />
 
           {/* Primary Module A: Clients */}
           <Route path="/clients" element={<ClientsListPage />} />
           <Route path="/clients/:clientId" element={<ClientDetailPage />} />
 
-          {/* Orders are managed via Dashboard Orders & drawers */}
-          <Route path="/orders" element={<Navigate to="/dashboard" replace />} />
+          {/* Order creation & legacy direct links */}
           <Route path="/orders/new" element={<OrderCreatePage />} />
           <Route path="/orders/replacements/new" element={<Navigate to="/orders/new" replace />} />
-          <Route path="/orders/:orderId" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/orders/:orderId" element={<RedirectToOrdersWithQuery />} />
 
           {/* Primary Module C: Labour */}
           <Route path="/labour" element={<LabourPage />} />
@@ -54,7 +59,7 @@ export function AppRouter(): React.ReactElement {
           <Route path="/system/logs" element={<Navigate to="/system/activity-logs" replace />} />
 
           {/* Fallback inside authenticated shell */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/orders" replace />} />
         </Route>
       </Route>
     </Routes>

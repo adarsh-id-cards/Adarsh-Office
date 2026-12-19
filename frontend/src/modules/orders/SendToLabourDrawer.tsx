@@ -22,7 +22,9 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { cn } from "@/lib/utils";
+import type { LabourMaterialTransactionRecord } from "@/types/labour";
 import type { OrderItemRecord } from "@/types/orders";
 import type { MakingStatus } from "@/types/production";
 
@@ -137,6 +139,24 @@ function LabourerWorkspacePanel({
   const [showOtherInput, setShowOtherInput] = React.useState(false);
   const [customName, setCustomName] = React.useState("");
   const [customQty, setCustomQty] = React.useState("");
+  const [deletingTx, setDeletingTx] = React.useState<LabourMaterialTransactionRecord | null>(null);
+  const [deleteTxError, setDeleteTxError] = React.useState<string | null>(null);
+
+  const deleteTxMutation = useMutation({
+    mutationFn: (txId: string) => labourService.deleteLabourerMaterial(labourerId, txId),
+    onSuccess: () => {
+      setDeletingTx(null);
+      setDeleteTxError(null);
+      void queryClient.invalidateQueries({ queryKey: ["labourers", labourerId, "materials"] });
+      onInvalidate();
+      addToast({ title: "Material Entry Deleted", variant: "success" });
+    },
+    onError: (err) => {
+      setDeleteTxError(
+        err instanceof ApiClientError ? err.message : "Could not delete material entry.",
+      );
+    },
+  });
 
   const { data: materialsData, isLoading } = useQuery({
     queryKey: ["labourers", labourerId, "materials"],
@@ -442,24 +462,41 @@ function LabourerWorkspacePanel({
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="w-[136px] px-3.5 py-2.5">When</th>
-                  <th className="px-3 py-2.5">Item</th>
-                  <th className="w-[96px] px-3 py-2.5 text-right">Qty</th>
-                  <th className="w-[100px] px-3.5 py-2.5 text-right">Order</th>
+                  <th className="w-[126px] px-3 py-2">When</th>
+                  <th className="px-2.5 py-2">Item</th>
+                  <th className="w-[84px] px-2.5 py-2 text-right">Qty</th>
+                  <th className="w-[88px] px-2.5 py-2 text-right">Order</th>
+                  <th className="w-9 px-2 py-2 text-center">
+                    <span className="sr-only">Delete</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-slate-50/50">
-                    <td className="px-3.5 py-2.5 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">
+                    <td className="px-3 py-2 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">
                       {formatShortDateTime(tx.recorded_at)}
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-900">{tx.material_name}</td>
-                    <td className="px-3 py-2.5 text-right font-mono font-medium text-slate-800 whitespace-nowrap tabular-nums">
+                    <td className="px-2.5 py-2 font-medium text-slate-900">{tx.material_name}</td>
+                    <td className="px-2.5 py-2 text-right font-mono font-medium text-slate-800 whitespace-nowrap tabular-nums">
                       {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                     </td>
-                    <td className="px-3.5 py-2.5 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
+                    <td className="px-2.5 py-2 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
                       {tx.order_number || "—"}
+                    </td>
+                    <td className="px-2 py-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTxError(null);
+                          setDeletingTx(tx);
+                        }}
+                        title="Delete entry"
+                        aria-label={`Delete ${tx.material_name} entry`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -468,6 +505,42 @@ function LabourerWorkspacePanel({
           </div>
         )}
       </div>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deletingTx)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingTx(null);
+            setDeleteTxError(null);
+          }
+        }}
+        title="Delete Material Entry"
+        description="Are you sure you want to delete this fitting item handover record?"
+        details={
+          deletingTx
+            ? [
+                { label: "Labourer", value: labourerName },
+                { label: "Item", value: deletingTx.material_name },
+                {
+                  label: "Quantity",
+                  value: `${deletingTx.quantity.toLocaleString("en-IN")} ${deletingTx.unit}`,
+                },
+                { label: "Order", value: deletingTx.order_number || "General Stock" },
+              ]
+            : undefined
+        }
+        confirmLabel="Delete Entry"
+        pendingLabel="Deleting..."
+        isPending={deleteTxMutation.isPending}
+        errorMessage={deleteTxError}
+        onConfirm={() => {
+          if (deletingTx) {
+            setDeleteTxError(null);
+            deleteTxMutation.mutate(deletingTx.id);
+          }
+        }}
+        testId="drawer-delete-material-confirm-dialog"
+      />
     </div>
   );
 }

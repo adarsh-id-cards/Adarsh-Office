@@ -129,7 +129,7 @@ export function ClientDetailPage(): React.ReactElement {
   }
 
   return (
-    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       <PageHeader
         backLink={{ to: "/clients", label: "Clients" }}
         title={client.name}

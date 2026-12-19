@@ -861,10 +861,16 @@ class OrderUpdateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         instance: Order = self.instance
-        if instance.status in {OrderStatus.COMPLETED, OrderStatus.CANCELLED}:
+        if instance.status == OrderStatus.CANCELLED:
             raise serializers.ValidationError(
                 f"Cannot edit an order that is already {instance.get_status_display().lower()}."
             )
+        if instance.status == OrderStatus.COMPLETED:
+            non_notes_fields = set(attrs.keys()) - {"notes"}
+            if non_notes_fields:
+                raise serializers.ValidationError(
+                    "Only remarks can be updated on a completed order."
+                )
         order_date = attrs.get("order_date", instance.order_date)
         expected = attrs.get("expected_completion_date", instance.expected_completion_date)
         if order_date and expected and expected < order_date:

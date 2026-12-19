@@ -36,7 +36,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import type { LabourMakingAssignmentRecord } from "@/types/labour";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import type { LabourMakingAssignmentRecord, LabourMaterialTransactionRecord } from "@/types/labour";
 
 function getAssignmentStage(a: LabourMakingAssignmentRecord): {
   label: string;
@@ -71,6 +72,9 @@ export function LabourerDetailPage(): React.ReactElement {
   const [name, setName] = React.useState("");
   const [contactNumber, setContactNumber] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [deletingMaterialTx, setDeletingMaterialTx] =
+    React.useState<LabourMaterialTransactionRecord | null>(null);
+  const [deleteMaterialError, setDeleteMaterialError] = React.useState<string | null>(null);
 
   const { data: labourer, isLoading, isError } = useQuery({
     queryKey: ["labourers", "detail", labourerId],
@@ -93,16 +97,16 @@ export function LabourerDetailPage(): React.ReactElement {
   const deleteMaterialTxMutation = useMutation({
     mutationFn: (txId: string) => labourService.deleteLabourerMaterial(labourerId!, txId),
     onSuccess: () => {
+      setDeletingMaterialTx(null);
+      setDeleteMaterialError(null);
       void queryClient.invalidateQueries({ queryKey: ["labourers"] });
       void queryClient.invalidateQueries({ queryKey: ["labour"] });
       addToast({ title: "Material Entry Removed", variant: "success" });
     },
     onError: (err) => {
-      addToast({
-        title: "Could Not Remove Entry",
-        description: err instanceof ApiClientError ? err.message : "Error removing entry.",
-        variant: "error",
-      });
+      setDeleteMaterialError(
+        err instanceof ApiClientError ? err.message : "Error removing entry.",
+      );
     },
   });
 
@@ -186,7 +190,7 @@ export function LabourerDetailPage(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col space-y-4 lg:h-[calc(100dvh-6.5rem-2px)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       <div className="flex shrink-0 flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <Link
@@ -410,12 +414,14 @@ export function LabourerDetailPage(): React.ReactElement {
                     <TableRow key={a.assignment_id}>
                       <TableCell className="px-4 align-top">
                         <Link
-                          to={`/dashboard?search=${encodeURIComponent(a.order_number)}`}
+                          to={`/orders?search=${encodeURIComponent(a.order_number)}`}
                           className="font-mono text-xs font-semibold text-blue-700 hover:underline"
                         >
                           {a.order_number}
                         </Link>
-                        <p className="text-xs text-slate-600">{a.client_name}</p>
+                        <p className="max-w-[13rem] whitespace-normal break-words text-xs leading-snug text-slate-600">
+                          {a.client_name}
+                        </p>
                       </TableCell>
                       <TableCell className="px-3 align-top">
                         <p className="text-xs font-semibold text-slate-900">
@@ -498,7 +504,7 @@ export function LabourerDetailPage(): React.ReactElement {
                             </Button>
                           )}
                           <Link
-                            to={`/dashboard?search=${encodeURIComponent(a.order_number)}`}
+                            to={`/orders?search=${encodeURIComponent(a.order_number)}`}
                             className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <span>Order</span>
@@ -710,9 +716,14 @@ export function LabourerDetailPage(): React.ReactElement {
                             {tx.transaction_type !== "used" ? (
                               <button
                                 type="button"
-                                onClick={() => deleteMaterialTxMutation.mutate(tx.id)}
+                                onClick={() => {
+                                  setDeleteMaterialError(null);
+                                  setDeletingMaterialTx(tx);
+                                }}
                                 disabled={deleteMaterialTxMutation.isPending}
                                 title="Delete record"
+                                aria-label={`Delete material entry ${tx.material_name}`}
+                                data-testid={`delete-material-tx-btn-${tx.id}`}
                                 className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -735,6 +746,53 @@ export function LabourerDetailPage(): React.ReactElement {
         onOpenChange={setMaterialDrawerOpen}
         labourer={labourer}
         prefill={materialPrefill}
+      />
+
+      {/* Confirm Delete Material Entry Modal */}
+      <ConfirmDeleteDialog
+        open={Boolean(deletingMaterialTx)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingMaterialTx(null);
+            setDeleteMaterialError(null);
+          }
+        }}
+        title="Delete Material Entry"
+        description="Are you sure you want to delete this raw material ledger record? This will adjust the labourer's current material balance."
+        details={
+          deletingMaterialTx
+            ? [
+                { label: "Labourer", value: labourer.name },
+                { label: "Material", value: deletingMaterialTx.material_name },
+                {
+                  label: "Entry Type",
+                  value: deletingMaterialTx.transaction_type_label,
+                },
+                {
+                  label: "Quantity",
+                  value: `${deletingMaterialTx.quantity.toLocaleString("en-IN")} ${deletingMaterialTx.unit}`,
+                },
+                {
+                  label: "Recorded",
+                  value: formatDateTimeIST(deletingMaterialTx.recorded_at),
+                },
+                ...(deletingMaterialTx.order_number
+                  ? [{ label: "Order", value: deletingMaterialTx.order_number }]
+                  : []),
+              ]
+            : undefined
+        }
+        confirmLabel="Delete Entry"
+        pendingLabel="Deleting..."
+        isPending={deleteMaterialTxMutation.isPending}
+        errorMessage={deleteMaterialError}
+        onConfirm={() => {
+          if (deletingMaterialTx) {
+            setDeleteMaterialError(null);
+            deleteMaterialTxMutation.mutate(deletingMaterialTx.id);
+          }
+        }}
+        testId="delete-material-tx-confirm-dialog"
       />
 
       {/* Edit Drawer */}

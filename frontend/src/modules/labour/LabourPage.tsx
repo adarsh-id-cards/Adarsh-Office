@@ -20,7 +20,6 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { Input, SearchInput } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -33,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { OverflowChipsPopover } from "@/components/shared/OverflowChipsPopover";
 import type { LabourerActiveJobSummary, LabourerRecord } from "@/types/labour";
 
@@ -53,9 +53,10 @@ export function LabourPage(): React.ReactElement {
 
   // Confirm remove modal state
   const [removingLabourer, setRemovingLabourer] = React.useState<LabourerRecord | null>(null);
-  // Give Material drawer state
+  const [removeError, setRemoveError] = React.useState<string | null>(null);
+  // Give Material drawer state (labourer=null lets user pick any labourer)
   const [materialTarget, setMaterialTarget] = React.useState<{
-    labourer: LabourerRecord;
+    labourer: LabourerRecord | null;
     prefill?: MaterialPrefill;
   } | null>(null);
 
@@ -151,24 +152,21 @@ export function LabourPage(): React.ReactElement {
       }),
     onSuccess: () => {
       setRemovingLabourer(null);
+      setRemoveError(null);
       invalidateAll();
       addToast({ title: "Labourer Removed", variant: "success" });
     },
     onError: (err) => {
-      addToast({
-        title: "Could Not Remove Labourer",
-        description: err instanceof Error ? err.message : "Error removing labourer.",
-        variant: "error",
-      });
+      setRemoveError(err instanceof Error ? err.message : "Error removing labourer.");
     },
   });
 
   const labourers = labourersData?.results || [];
 
   return (
-    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
+    <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+        <CardHeader className="shrink-0 bg-slate-50/40 px-3.5 py-2.5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             {/* Left: Search */}
             <div className="w-full sm:w-72 lg:w-80">
@@ -182,8 +180,18 @@ export function LabourPage(): React.ReactElement {
               />
             </div>
 
-            {/* Right: Add Labourer */}
+            {/* Right: Give Material + Add Labourer */}
             <div className="flex items-center gap-2 shrink-0">
+              {labourers.length > 0 ? (
+                <Button
+                  variant="outline"
+                  onClick={() => setMaterialTarget({ labourer: null })}
+                  data-testid="toolbar-give-material-btn"
+                >
+                  <PackagePlus className="h-4 w-4 text-blue-600" />
+                  Give Material
+                </Button>
+              ) : null}
               <Button onClick={openCreateDialog} data-testid="add-labourer-btn">
                 <Plus className="h-4 w-4" />
                 Add Labourer
@@ -232,20 +240,24 @@ export function LabourPage(): React.ReactElement {
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-3 xl:px-4">Labourer</TableHead>
+                  <TableHead className="px-2.5 xl:px-3.5">Labourer</TableHead>
                   <TableHead className="px-2.5 xl:px-3">Assigned Orders</TableHead>
-                  <TableHead className="px-2.5 xl:px-3">Raw Materials Needed</TableHead>
+                  <TableHead className="px-2.5 xl:px-3">Raw Materials</TableHead>
                   <TableHead className="px-2.5 xl:px-3 text-right">Done</TableHead>
-                  <TableHead className="px-3 xl:px-4 text-right">Actions</TableHead>
+                  <TableHead className="px-2.5 xl:px-3.5 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
                 {labourers.map((lab) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
-                  const lowMaterials = (lab.material_balances || []).filter(
-                    (b) =>
-                      !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
-                      b.more_to_give_quantity > 0,
+                  const nonLanyardBalances = (lab.material_balances || []).filter(
+                    (b) => !b.name.trim().toLowerCase().startsWith("printed lanyards"),
+                  );
+                  const lowMaterials = nonLanyardBalances.filter(
+                    (b) => b.more_to_give_quantity > 0,
+                  );
+                  const onHandMaterials = nonLanyardBalances.filter(
+                    (b) => b.on_hand_quantity > 0,
                   );
                   return (
                     <TableRow
@@ -253,11 +265,11 @@ export function LabourPage(): React.ReactElement {
                       onClick={() => navigate(`/labour/${lab.id}`)}
                       className="cursor-pointer transition-colors hover:bg-slate-50/90"
                     >
-                      <TableCell className="px-3 xl:px-4 align-middle">
+                      <TableCell className="px-2.5 xl:px-3.5 align-middle">
                         <Link
                           to={`/labour/${lab.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="text-sm font-semibold text-blue-700 hover:underline"
+                          className="block max-w-[13rem] xl:max-w-[16rem] whitespace-normal break-words text-[13px] font-semibold leading-snug text-blue-700 hover:underline"
                         >
                           {lab.name}
                         </Link>
@@ -269,12 +281,12 @@ export function LabourPage(): React.ReactElement {
                                 {lab.contact_number}
                               </span>
                             ) : null}
-                            {lab.notes ? <span>&middot; {lab.notes}</span> : null}
+                            {lab.notes ? <span className="break-words">&middot; {lab.notes}</span> : null}
                           </div>
                         ) : null}
                       </TableCell>
 
-                      <TableCell className="px-3 align-middle">
+                      <TableCell className="px-2.5 align-middle">
                         {activeJobs.length === 0 ? (
                           <span className="text-xs text-slate-400">—</span>
                         ) : (
@@ -282,7 +294,7 @@ export function LabourPage(): React.ReactElement {
                             {activeJobs.slice(0, 3).map((aj) => (
                               <Link
                                 key={aj.assignment_id}
-                                to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
+                                to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
                                 onClick={(e) => e.stopPropagation()}
                                 title={`${aj.order_number} · ${aj.item_name} (${aj.assigned_quantity.toLocaleString("en-IN")} pcs)`}
                                 className="rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
@@ -301,7 +313,7 @@ export function LabourPage(): React.ReactElement {
                                   activeJobs.slice(3).map((aj) => (
                                     <Link
                                       key={aj.assignment_id}
-                                      to={`/dashboard?search=${encodeURIComponent(aj.order_number)}`}
+                                      to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
                                       onClick={() => close()}
                                       className="flex items-center justify-between rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs hover:border-blue-300 hover:bg-blue-50"
                                     >
@@ -320,7 +332,7 @@ export function LabourPage(): React.ReactElement {
                         )}
                       </TableCell>
 
-                      <TableCell className="px-3 align-middle">
+                      <TableCell className="px-2.5 align-middle">
                         {lowMaterials.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5">
                             {lowMaterials.slice(0, 3).map((b) => (
@@ -390,6 +402,67 @@ export function LabourPage(): React.ReactElement {
                               </OverflowChipsPopover>
                             ) : null}
                           </div>
+                        ) : onHandMaterials.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {onHandMaterials.slice(0, 3).map((b) => (
+                              <button
+                                key={b.key}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMaterialTarget({
+                                    labourer: lab,
+                                    prefill: {
+                                      materialName: b.name,
+                                      unit: b.unit,
+                                      transactionType: "given",
+                                    },
+                                  });
+                                }}
+                                title={`Currently holding ${b.on_hand_quantity} ${b.unit} — click to give more or record return`}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-blue-200 bg-blue-50/80 px-2 py-0.5 text-[0.71875rem] text-blue-950 tabular-nums transition hover:border-blue-400 hover:bg-blue-100/80"
+                              >
+                                <span className="font-semibold text-blue-800">
+                                  Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
+                                </span>
+                                <span className="text-slate-700">{b.name}</span>
+                              </button>
+                            ))}
+                            {onHandMaterials.length > 3 ? (
+                              <OverflowChipsPopover
+                                remainingCount={onHandMaterials.length - 3}
+                                title={`More Stock On Hand (${onHandMaterials.length - 3})`}
+                                triggerLabel={`Show ${onHandMaterials.length - 3} more stock items`}
+                                testId={`labour-onhand-more-${lab.id}`}
+                              >
+                                {(close) =>
+                                  onHandMaterials.slice(3).map((b) => (
+                                    <button
+                                      key={b.key}
+                                      type="button"
+                                      onClick={() => {
+                                        close();
+                                        setMaterialTarget({
+                                          labourer: lab,
+                                          prefill: {
+                                            materialName: b.name,
+                                            unit: b.unit,
+                                            transactionType: "given",
+                                          },
+                                        });
+                                      }}
+                                      className="flex w-full items-center justify-between gap-2 rounded-[4px] border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-left text-[11.5px] text-blue-950 tabular-nums transition hover:border-blue-400 hover:bg-blue-100"
+                                    >
+                                      <span className="truncate font-medium">{b.name}</span>
+                                      <span className="shrink-0 font-semibold text-blue-800">
+                                        {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
+                                      </span>
+                                    </button>
+                                  ))
+                                }
+                              </OverflowChipsPopover>
+                            ) : null}
+                          </div>
                         ) : activeJobs.length > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700">
                             <CheckCircle2 className="h-3 w-3 text-emerald-600" />
@@ -441,7 +514,11 @@ export function LabourPage(): React.ReactElement {
                             variant="outline"
                             className="h-7 px-2 text-xs text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                             title="Remove Labourer"
-                            onClick={() => setRemovingLabourer(lab)}
+                            data-testid={`remove-labourer-btn-${lab.id}`}
+                            onClick={() => {
+                              setRemoveError(null);
+                              setRemovingLabourer(lab);
+                            }}
                           >
                             <Trash2 className="h-3 w-3" />
                           </Button>
@@ -512,32 +589,48 @@ export function LabourPage(): React.ReactElement {
         </form>
       </Drawer>
 
-      {/* Remove Labourer Confirmation Dialog */}
-      <Dialog
+      {/* Remove Labourer Confirmation Modal */}
+      <ConfirmDeleteDialog
         open={Boolean(removingLabourer)}
         onOpenChange={(open) => {
-          if (!open) setRemovingLabourer(null);
+          if (!open) {
+            setRemovingLabourer(null);
+            setRemoveError(null);
+          }
         }}
         title="Remove Labourer"
-        description={
+        description="Are you sure you want to remove this labourer from the active Labour directory?"
+        targetName={removingLabourer?.name}
+        details={
           removingLabourer
-            ? `Remove "${removingLabourer.name}" from the Labour list? Past order history is preserved.`
+            ? [
+                ...(removingLabourer.contact_number
+                  ? [{ label: "Phone", value: removingLabourer.contact_number }]
+                  : []),
+                {
+                  label: "Active Assigned Orders",
+                  value: `${removingLabourer.active_jobs_count}`,
+                },
+                {
+                  label: "Completed Jobs",
+                  value: `${removingLabourer.completed_jobs_count}`,
+                },
+              ]
             : undefined
         }
-      >
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={() => setRemovingLabourer(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={archiveMutation.isPending}
-            onClick={() => removingLabourer && archiveMutation.mutate(removingLabourer.id)}
-          >
-            {archiveMutation.isPending ? "Removing..." : "Remove"}
-          </Button>
-        </div>
-      </Dialog>
+        warningNote="The labourer will be archived and hidden from new assignments. Past order and raw material history will be preserved."
+        confirmLabel="Remove Labourer"
+        pendingLabel="Removing..."
+        isPending={archiveMutation.isPending}
+        errorMessage={removeError}
+        onConfirm={() => {
+          if (removingLabourer) {
+            setRemoveError(null);
+            archiveMutation.mutate(removingLabourer.id);
+          }
+        }}
+        testId="remove-labourer-confirm-dialog"
+      />
 
       <GiveMaterialDrawer
         open={Boolean(materialTarget)}
@@ -545,6 +638,7 @@ export function LabourPage(): React.ReactElement {
           if (!open) setMaterialTarget(null);
         }}
         labourer={materialTarget?.labourer || null}
+        labourers={labourers}
         prefill={materialTarget?.prefill}
       />
     </div>

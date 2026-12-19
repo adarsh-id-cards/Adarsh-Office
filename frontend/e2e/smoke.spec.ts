@@ -28,7 +28,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const clientName = `E2E Academy ${suffix}`;
 
     // 1. Visiting protected route redirects to /login
-    await page.goto("/dashboard");
+    await page.goto("/orders");
     await expect(page).toHaveURL(/\/login$/);
 
     // 2. Reject invalid credentials cleanly, then sign in as System Administrator
@@ -43,17 +43,22 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByLabel(/Username or Work Email/i).fill("admin");
     await page.getByLabel(/Password/i).fill("AdarshAdmin#2026");
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
 
-    // 3. Verify clean Sidebar Navigation (Today: Dashboard; Operations: Clients, Labour; Administration: Users, Logs, Settings)
+    // 3. Verify clean Sidebar Navigation (Orders directly — no Dashboard; Operations: Clients, Labour; Administration: Users, Logs, Settings)
     const sidebar = page.locator("aside");
-    await expect(sidebar.getByRole("link", { name: /^Dashboard$/i })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: /^Orders$/i })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: /^Dashboard$/i })).toHaveCount(0);
     await expect(sidebar.getByRole("link", { name: /^Clients$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Labour$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Users$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Logs$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Settings$/i })).toBeVisible();
+
+    // Legacy /dashboard redirects cleanly to /orders
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/orders$/);
 
     // 4. Create Staff Lanyard Order via New Order Drawer directly from Dashboard
     await page.getByTestId("qa-new-order").click();
@@ -86,23 +91,41 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const tempHolderName = `Temp Holder ${suffix}`;
     await page.locator("#new-catalog-option-name").fill(tempHolderName);
     await page.getByTestId("save-catalog-option-btn").click();
-    // Reopen Manage Holder, locate the temporary holder & remove it cleanly
+    // Reopen Manage Holder, locate the temporary holder & remove it cleanly via confirmation modal
     await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
     await page.getByRole("button", { name: `Remove ${tempHolderName}` }).click();
+    await expect(page.getByTestId("delete-catalog-option-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
     await expect(page.getByRole("button", { name: `Remove ${tempHolderName}` })).toBeHidden();
     await page.getByRole("button", { name: /^Done$/i }).click();
 
+    await page.getByTestId("card-qty-input").fill("50");
     await page.getByTestId("lanyard-qty-input").fill("150");
     await page.locator("#lanyard-size").selectOption({ label: "16 mm" });
+    await page.getByTestId("order-remarks-input").fill("Initial E2E remark");
     await page.getByTestId("submit-create-order-btn").click();
 
     await expect(page.getByText(clientName).first()).toBeVisible();
 
-    // Grab the newly created order number and verify Staff audience badge
+    // Grab the newly created order number and verify Staff audience badge + inline Remarks editing
     const orderRow = page.locator("tbody tr", { hasText: clientName }).first();
     const orderNumber = (await orderRow.locator("td").first().locator("span").first().innerText()).trim();
     expect(orderNumber).toMatch(/^ORD-\d+$/);
     await expect(page.getByTestId(`order-audience-badge-${orderNumber}`)).toContainText(/Staff/i);
+    await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Initial E2E remark");
+
+    // Edit remarks inline
+    await page.getByTestId(`remarks-btn-${orderNumber}`).click();
+    await page.getByTestId(`remarks-input-${orderNumber}`).fill("Updated E2E remark");
+    await page.getByTestId(`remarks-save-${orderNumber}`).click();
+    await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Updated E2E remark");
+
+    // Delete individual ID Card item via confirmation modal -> Lanyard item stays intact
+    await page.getByTestId(`delete-item-btn-${orderNumber}-id_card`).click();
+    await expect(page.getByTestId("delete-order-item-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toHaveCount(0);
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toBeVisible();
 
     // 5. Advance Lanyard item through 1. Printing -> 2. At Fitting -> By Labour -> Complete in SendToLabourDrawer
     await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
@@ -216,14 +239,51 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       await page.waitForLoadState("networkidle");
     }
 
-    // 7. Verify all application routes render cleanly at 1280px & 1000px with no errors or horizontal overflow
+    // 6c. Verify giving raw material to a labourer WITHOUT assigning any order works & displays on /labour + confirm delete on material entry
+    await page.goto("/labour");
+    await page.waitForLoadState("networkidle");
+    const unassignedWorkerName = `Unassigned Worker ${suffix}`;
+    await page.getByTestId("add-labourer-btn").click();
+    await page.locator("#labourer-name").fill(unassignedWorkerName);
+    await page.getByTestId("submit-create-labourer-btn").click();
+    await expect(page.getByText(unassignedWorkerName).first()).toBeVisible();
+
+    // Give material directly from the Labour toolbar without any order assigned
+    await page.getByTestId("toolbar-give-material-btn").click();
+    await page.locator("#material-labourer-select").selectOption({ label: unassignedWorkerName });
+    await page.getByTestId("material-name-input").fill("Jointer (16 mm)");
+    await page.getByTestId("material-qty-input").fill("250");
+    await page.getByTestId("material-notes-input").fill("Advance stock no order");
+    await page.getByTestId("submit-material-tx-btn").click();
+    await expect(page.locator("tbody tr", { hasText: unassignedWorkerName })).toContainText(
+      /Has 250 pcs/i,
+    );
+
+    // Open labourer detail -> Materials tab -> delete material entry via confirmation modal
+    await page.getByRole("link", { name: unassignedWorkerName }).first().click();
+    await page.getByTestId("labourer-tab-materials").click();
+    await page.locator('[data-testid^="delete-material-tx-btn-"]').first().click();
+    await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeHidden();
+
+    // Verify Delete Order confirmation modal on /orders
+    await page.goto("/orders");
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId(`delete-order-btn-${orderNumber}`).click();
+    await expect(page.getByTestId("delete-order-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toHaveCount(0);
+
+    // 7. Verify all application routes render cleanly at 1280px, 1024px & 1000px with no errors or horizontal overflow
     for (const vp of [
       { width: 1280, height: 800 },
+      { width: 1024, height: 720 },
       { width: 1000, height: 720 },
     ]) {
       await page.setViewportSize(vp);
       for (const route of [
-        "/dashboard",
+        "/orders",
         "/clients",
         "/labour",
         "/production",
@@ -234,7 +294,9 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       ]) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
-        await expect(sidebar).toBeVisible();
+        if (vp.width >= 1024) {
+          await expect(sidebar).toBeVisible();
+        }
         const overflow = await page.evaluate(() => {
           const docOverflow =
             document.documentElement.scrollWidth > document.documentElement.clientWidth + 4;
@@ -253,7 +315,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
     // 8. Verify viewports below 1000px show SmallScreenNotice guard
     await page.setViewportSize({ width: 900, height: 700 });
-    await page.goto("/dashboard");
+    await page.goto("/orders");
     await expect(page.getByTestId("small-screen-notice")).toBeVisible();
     await expect(page.getByTestId("orders-dashboard-panel")).toBeHidden();
 
@@ -287,7 +349,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByLabel(/Username or Work Email/i).fill(labUsername);
     await page.getByLabel(/Password/i).fill(testUserPass);
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("pending-role-workspace")).toBeVisible();
     await page.getByTestId("pending-role-logout-btn").click();
     await expect(page).toHaveURL(/\/login$/);
@@ -296,7 +358,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByLabel(/Username or Work Email/i).fill(mgrUsername);
     await page.getByLabel(/Password/i).fill(testUserPass);
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
     await expect(page.getByText(/Loading orders\.\.\./i)).toBeHidden();
     await expect(sidebar.getByRole("link", { name: /^Users$/i })).toHaveCount(0);

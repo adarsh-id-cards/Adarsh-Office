@@ -36,7 +36,7 @@ export function ProductionJobDetailPage(): React.ReactElement {
           <CardDescription>The requested production job could not be loaded.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" size="sm" onClick={() => navigate("/dashboard")}>
+          <Button variant="outline" size="sm" onClick={() => navigate("/orders")}>
             <ArrowLeft className="h-3.5 w-3.5" />
             Return to Orders
           </Button>
@@ -51,7 +51,7 @@ export function ProductionJobDetailPage(): React.ReactElement {
     <div className="space-y-5">
       <PageHeader
         backLink={{
-          to: `/dashboard?search=${encodeURIComponent(job.item.order_number)}`,
+          to: `/orders?search=${encodeURIComponent(job.item.order_number)}`,
           label: `Order ${job.item.order_number} • ${job.item.client_name}`,
         }}
         title={job.item.item_name}
@@ -78,7 +78,7 @@ export function ProductionJobDetailPage(): React.ReactElement {
         actions={
           <Button
             variant="outline"
-            onClick={() => navigate(`/dashboard?search=${encodeURIComponent(job.item.order_number)}`)}
+            onClick={() => navigate(`/orders?search=${encodeURIComponent(job.item.order_number)}`)}
           >
             Go to Packing &amp; Dispatch
           </Button>

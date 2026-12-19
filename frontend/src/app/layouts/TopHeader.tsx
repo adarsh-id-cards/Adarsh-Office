@@ -124,7 +124,7 @@ export function TopHeader(): React.ReactElement {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-5">
+      <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur-sm sm:px-4">
         {/* Left: Mobile Menu + Global In Office Remaining Summary */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
@@ -138,7 +138,7 @@ export function TopHeader(): React.ReactElement {
 
           {user && canViewOrders ? (
             <Link
-              to="/dashboard?inOffice=1"
+              to="/orders?inOffice=1"
               title={`Remaining stock in office — Students: ${officeTotals.students}, Staff: ${officeTotals.staff}, Others: ${officeTotals.others}`}
               className="inline-flex h-8 max-w-full flex-wrap items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-3 text-xs text-slate-600 tabular-nums transition-colors hover:border-slate-300 hover:bg-slate-100/80"
               data-testid="navbar-in-office-totals"

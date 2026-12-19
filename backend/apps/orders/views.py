@@ -32,6 +32,8 @@ from .services import (
     compute_order_stage,
     create_original_order,
     create_replacement_order,
+    delete_order,
+    delete_order_item,
     get_pending_remaining_by_client_summary,
     sync_order_status_after_item_dispatch,
     transition_order_status,
@@ -188,6 +190,7 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
             Q(order_number__icontains=search)
             | Q(client__name__icontains=search)
             | Q(items__item_name__icontains=search)
+            | Q(notes__icontains=search)
         ).distinct()
 
     client_id = (params.get("client") or params.get("client_id") or "").strip()
@@ -319,15 +322,15 @@ class OrderListCreateAPIView(generics.ListCreateAPIView):
         )
 
 
-class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
-    """Retrieve order details or update permitted metadata (`GET/PATCH /api/v1/orders/{id}/`)."""
+class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, update permitted metadata, or delete an order (`GET/PATCH/DELETE /api/v1/orders/{id}/`)."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     @property
     def required_permission(self) -> str:
-        if self.request.method == "PATCH":
+        if self.request.method in {"PATCH", "DELETE"}:
             return "orders.manage"
         return "orders.view"
 
@@ -358,6 +361,11 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
 
         refreshed = self.get_queryset().get(pk=order.pk)
         return Response(OrderDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        order: Order = self.get_object()
+        delete_order(order=order, actor=request.user, request=request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrderConfirmAPIView(APIView):
@@ -498,12 +506,12 @@ class OrderItemReplacementsListAPIView(generics.ListAPIView):
 
 
 class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
-    """Update validated production prepared/dispatched quantities on an OrderItem (`PATCH /api/v1/order-items/{id}/`)."""
+    """Update quantities/notes or delete an OrderItem (`PATCH/DELETE /api/v1/order-items/{id}/`)."""
 
     serializer_class = OrderItemQuantityUpdateSerializer
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
     required_permission = "orders.manage"
-    http_method_names = ["patch", "options"]
+    http_method_names = ["patch", "delete", "options"]
     queryset = OrderItem.objects.select_related(
         "order",
         "original_item",
@@ -567,6 +575,11 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
 
         refreshed = self.get_queryset().get(pk=item.pk)
         return Response(OrderItemReadSerializer(refreshed).data, status=status.HTTP_200_OK)
+
+    def delete(self, request: Request, *args, **kwargs) -> Response:
+        item = get_object_or_404(OrderItem, pk=self.kwargs["pk"])
+        result = delete_order_item(item=item, actor=request.user, request=request)
+        return Response(result, status=status.HTTP_200_OK)
 
 
 class PendingInOfficeSummaryAPIView(APIView):

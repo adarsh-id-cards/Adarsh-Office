@@ -32,7 +32,7 @@ export function LoginPage(): React.ReactElement {
   const fromPath =
     rawFrom && rawFrom.startsWith("/") && !rawFrom.startsWith("//") && !rawFrom.startsWith("/login")
       ? rawFrom
-      : "/dashboard";
+      : "/orders";
 
   const {
     register,

@@ -76,6 +76,37 @@ export const orderService = {
     });
   },
 
+  async updateOrder(
+    orderId: string,
+    payload: {
+      notes?: string;
+      order_date?: string;
+      expected_completion_date?: string | null;
+    },
+  ): Promise<OrderDetailRecord> {
+    return apiRequest<OrderDetailRecord>(`/orders/${orderId}/`, {
+      method: "PATCH",
+      body: payload,
+    });
+  },
+
+  async deleteOrder(orderId: string): Promise<void> {
+    await apiRequest<void>(`/orders/${orderId}/`, {
+      method: "DELETE",
+    });
+  },
+
+  async deleteOrderItem(orderItemId: string): Promise<{
+    deleted_item_id: string;
+    deleted_order: boolean;
+    order_id: string;
+    order_number: string;
+  }> {
+    return apiRequest(`/order-items/${orderItemId}/`, {
+      method: "DELETE",
+    });
+  },
+
   async updateOrderItemQuantities(
     orderItemId: string,
     payload: {

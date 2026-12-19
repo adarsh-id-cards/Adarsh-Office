@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowDownLeft, ArrowUpRight, Layers } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowUpRight, Layers, Plus } from "lucide-react";
 import { catalogService } from "@/services/catalogService";
 import { labourService } from "@/services/labourService";
 import { ApiClientError } from "@/services/apiClient";
@@ -27,6 +27,7 @@ interface GiveMaterialDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   labourer: LabourerRecord | null;
+  labourers?: LabourerRecord[];
   prefill?: MaterialPrefill | null;
 }
 
@@ -34,20 +35,32 @@ export function GiveMaterialDrawer({
   open,
   onOpenChange,
   labourer,
+  labourers = [],
   prefill,
 }: GiveMaterialDrawerProps): React.ReactElement | null {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
   const datalistId = React.useId();
 
+  const [selectedLabourerId, setSelectedLabourerId] = React.useState("");
   const [transactionType, setTransactionType] = React.useState<"given" | "returned">("given");
   const [selectedCatalogOption, setSelectedCatalogOption] = React.useState("");
   const [materialName, setMaterialName] = React.useState("");
   const [unitChoice, setUnitChoice] = React.useState<string>("pcs");
   const [customUnit, setCustomUnit] = React.useState("");
   const [quantity, setQuantity] = React.useState<string>("");
+  const [notes, setNotes] = React.useState<string>("");
   const [selectedJobId, setSelectedJobId] = React.useState<string>("");
   const [error, setError] = React.useState<string | null>(null);
+  const keepOpenAfterSaveRef = React.useRef(false);
+
+  const effectiveLabourer = React.useMemo(() => {
+    if (labourer) return labourer;
+    if (!selectedLabourerId) return null;
+    return labourers.find((l) => l.id === selectedLabourerId) || null;
+  }, [labourer, labourers, selectedLabourerId]);
+
+  const effectiveLabourerId = effectiveLabourer?.id || "";
 
   // Pull live specification options configured on the Order Creation form
   const { data: catalog } = useQuery({
@@ -56,12 +69,21 @@ export function GiveMaterialDrawer({
     enabled: open,
   });
 
+  // Fetch live material balances for the active labourer so advance/unassigned entries reflect immediately
+  const { data: liveMaterials } = useQuery({
+    queryKey: ["labourers", "materials", effectiveLabourerId],
+    queryFn: () => labourService.getLabourerMaterials(effectiveLabourerId),
+    enabled: Boolean(open && effectiveLabourerId),
+  });
+
   React.useEffect(() => {
     if (!open) return;
     setError(null);
+    setSelectedLabourerId(labourer?.id || labourers[0]?.id || "");
     setTransactionType(prefill?.transactionType || "given");
     setSelectedCatalogOption("");
     setMaterialName(prefill?.materialName || "");
+    setNotes(prefill?.notes || "");
     const rawUnit = (prefill?.unit || "pcs").trim();
     const matchedPreset = PRESET_UNITS.find((u) => u.toLowerCase() === rawUnit.toLowerCase());
     if (matchedPreset) {
@@ -76,18 +98,25 @@ export function GiveMaterialDrawer({
     }
     setQuantity(prefill?.quantity && prefill.quantity > 0 ? String(prefill.quantity) : "");
     setSelectedJobId("");
-  }, [open, prefill, labourer?.id]);
+  }, [open, prefill, labourer?.id, labourers]);
 
   const effectiveUnit =
     unitChoice === "custom" ? customUnit.trim() || "pcs" : unitChoice;
 
-  const balances = labourer?.material_balances || [];
-  const shortfalls = balances.filter((b) => b.more_to_give_quantity > 0);
-  const existingOnHand = balances.filter((b) => b.on_hand_quantity > 0);
-  const activeJobs = labourer?.active_jobs || [];
+  const balances = liveMaterials?.balances || effectiveLabourer?.material_balances || [];
+  const shortfalls = balances.filter(
+    (b) =>
+      !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+      b.more_to_give_quantity > 0,
+  );
+  const existingOnHand = balances.filter(
+    (b) =>
+      !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+      b.on_hand_quantity > 0,
+  );
+  const activeJobs = effectiveLabourer?.active_jobs || [];
 
   // Build grouped fitting options directly from Order Configuration catalog
-  // (No printed lanyards/cards — Labour receives only fitting items: jointers, hooks, holders & accessories)
   const catalogMaterialGroups = React.useMemo(() => {
     const groups: Array<{ label: string; items: Array<{ name: string; unit: string }> }> = [];
     if (!catalog) return groups;
@@ -155,6 +184,9 @@ export function GiveMaterialDrawer({
 
   const submitMutation = useMutation({
     mutationFn: () => {
+      if (!effectiveLabourerId) {
+        throw new Error("Select a labourer first.");
+      }
       const parsedQty = Number(quantity);
       if (!materialName.trim()) {
         throw new Error("Enter a material name.");
@@ -162,12 +194,12 @@ export function GiveMaterialDrawer({
       if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
         throw new Error("Enter a quantity greater than zero.");
       }
-      return labourService.recordLabourerMaterial(labourer!.id, {
+      return labourService.recordLabourerMaterial(effectiveLabourerId, {
         material_name: materialName.trim(),
         unit: effectiveUnit,
         quantity: parsedQty,
         transaction_type: transactionType,
-        notes: "",
+        notes: notes.trim(),
         production_job: selectedJobId || null,
       });
     },
@@ -179,12 +211,22 @@ export function GiveMaterialDrawer({
           transactionType === "given"
             ? "Raw Material Given"
             : "Material Return Recorded",
-        description: `${res.transaction.quantity.toLocaleString("en-IN")} ${res.transaction.unit} of ${res.transaction.material_name} saved for ${labourer?.name}.`,
+        description: `${res.transaction.quantity.toLocaleString("en-IN")} ${res.transaction.unit} of ${res.transaction.material_name} saved for ${effectiveLabourer?.name || "labourer"}.`,
         variant: "success",
       });
-      onOpenChange(false);
+      if (keepOpenAfterSaveRef.current) {
+        keepOpenAfterSaveRef.current = false;
+        setSelectedCatalogOption("");
+        setMaterialName("");
+        setQuantity("");
+        setNotes("");
+        setError(null);
+      } else {
+        onOpenChange(false);
+      }
     },
     onError: (err) => {
+      keepOpenAfterSaveRef.current = false;
       const msg =
         err instanceof ApiClientError
           ? err.message
@@ -195,19 +237,25 @@ export function GiveMaterialDrawer({
     },
   });
 
-  if (!labourer) return null;
+  if (!open && !labourer && labourers.length === 0) return null;
 
   return (
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={`Raw Material Record — ${labourer.name}`}
+      title={
+        effectiveLabourer
+          ? `Raw Material Record — ${effectiveLabourer.name}`
+          : "Record Raw Material Entry"
+      }
+      description="Give or return fitting items anytime — works with or without an assigned order."
       size="md"
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
+          keepOpenAfterSaveRef.current = false;
           submitMutation.mutate();
         }}
         className="space-y-4"
@@ -217,6 +265,30 @@ export function GiveMaterialDrawer({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
+        ) : null}
+
+        {/* Labourer Picker when opened from top-level Give Material action */}
+        {!labourer ? (
+          <FormField id="material-labourer-select" label="Labourer" required>
+            <Select
+              id="material-labourer-select"
+              value={selectedLabourerId}
+              onChange={(e) => {
+                setSelectedLabourerId(e.target.value);
+                setSelectedJobId("");
+                setError(null);
+              }}
+              data-testid="material-labourer-select"
+            >
+              <option value="">Choose labourer...</option>
+              {labourers.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                  {l.contact_number ? ` (${l.contact_number})` : ""}
+                </option>
+              ))}
+            </Select>
+          </FormField>
         ) : null}
 
         {/* Transaction Type Switcher */}
@@ -279,11 +351,11 @@ export function GiveMaterialDrawer({
           </div>
         ) : null}
 
-        {/* Quick-Fill Held Chips when Recording Returns */}
-        {transactionType === "returned" && existingOnHand.length > 0 ? (
+        {/* Quick-Fill Held Chips (shown when returning, or as stock visibility when giving) */}
+        {existingOnHand.length > 0 ? (
           <div className="space-y-1.5 rounded-[4px] border border-slate-200 bg-slate-50/80 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
-              Currently With {labourer.name}
+              Currently With {effectiveLabourer?.name || "Labourer"}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {existingOnHand.map((item) => (
@@ -292,7 +364,9 @@ export function GiveMaterialDrawer({
                   type="button"
                   onClick={() => {
                     applySelectedOption(item.name, item.unit);
-                    setQuantity(String(item.on_hand_quantity));
+                    if (transactionType === "returned") {
+                      setQuantity(String(item.on_hand_quantity));
+                    }
                   }}
                   className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition hover:border-slate-500 hover:bg-slate-50"
                 >
@@ -306,12 +380,12 @@ export function GiveMaterialDrawer({
           </div>
         ) : null}
 
-        {/* Dynamic Selector Synced With Order Configuration Form (Uses Shared Select UI) */}
+        {/* Dynamic Selector Synced With Order Configuration Form */}
         {catalogMaterialGroups.length > 0 ? (
           <FormField
             id="catalog-material-preset"
             label="Pick Fitting / Item From Order Options"
-            hint="Printed straps/cards, clamps/jointers, hooks, holders, or accessories."
+            hint="Jointers, hooks, holders, accessories — or type any custom material below."
           >
             <Select
               id="catalog-material-preset"
@@ -411,42 +485,82 @@ export function GiveMaterialDrawer({
           </FormField>
         ) : null}
 
-        {activeJobs.length > 0 ? (
-          <FormField
+        <FormField
+          id="material-order-link"
+          label="Order Reference (Optional)"
+          hint={
+            activeJobs.length > 0
+              ? "Leave on General Stock to record without linking to a specific order."
+              : "No active order assigned — this entry will be recorded as general stock for this labourer."
+          }
+        >
+          <Select
             id="material-order-link"
-            label="Order Reference (Optional)"
-            hint="Optional — helps track which order this handover was for."
+            value={selectedJobId}
+            onChange={(e) => setSelectedJobId(e.target.value)}
+            data-testid="material-order-link-select"
           >
-            <Select
-              id="material-order-link"
-              value={selectedJobId}
-              onChange={(e) => setSelectedJobId(e.target.value)}
-            >
-              <option value="">General Stock / Any Order</option>
-              {activeJobs.map((aj) => (
-                <option key={aj.assignment_id} value={aj.job_id}>
-                  {aj.order_number} · {aj.item_name} ({aj.assigned_quantity.toLocaleString("en-IN")} pcs)
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        ) : null}
+            <option value="">General Stock / No Order Assigned</option>
+            {activeJobs.map((aj) => (
+              <option key={aj.assignment_id} value={aj.job_id}>
+                {aj.order_number} · {aj.item_name} ({aj.assigned_quantity.toLocaleString("en-IN")} pcs)
+              </option>
+            ))}
+          </Select>
+        </FormField>
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+        <FormField id="material-notes-input" label="Remarks / Notes (Optional)">
+          <Input
+            id="material-notes-input"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. Advance stock given, extra roll, returned unused..."
+            data-testid="material-notes-input"
+          />
+        </FormField>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
           <Button
-            type="submit"
-            disabled={submitMutation.isPending || !materialName.trim() || !quantity}
-            data-testid="submit-material-tx-btn"
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={
+              submitMutation.isPending ||
+              !effectiveLabourerId ||
+              !materialName.trim() ||
+              !quantity
+            }
+            onClick={() => {
+              setError(null);
+              keepOpenAfterSaveRef.current = true;
+              submitMutation.mutate();
+            }}
+            data-testid="submit-material-add-another-btn"
           >
-            {submitMutation.isPending
-              ? "Saving..."
-              : transactionType === "given"
-                ? "Save Given Material"
-                : "Save Return / Deduction"}
+            <Plus className="h-3.5 w-3.5" />
+            Save &amp; Add Another
           </Button>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                submitMutation.isPending ||
+                !effectiveLabourerId ||
+                !materialName.trim() ||
+                !quantity
+              }
+              data-testid="submit-material-tx-btn"
+            >
+              {submitMutation.isPending
+                ? "Saving..."
+                : transactionType === "given"
+                  ? "Save Given Material"
+                  : "Save Return / Deduction"}
+            </Button>
+          </div>
         </div>
       </form>
     </Drawer>

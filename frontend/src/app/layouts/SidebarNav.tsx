@@ -55,7 +55,7 @@ export function SidebarNav(): React.ReactElement {
   const renderNavContent = () => (
     <div className="flex h-full flex-col border-r border-neutral-800 bg-neutral-950 text-white">
       {/* Brand Header */}
-      <div className="flex h-14 items-center justify-between border-b border-white/10 px-3">
+      <div className="flex h-12 items-center justify-between border-b border-white/10 px-3">
         <div className="flex items-center gap-2 min-w-0">
           <img
             src={adarshLogo}
@@ -81,13 +81,13 @@ export function SidebarNav(): React.ReactElement {
 
       {/* Primary Workflow Navigation */}
       <nav
-        className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3.5"
+        className="flex-1 space-y-4 overflow-y-auto px-2 py-3"
         aria-label="Primary Sidebar Navigation"
       >
         {primarySections.map((section) => (
           <div key={section.title}>
             <p className="mb-1.5 px-2.5 text-[0.65625rem] font-semibold uppercase tracking-wider text-neutral-500">
-              {section.title === "TODAY" ? "Home" : "Workspace"}
+              {section.title === "TODAY" ? "Workspace" : "Operations"}
             </p>
             {renderSectionItems(section.items)}
           </div>
@@ -119,7 +119,7 @@ export function SidebarNav(): React.ReactElement {
 
   return (
     <>
-      <aside className="hidden w-[10.5rem] shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden w-[9.75rem] shrink-0 lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
         <div

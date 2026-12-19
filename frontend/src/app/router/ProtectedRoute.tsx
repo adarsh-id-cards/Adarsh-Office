@@ -25,7 +25,7 @@ export function ProtectedRoute(): React.ReactElement {
   });
 
   if (matchedNavItem && !canAccessNavigationItem(matchedNavItem, user)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/orders" replace />;
   }
 
   return <Outlet />;

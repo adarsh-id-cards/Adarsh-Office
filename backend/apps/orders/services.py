@@ -987,3 +987,281 @@ def get_pending_remaining_by_client_summary(client_id: str | None = None) -> dic
         "order_count": len(order_ids_seen),
         "clients": clients_list,
     }
+
+
+def _cleanup_labour_transactions_for_items(item_ids: list[Any]) -> None:
+    """Delete auto-consumed USED rows and detach manual GIVEN/RETURNED rows before item/order deletion.
+
+    Preserves manual raw-material handovers on the labourer ledger while restoring auto-consumed stock.
+    """
+    from apps.labour.models import LabourMaterialTransaction, MaterialTransactionType
+
+    if not item_ids:
+        return
+    LabourMaterialTransaction.objects.filter(
+        production_job__order_item_id__in=item_ids,
+        transaction_type=MaterialTransactionType.USED,
+    ).delete()
+    LabourMaterialTransaction.objects.filter(
+        production_job__order_item_id__in=item_ids,
+    ).exclude(
+        transaction_type=MaterialTransactionType.USED,
+    ).update(
+        production_job=None,
+        making_assignment=None,
+    )
+
+
+def _sync_order_status_from_remaining_items(order: Order, actor: Any = None) -> None:
+    """Re-evaluate parent Order lifecycle status after one of its items is removed."""
+    if order.status in {OrderStatus.DRAFT, OrderStatus.CANCELLED}:
+        return
+    remaining_items = list(order.items.select_related("production_job").all())
+    if not remaining_items:
+        return
+
+    all_dispatched = all(
+        (it.dispatched_quantity + it.nil_quantity) >= it.ordered_quantity
+        for it in remaining_items
+    )
+    any_dispatched = any(it.dispatched_quantity > 0 for it in remaining_items)
+    any_prod_started = any(
+        getattr(it, "production_job", None) is not None
+        and (
+            it.production_job.printing_status != "not_started"
+            or it.production_job.making_status != "not_started"
+            or it.production_job.is_production_completed
+        )
+        for it in remaining_items
+    )
+    all_prod_completed = all(
+        getattr(it, "production_job", None) is None
+        or it.production_job.is_production_completed
+        for it in remaining_items
+    )
+
+    if all_dispatched and all_prod_completed:
+        target_status = OrderStatus.COMPLETED
+    elif any_dispatched:
+        target_status = OrderStatus.PARTIALLY_COMPLETED
+    elif any_prod_started:
+        target_status = OrderStatus.IN_PROGRESS
+    else:
+        target_status = OrderStatus.CONFIRMED
+
+    if target_status != order.status:
+        prev_status = order.status
+        auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+        order.status = target_status
+        order.updated_by = auth_actor
+        order.save(update_fields=["status", "updated_by", "updated_at"])
+        OrderStatusHistory.objects.create(
+            order=order,
+            previous_status=prev_status,
+            new_status=target_status,
+            changed_by=auth_actor,
+            changed_by_username=getattr(auth_actor, "username", "") if auth_actor else "",
+            reason="Synchronized after order item deletion.",
+        )
+
+
+@transaction.atomic
+def delete_order(
+    *,
+    order: Order,
+    actor: Any = None,
+    request: HttpRequest | None = None,
+) -> dict[str, Any]:
+    """Safely delete an Order and its dependent items/production jobs with linkage protection."""
+    locked_order = (
+        Order.objects.select_for_update()
+        .select_related("client")
+        .get(pk=order.pk)
+    )
+    child_order_numbers = sorted(
+        set(
+            Order.objects.filter(original_order_id=locked_order.id).values_list(
+                "order_number", flat=True
+            )
+        )
+        | set(
+            OrderItem.objects.filter(original_item__order_id=locked_order.id)
+            .exclude(order_id=locked_order.id)
+            .values_list("order__order_number", flat=True)
+        )
+    )
+    if child_order_numbers:
+        joined = ", ".join(child_order_numbers)
+        raise DRFValidationError(
+            {
+                "detail": (
+                    f"Cannot delete {locked_order.order_number} because linked order(s) "
+                    f"({joined}) reference it. Delete linked order(s) first."
+                )
+            }
+        )
+
+    items_snapshot = list(
+        locked_order.items.values("id", "item_name", "category", "ordered_quantity")
+    )
+    item_ids = [row["id"] for row in items_snapshot]
+    _cleanup_labour_transactions_for_items(item_ids)
+
+    order_id_str = str(locked_order.id)
+    order_number = locked_order.order_number
+    client_name = locked_order.client.name
+    auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+
+    locked_order.delete()
+
+    record_audit_log(
+        action="ORDER_DELETED",
+        module="orders",
+        summary=f"Deleted order {order_number} for '{client_name}' ({len(items_snapshot)} item(s)).",
+        actor=auth_actor,
+        target_type="Order",
+        target_id=order_id_str,
+        metadata={
+            "order_number": order_number,
+            "client_name": client_name,
+            "items": [
+                {
+                    "item_name": r["item_name"],
+                    "category": r["category"],
+                    "ordered_quantity": r["ordered_quantity"],
+                }
+                for r in items_snapshot
+            ],
+        },
+        request=request,
+    )
+    return {
+        "deleted_order_id": order_id_str,
+        "order_number": order_number,
+    }
+
+
+@transaction.atomic
+def delete_order_item(
+    *,
+    item: OrderItem,
+    actor: Any = None,
+    request: HttpRequest | None = None,
+) -> dict[str, Any]:
+    """Safely delete a single OrderItem; if it is the last item on the order, deletes the order too."""
+    locked_item = (
+        OrderItem.objects.select_for_update()
+        .select_related("order", "order__client")
+        .get(pk=item.pk)
+    )
+    locked_order = (
+        Order.objects.select_for_update()
+        .select_related("client")
+        .get(pk=locked_item.order_id)
+    )
+
+    linked_item_orders = sorted(
+        set(
+            OrderItem.objects.filter(original_item_id=locked_item.id)
+            .exclude(order_id=locked_order.id)
+            .values_list("order__order_number", flat=True)
+        )
+    )
+    if linked_item_orders:
+        joined = ", ".join(linked_item_orders)
+        raise DRFValidationError(
+            {
+                "detail": (
+                    f"Cannot delete '{locked_item.item_name}' from {locked_order.order_number} "
+                    f"because linked order(s) ({joined}) reference it."
+                )
+            }
+        )
+
+    other_items_count = locked_order.items.exclude(pk=locked_item.pk).count()
+    item_id_str = str(locked_item.id)
+    item_name = locked_item.item_name
+    item_qty = locked_item.ordered_quantity
+    order_id_str = str(locked_order.id)
+    order_number = locked_order.order_number
+    client_name = locked_order.client.name
+    auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+
+    if other_items_count == 0:
+        # Deleting the only item on the order deletes the parent order atomically
+        child_order_numbers = sorted(
+            set(
+                Order.objects.filter(original_order_id=locked_order.id).values_list(
+                    "order_number", flat=True
+                )
+            )
+        )
+        if child_order_numbers:
+            joined = ", ".join(child_order_numbers)
+            raise DRFValidationError(
+                {
+                    "detail": (
+                        f"Cannot delete the last item on {order_number} because linked order(s) "
+                        f"({joined}) reference this order."
+                    )
+                }
+            )
+        _cleanup_labour_transactions_for_items([locked_item.id])
+        locked_order.delete()
+        record_audit_log(
+            action="ORDER_DELETED",
+            module="orders",
+            summary=(
+                f"Deleted last item '{item_name}' ({item_qty} pcs) and removed empty order "
+                f"{order_number} for '{client_name}'."
+            ),
+            actor=auth_actor,
+            target_type="Order",
+            target_id=order_id_str,
+            metadata={
+                "order_number": order_number,
+                "client_name": client_name,
+                "deleted_item_id": item_id_str,
+                "item_name": item_name,
+                "ordered_quantity": item_qty,
+                "deleted_order": True,
+            },
+            request=request,
+        )
+        return {
+            "deleted_item_id": item_id_str,
+            "deleted_order": True,
+            "order_id": order_id_str,
+            "order_number": order_number,
+        }
+
+    _cleanup_labour_transactions_for_items([locked_item.id])
+    locked_item.delete()
+    _sync_order_status_from_remaining_items(locked_order, actor=auth_actor)
+
+    record_audit_log(
+        action="ORDER_ITEM_DELETED",
+        module="orders",
+        summary=(
+            f"Deleted item '{item_name}' ({item_qty} pcs) from order "
+            f"{order_number} for '{client_name}'."
+        ),
+        actor=auth_actor,
+        target_type="OrderItem",
+        target_id=item_id_str,
+        metadata={
+            "order_id": order_id_str,
+            "order_number": order_number,
+            "client_name": client_name,
+            "item_name": item_name,
+            "ordered_quantity": item_qty,
+            "deleted_order": False,
+        },
+        request=request,
+    )
+    return {
+        "deleted_item_id": item_id_str,
+        "deleted_order": False,
+        "order_id": order_id_str,
+        "order_number": order_number,
+    }

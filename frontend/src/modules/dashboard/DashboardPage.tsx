@@ -1,12 +1,10 @@
 import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Building2, CheckCircle2, FileSpreadsheet, LogOut, Printer, Settings, ShieldCheck } from "lucide-react";
+import { LogOut, Settings, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { orderService, type OrderSortKey } from "@/services/orderService";
-import { clientService } from "@/services/clientService";
-import { productionService } from "@/services/productionService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,8 +21,6 @@ export function DashboardPage(): React.ReactElement {
 
   const canViewDashboard = hasPermission("dashboard.view");
   const canViewOrders = hasPermission("orders.view");
-  const canViewClients = hasPermission("clients.view");
-  const canViewProduction = hasPermission("production.view");
 
   const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
   const debouncedSearch = useDebouncedValue(orderSearch.trim(), 220);
@@ -124,24 +120,6 @@ export function DashboardPage(): React.ReactElement {
     staleTime: 30_000,
   });
 
-  const { data: clientsData } = useQuery({
-    queryKey: ["clients", "dashboard-count"],
-    queryFn: async () =>
-      (await clientService.listClients({ is_archived: false, page_size: 1 })) ?? {
-        count: 0,
-        results: [],
-      },
-    enabled: canViewClients,
-    staleTime: 30_000,
-  });
-
-  const { data: productionOverview } = useQuery({
-    queryKey: ["production", "overview"],
-    queryFn: async () => (await productionService.getOverview()) ?? null,
-    enabled: canViewProduction,
-    staleTime: 30_000,
-  });
-
   const loadedOrders = React.useMemo(
     () => ordersData?.pages.flatMap((p) => p?.results ?? []) ?? [],
     [ordersData],
@@ -169,7 +147,7 @@ export function DashboardPage(): React.ReactElement {
     }
   };
 
-  if (user && !canViewDashboard && !user.is_owner_admin) {
+  if (user && !canViewDashboard && !canViewOrders && !user.is_owner_admin) {
     return (
       <div className="mx-auto max-w-xl py-8" data-testid="pending-role-workspace">
         <Card>
@@ -219,129 +197,8 @@ export function DashboardPage(): React.ReactElement {
   }
 
   return (
-    <div className="flex flex-col space-y-3 lg:h-[calc(100dvh-5.25rem)] lg:overflow-hidden">
-      {/* 4 Primary Operational Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => {
-            setOnlyInOfficeRemaining(false);
-            setOrderStageFilter("all");
-            setOrderScope("active");
-          }}
-          className="block w-full rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-        >
-          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
-            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
-                  Active Orders
-                </span>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-blue-50 text-blue-600">
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="mt-2">
-                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                  {canViewOrders ? activeOrdersCount.toLocaleString("en-IN") : "—"}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                  {canViewOrders ? `${totalOrdersCount.toLocaleString("en-IN")} total` : "Restricted"}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </button>
-
-        <Link
-          to="/clients"
-          className="block rounded-[6px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-        >
-          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
-            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
-                  Registered Clients
-                </span>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-slate-100 text-slate-600">
-                  <Building2 className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="mt-2">
-                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                  {canViewClients ? (clientsData?.count ?? 0).toLocaleString("en-IN") : "—"}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {canViewClients ? "Active accounts" : "Restricted"}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link
-          to="/production"
-          className="block rounded-[6px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-        >
-          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
-            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
-                  Jobs in Production
-                </span>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-amber-50 text-amber-600">
-                  <Printer className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="mt-2">
-                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                  {canViewProduction
-                    ? (productionOverview?.incomplete_production ?? 0).toLocaleString("en-IN")
-                    : "—"}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                  {canViewProduction
-                    ? `${(productionOverview?.currently_printing ?? 0).toLocaleString("en-IN")} printing`
-                    : "Restricted"}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => {
-            setOnlyInOfficeRemaining(false);
-            setOrderStageFilter("all");
-            setOrderScope("completed");
-          }}
-          className="block w-full rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-        >
-          <Card className="h-full transition-colors hover:border-blue-300/90 hover:bg-slate-50/40">
-            <CardContent className="flex h-full flex-col justify-between p-3.5 sm:p-4">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
-                  Completed Orders
-                </span>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-emerald-50 text-emerald-600">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="mt-2">
-                <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                  {canViewOrders ? completedOrdersCount.toLocaleString("en-IN") : "—"}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {canViewOrders ? "Dispatched in full" : "Restricted"}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </button>
-      </div>
-
-      {/* Combined Orders + Remaining in Office Table */}
+    <div className="flex flex-col lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
+      {/* Full-Height Orders Workspace Table */}
       <OrdersWorkflowCard
         title="Orders"
         orders={loadedOrders}

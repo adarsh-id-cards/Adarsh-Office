@@ -404,7 +404,7 @@ export function OrderStageDropdown({
         title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-8 w-[9.5rem] xl:w-[10.25rem] cursor-pointer items-center justify-between gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-7 w-[8.25rem] xl:w-[9.25rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-2 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
         )}
       >

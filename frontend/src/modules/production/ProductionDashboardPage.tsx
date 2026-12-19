@@ -395,7 +395,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                         <TableCell className="px-3 xl:px-5">
                           <div className="flex items-center gap-1.5">
                             <Link
-                              to={`/dashboard?search=${encodeURIComponent(job.item.order_number)}`}
+                              to={`/orders?search=${encodeURIComponent(job.item.order_number)}`}
                               className="font-semibold text-blue-600 tabular-nums hover:underline"
                             >
                               {job.item.order_number}
@@ -403,7 +403,7 @@ export function ProductionDashboardPage(): React.ReactElement {
                           </div>
                           <Link
                             to={`/clients/${job.item.client_id}`}
-                            className="mt-0.5 block max-w-[10rem] xl:max-w-[12rem] truncate text-[0.8125rem] font-medium text-slate-800 hover:text-blue-600 hover:underline"
+                            className="mt-0.5 block max-w-[11rem] xl:max-w-[13rem] whitespace-normal break-words text-[0.8125rem] font-medium leading-snug text-slate-800 hover:text-blue-600 hover:underline"
                             title={job.item.client_name}
                           >
                             {job.item.client_name}

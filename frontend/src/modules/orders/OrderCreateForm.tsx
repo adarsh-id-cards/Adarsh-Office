@@ -25,6 +25,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/forms/FormField";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import type { ClientRecord } from "@/types/clients";
 import type {
   AudienceOfficeBucket,
@@ -178,6 +179,7 @@ export function OrderCreateForm({
   const [lanyardState, setLanyardState] = React.useState<DraftSlotState>(() =>
     createDefaultLanyardState(),
   );
+  const [orderRemarks, setOrderRemarks] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
 
   // Quick-add custom Catalog Option drawer state
@@ -189,6 +191,11 @@ export function OrderCreateForm({
   const [newOptionName, setNewOptionName] = React.useState("");
   const [newBatchCapacity, setNewBatchCapacity] = React.useState("30");
   const [newOptionError, setNewOptionError] = React.useState<string | null>(null);
+  const [pendingDeleteOption, setPendingDeleteOption] = React.useState<{
+    id: string;
+    name: string;
+    categoryLabel: string;
+  } | null>(null);
 
   const { data: catalog } = useQuery({
     queryKey: ["catalog", "overview"],
@@ -419,6 +426,7 @@ export function OrderCreateForm({
         description: "Removed from active dropdown choices.",
         variant: "default",
       });
+      setPendingDeleteOption(null);
     },
     onError: (err) => {
       setNewOptionError(
@@ -426,6 +434,7 @@ export function OrderCreateForm({
           ? err.message
           : "Could not remove option.",
       );
+      setPendingDeleteOption(null);
     },
   });
 
@@ -557,7 +566,7 @@ export function OrderCreateForm({
         order_date: getTodayIso(),
         expected_completion_date: null,
         status: "confirmed",
-        notes: "",
+        notes: orderRemarks.trim(),
         idempotency_key: idempotencyKey,
         items: activeItems,
       });
@@ -574,7 +583,7 @@ export function OrderCreateForm({
       if (onSuccess) {
         onSuccess(createdOrder.id);
       } else {
-        navigate("/dashboard", { replace: true });
+        navigate("/orders", { replace: true });
       }
     },
     onError: (err) => {
@@ -1390,6 +1399,19 @@ export function OrderCreateForm({
               </div>
             </CardContent>
           </Card>
+
+          {/* ORDER REMARKS */}
+          <div className="rounded-[6px] border border-slate-200/90 bg-slate-50/40 p-3.5">
+            <FormField id="order-remarks-input" label="Remarks (Optional)">
+              <Input
+                id="order-remarks-input"
+                value={orderRemarks}
+                onChange={(e) => setOrderRemarks(e.target.value)}
+                placeholder="e.g. Urgent delivery, call before dispatch, special packing note..."
+                data-testid="order-remarks-input"
+              />
+            </FormField>
+          </div>
         </div>
 
         {!renderInDrawer ? (
@@ -1536,7 +1558,11 @@ export function OrderCreateForm({
                       disabled={deleteCatalogOptionMutation.isPending}
                       onClick={() => {
                         setNewOptionError(null);
-                        deleteCatalogOptionMutation.mutate(opt.id);
+                        setPendingDeleteOption({
+                          id: opt.id,
+                          name: opt.name,
+                          categoryLabel: catalogModal?.categoryLabel || "Option",
+                        });
                       }}
                       title={`Remove ${opt.name}`}
                       aria-label={`Remove ${opt.name}`}
@@ -1564,6 +1590,30 @@ export function OrderCreateForm({
           </div>
         </div>
       </Drawer>
+
+      <ConfirmDeleteDialog
+        open={Boolean(pendingDeleteOption)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteOption(null);
+        }}
+        title={
+          pendingDeleteOption
+            ? `Remove ${pendingDeleteOption.categoryLabel}`
+            : "Remove Option"
+        }
+        description="Are you sure you want to remove this option from the active dropdown list?"
+        targetName={pendingDeleteOption?.name}
+        warningNote="Existing orders that already use this option will remain unaffected."
+        confirmLabel="Remove Option"
+        pendingLabel="Removing..."
+        isPending={deleteCatalogOptionMutation.isPending}
+        onConfirm={() => {
+          if (pendingDeleteOption) {
+            deleteCatalogOptionMutation.mutate(pendingDeleteOption.id);
+          }
+        }}
+        testId="delete-catalog-option-confirm-dialog"
+      />
     </>
   );
 }

@@ -98,3 +98,53 @@ class TestLabourEndpoints:
             format="json",
         )
         assert forbidden.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_give_and_return_materials_without_any_assigned_order(self) -> None:
+        lab = Labourer.objects.create(name="Advance Stock Worker", created_by=self.user)
+        mat_url = reverse("v1:labour:labourer-materials", kwargs={"labourer_id": lab.id})
+
+        # Give material with NO order assigned (production_job=None)
+        give_res = self.api.post(
+            mat_url,
+            {
+                "material_name": "Jointer (16 mm)",
+                "unit": "pcs",
+                "quantity": 500,
+                "transaction_type": "given",
+                "notes": "Advance stock for next week",
+                "production_job": None,
+            },
+            format="json",
+        )
+        assert give_res.status_code == status.HTTP_201_CREATED
+        tx_id = give_res.json()["transaction"]["id"]
+        assert give_res.json()["transaction"]["order_number"] == ""
+        assert give_res.json()["transaction"]["notes"] == "Advance stock for next week"
+
+        # Return partial material without order
+        ret_res = self.api.post(
+            mat_url,
+            {
+                "material_name": "Jointer (16 mm)",
+                "unit": "pcs",
+                "quantity": 100,
+                "transaction_type": "returned",
+                "notes": "Returned unused",
+                "production_job": None,
+            },
+            format="json",
+        )
+        assert ret_res.status_code == status.HTTP_201_CREATED
+
+        # Verify balance reflects 400 on hand with 0 assigned orders
+        ledger = self.api.get(mat_url).json()
+        assert len(ledger["balances"]) == 1
+        assert ledger["balances"][0]["on_hand_quantity"] == 400
+        assert ledger["balances"][0]["required_quantity"] == 0
+
+        # Delete manual entry cleanly
+        del_url = reverse(
+            "v1:labour:labourer-material-detail",
+            kwargs={"labourer_id": lab.id, "tx_id": tx_id},
+        )
+        assert self.api.delete(del_url).status_code == status.HTTP_204_NO_CONTENT

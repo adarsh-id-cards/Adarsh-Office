@@ -248,13 +248,19 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("submit-create-labourer-btn").click();
     await expect(page.getByText(unassignedWorkerName).first()).toBeVisible();
 
-    // Give material directly from the Labour toolbar without any order assigned
+    // Give material directly from the simplified Labour Give drawer (items table above + history below) without any order assigned
     await page.getByTestId("toolbar-give-material-btn").click();
     await page.locator("#material-labourer-select").selectOption({ label: unassignedWorkerName });
-    await page.getByTestId("material-name-input").fill("Jointer (16 mm)");
-    await page.getByTestId("material-qty-input").fill("250");
-    await page.getByTestId("material-notes-input").fill("Advance stock no order");
-    await page.getByTestId("submit-material-tx-btn").click();
+    const jointerRow = page.getByTestId("give-item-row-jointer (16 mm)");
+    await expect(jointerRow).toBeVisible();
+    await jointerRow.locator('input[type="number"]').fill("250");
+    await jointerRow.getByRole("button", { name: /^Give$/i }).click();
+    // Verify live Past History section below updates immediately inside the drawer
+    await expect(page.getByTestId("labour-drawer-past-history-section")).toContainText(
+      /Jointer \(16 mm\)/i,
+    );
+    await expect(page.getByTestId("labour-drawer-past-history-section")).toContainText(/250 pcs/i);
+    await page.getByTestId("give-material-done-btn").click();
     await expect(page.locator("tbody tr", { hasText: unassignedWorkerName })).toContainText(
       /Has 250 pcs/i,
     );

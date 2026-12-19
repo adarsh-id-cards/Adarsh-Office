@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  AlertTriangle,
   Building2,
   CheckCircle2,
   CreditCard,
@@ -26,12 +27,20 @@ import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/forms/FormField";
 import type { ClientRecord } from "@/types/clients";
 import type {
+  AudienceOfficeBucket,
   CardOrientation,
   CardPrintingSide,
   CatalogCategory,
   CreateOrderItemInput,
+  OrderAudience,
   OrderDetailRecord,
 } from "@/types/orders";
+
+const ORDER_AUDIENCE_OPTIONS: Array<{ value: OrderAudience; label: string }> = [
+  { value: "student", label: "Students" },
+  { value: "staff", label: "Staff" },
+  { value: "other", label: "Others" },
+];
 
 const CATALOG_CATEGORY_TITLES: Record<CatalogCategory, string> = {
   card_type: "Card Type",
@@ -129,6 +138,7 @@ export function OrderCreateForm({
 
   const [clientSearchText, setClientSearchText] = React.useState("");
   const [selectedClient, setSelectedClient] = React.useState<ClientRecord | null>(null);
+  const [audienceType, setAudienceType] = React.useState<OrderAudience>("student");
   const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
   const [isContinuation, setIsContinuation] = React.useState<boolean>(
     Boolean(preselectedContinueOrderId),
@@ -240,9 +250,82 @@ export function OrderCreateForm({
     enabled: Boolean(effectiveExistingClient?.id),
   });
 
+  const { data: clientPendingSummary } = useQuery({
+    queryKey: ["orders", "pending-summary", "client-for-create", effectiveExistingClient?.id],
+    queryFn: () => orderService.getPendingSummary(effectiveExistingClient!.id),
+    enabled: Boolean(effectiveExistingClient?.id),
+  });
+
   const eligiblePreviousOrders = React.useMemo(
     () => (clientOrdersData?.results || []).filter((o) => o.status !== "cancelled"),
     [clientOrdersData?.results],
+  );
+
+  const clientInOfficeByAudience = React.useMemo(() => {
+    const empty = (): Record<OrderAudience, AudienceOfficeBucket> => ({
+      student: { total: 0, id_cards: 0, lanyards: 0, order_numbers: [] },
+      staff: { total: 0, id_cards: 0, lanyards: 0, order_numbers: [] },
+      other: { total: 0, id_cards: 0, lanyards: 0, order_numbers: [] },
+    });
+    const fromServer = clientPendingSummary?.office_ready_totals?.by_audience;
+    if (fromServer) {
+      return {
+        student: fromServer.student || empty().student,
+        staff: fromServer.staff || empty().staff,
+        other: fromServer.other || empty().other,
+      };
+    }
+    const acc = empty();
+    for (const ord of eligiblePreviousOrders) {
+      if (ord.status === "draft" || ord.status === "cancelled") continue;
+      const aud: OrderAudience = ord.audience_type || "student";
+      for (const it of ord.items_summary || []) {
+        const job = it.production_job;
+        const isReady = Boolean(
+          job?.is_ready_for_dispatch ||
+            job?.is_production_completed ||
+            ord.status === "partially_completed",
+        );
+        const rem =
+          it.remaining_quantity !== undefined
+            ? it.remaining_quantity
+            : Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0));
+        if (!isReady || rem <= 0) continue;
+        acc[aud].total += rem;
+        if (it.category === "id_card") acc[aud].id_cards += rem;
+        else if (it.category === "lanyard") acc[aud].lanyards += rem;
+        if (!acc[aud].order_numbers.includes(ord.order_number)) {
+          acc[aud].order_numbers.push(ord.order_number);
+        }
+      }
+    }
+    return acc;
+  }, [clientPendingSummary, eligiblePreviousOrders]);
+
+  const anyClientInOfficeTotal =
+    clientInOfficeByAudience.student.total +
+    clientInOfficeByAudience.staff.total +
+    clientInOfficeByAudience.other.total;
+
+  const findPreferredOrderForAudience = React.useCallback(
+    (aud: OrderAudience) => {
+      return (
+        eligiblePreviousOrders.find(
+          (o) =>
+            (o.audience_type || "student") === aud &&
+            (o.items_summary || []).some(
+              (it) =>
+                (it.remaining_quantity ??
+                  Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0))) >
+                0,
+            ),
+        ) ||
+        eligiblePreviousOrders.find((o) => (o.audience_type || "student") === aud) ||
+        eligiblePreviousOrders[0] ||
+        null
+      );
+    },
+    [eligiblePreviousOrders],
   );
 
   React.useEffect(() => {
@@ -470,6 +553,7 @@ export function OrderCreateForm({
         client_name: effectiveClient ? undefined : clientSearchText.trim(),
         original_order:
           isContinuation && selectedParentOrderId ? selectedParentOrderId : null,
+        audience_type: audienceType,
         order_date: getTodayIso(),
         expected_completion_date: null,
         status: "confirmed",
@@ -709,7 +793,7 @@ export function OrderCreateForm({
         {/* CLIENT FIELD */}
         <div className="rounded-[6px] border border-slate-200/90 bg-slate-50/40 p-3.5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
-            <div ref={clientDropdownRef} className="relative w-full flex-1">
+            <div ref={clientDropdownRef} className="relative w-full min-w-0 flex-1">
               <FormField
                 id="order-client-input"
                 label="Client Name"
@@ -792,7 +876,122 @@ export function OrderCreateForm({
                 </div>
               ) : null}
             </div>
+
+            {/* ORDER FOR: STUDENTS / STAFF / OTHERS */}
+            <div className="shrink-0 space-y-1">
+              <span className="block text-[0.75rem] font-medium text-slate-700">
+                Order For
+              </span>
+              <div
+                className="inline-flex h-9 w-full items-center rounded-[4px] border border-slate-200 bg-slate-100 p-0.5 sm:w-auto"
+                role="group"
+                aria-label="Order audience category"
+              >
+                {ORDER_AUDIENCE_OPTIONS.map((opt) => {
+                  const isSelected = audienceType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={isSelected}
+                      data-testid={`order-audience-${opt.value}-btn`}
+                      onClick={() => {
+                        setIsDropdownOpen(false);
+                        setAudienceType(opt.value);
+                      }}
+                      className={`inline-flex h-full flex-1 items-center justify-center rounded-[3px] px-3 text-xs font-medium transition-colors sm:flex-initial ${
+                        isSelected
+                          ? opt.value === "staff"
+                            ? "bg-white text-amber-700 shadow-sm"
+                            : opt.value === "student"
+                              ? "bg-white text-blue-700 shadow-sm"
+                              : "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
+
+          {resolvedExistingClient && anyClientInOfficeTotal > 0 ? (
+            <div
+              className="mt-3 rounded-[4px] border border-amber-200 bg-amber-50/75 p-3 text-xs"
+              data-testid="client-in-office-alert"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-amber-950">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    Remaining Already In Office for {resolvedExistingClient.name}
+                  </span>
+                </div>
+                {clientInOfficeByAudience[audienceType].total > 0 ? (
+                  <span className="rounded-[3px] bg-amber-200/80 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-950">
+                    {ORDER_AUDIENCE_OPTIONS.find((o) => o.value === audienceType)?.label}:{" "}
+                    {clientInOfficeByAudience[audienceType].total.toLocaleString("en-IN")} In Office
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="mt-2 flex flex-wrap gap-2">
+                {ORDER_AUDIENCE_OPTIONS.map((opt) => {
+                  const bucket = clientInOfficeByAudience[opt.value];
+                  if (!bucket || bucket.total <= 0) return null;
+                  const isMatchingSelection = audienceType === opt.value;
+                  const parts: string[] = [];
+                  if (bucket.id_cards > 0) parts.push(`ID ${bucket.id_cards.toLocaleString("en-IN")}`);
+                  if (bucket.lanyards > 0) parts.push(`Lanyards ${bucket.lanyards.toLocaleString("en-IN")}`);
+                  return (
+                    <div
+                      key={opt.value}
+                      data-testid={`client-in-office-${opt.value}`}
+                      className={`inline-flex flex-wrap items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[11.5px] tabular-nums ${
+                        isMatchingSelection
+                          ? "border-amber-400 bg-white font-semibold text-amber-950 shadow-2xs"
+                          : "border-amber-200/80 bg-white/80 text-slate-700"
+                      }`}
+                    >
+                      <span className="font-semibold">{opt.label}:</span>
+                      <span className="font-bold text-amber-800">
+                        {bucket.total.toLocaleString("en-IN")} left
+                      </span>
+                      {parts.length > 0 ? (
+                        <span className="text-slate-500">({parts.join(" · ")})</span>
+                      ) : null}
+                      {bucket.order_numbers.length > 0 ? (
+                        <span className="text-blue-700">
+                          [{bucket.order_numbers.join(", ")}]
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {eligiblePreviousOrders.length > 0 && !isContinuation ? (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-amber-200/70 pt-2 text-[11px] text-amber-900">
+                  <span>
+                    Check before printing duplicate stock — you can dispatch or link the existing order.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const preferred = findPreferredOrderForAudience(audienceType);
+                      setIsContinuation(true);
+                      if (preferred) setSelectedParentOrderId(preferred.id);
+                    }}
+                    className="shrink-0 rounded-[4px] border border-amber-300 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    Link Previous Order
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {resolvedExistingClient && eligiblePreviousOrders.length > 0 ? (
             <div className="mt-3 rounded-[4px] border border-slate-200/80 bg-white p-3 space-y-2.5">
@@ -819,8 +1018,9 @@ export function OrderCreateForm({
                     type="button"
                     onClick={() => {
                       setIsContinuation(true);
-                      if (!selectedParentOrderId && eligiblePreviousOrders[0]) {
-                        setSelectedParentOrderId(eligiblePreviousOrders[0].id);
+                      const preferred = findPreferredOrderForAudience(audienceType);
+                      if (!selectedParentOrderId && preferred) {
+                        setSelectedParentOrderId(preferred.id);
                       }
                     }}
                     data-testid="continuation-yes-btn"
@@ -864,9 +1064,28 @@ export function OrderCreateForm({
                           (sum, it) => sum + (it.available_surplus_quantity ?? 0),
                           0,
                         );
+                        const readySum = (ord.items_summary || []).reduce((sum, it) => {
+                          const isReady = Boolean(
+                            it.production_job?.is_ready_for_dispatch ||
+                              it.production_job?.is_production_completed ||
+                              ord.status === "partially_completed",
+                          );
+                          const rem =
+                            it.remaining_quantity ??
+                            Math.max(0, it.ordered_quantity - it.dispatched_quantity - (it.nil_quantity ?? 0));
+                          return sum + (isReady && rem > 0 ? rem : 0);
+                        }, 0);
+                        const audLabel =
+                          ord.audience_type_label ||
+                          (ord.audience_type === "staff"
+                            ? "Staff"
+                            : ord.audience_type === "other"
+                              ? "Others"
+                              : "Students");
                         return (
                           <option key={ord.id} value={ord.id}>
-                            {ord.order_number} &middot; {ord.order_date}
+                            {ord.order_number} &middot; {audLabel} &middot; {ord.order_date}
+                            {readySum > 0 ? ` (${readySum} in office)` : ""}
                             {leftoverSum > 0 ? ` (${leftoverSum} leftover)` : ""}
                           </option>
                         );

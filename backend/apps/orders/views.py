@@ -243,6 +243,10 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
     if order_type:
         queryset = queryset.filter(order_type=order_type)
 
+    audience_type = (params.get("audience_type") or "").strip()
+    if audience_type:
+        queryset = queryset.filter(audience_type=audience_type)
+
     date_from = (params.get("date_from") or "").strip()
     if date_from:
         try:
@@ -572,7 +576,16 @@ class PendingInOfficeSummaryAPIView(APIView):
     required_permission = "orders.view"
 
     def get(self, request: Request, *args, **kwargs) -> Response:
-        return Response(get_pending_remaining_by_client_summary(), status=status.HTTP_200_OK)
+        client_id = (request.query_params.get("client") or request.query_params.get("client_id") or "").strip()
+        if client_id:
+            try:
+                uuid.UUID(client_id)
+            except ValueError as exc:
+                raise DRFValidationError({"client": "Invalid client identifier."}) from exc
+        return Response(
+            get_pending_remaining_by_client_summary(client_id=client_id or None),
+            status=status.HTTP_200_OK,
+        )
 
 
 class ClientOrderListAPIView(generics.ListAPIView):

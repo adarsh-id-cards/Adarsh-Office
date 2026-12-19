@@ -64,17 +64,24 @@ export function TopHeader(): React.ReactElement {
   });
 
   const officeTotals = React.useMemo(() => {
+    const byAudience = pendingSummary?.office_ready_totals?.by_audience;
     if (pendingSummary?.office_ready_totals) {
       return {
         total: pendingSummary.office_ready_totals.total,
         idCards: pendingSummary.office_ready_totals.id_cards,
         lanyards: pendingSummary.office_ready_totals.lanyards,
+        staff: byAudience?.staff?.total ?? 0,
+        students: byAudience?.student?.total ?? 0,
+        others: byAudience?.other?.total ?? 0,
       };
     }
     return {
       total: pendingSummary?.total_remaining_quantity ?? 0,
       idCards: pendingSummary?.total_id_card_remaining ?? 0,
       lanyards: pendingSummary?.total_lanyard_remaining ?? 0,
+      staff: 0,
+      students: 0,
+      others: 0,
     };
   }, [pendingSummary]);
 
@@ -132,7 +139,7 @@ export function TopHeader(): React.ReactElement {
           {user && canViewOrders ? (
             <Link
               to="/dashboard?inOffice=1"
-              title="Remaining stock in office ready to dispatch"
+              title={`Remaining stock in office — Students: ${officeTotals.students}, Staff: ${officeTotals.staff}, Others: ${officeTotals.others}`}
               className="inline-flex h-8 max-w-full flex-wrap items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-3 text-xs text-slate-600 tabular-nums transition-colors hover:border-slate-300 hover:bg-slate-100/80"
               data-testid="navbar-in-office-totals"
             >
@@ -149,6 +156,26 @@ export function TopHeader(): React.ReactElement {
                 <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
                 Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
               </span>
+              {officeTotals.students > 0 || officeTotals.staff > 0 || officeTotals.others > 0 ? (
+                <>
+                  <span className="hidden text-slate-300 xl:inline">&bull;</span>
+                  {officeTotals.students > 0 ? (
+                    <span className="hidden rounded-[3px] bg-sky-100/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-800 xl:inline">
+                      Students {officeTotals.students.toLocaleString("en-IN")}
+                    </span>
+                  ) : null}
+                  {officeTotals.staff > 0 ? (
+                    <span className="hidden rounded-[3px] bg-amber-100/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 xl:inline">
+                      Staff {officeTotals.staff.toLocaleString("en-IN")}
+                    </span>
+                  ) : null}
+                  {officeTotals.others > 0 ? (
+                    <span className="hidden rounded-[3px] bg-slate-200/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700 xl:inline">
+                      Others {officeTotals.others.toLocaleString("en-IN")}
+                    </span>
+                  ) : null}
+                </>
+              ) : null}
             </Link>
           ) : null}
         </div>

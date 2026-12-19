@@ -5,6 +5,7 @@ import { apiRequest } from "@/services/apiClient";
 import type { PaginatedResponse } from "@/types/api";
 import type {
   CreateOrderPayload,
+  OrderAudience,
   OrderDetailRecord,
   OrderItemRecord,
   OrderListItem,
@@ -32,6 +33,7 @@ export interface OrderListFilterParams {
   in_office?: boolean;
   ordering?: OrderSortKey;
   order_type?: OrderType | "";
+  audience_type?: OrderAudience | "";
   date_from?: string;
   date_to?: string;
   page?: number;
@@ -48,6 +50,7 @@ export const orderService = {
     if (params?.in_office) searchParams.set("in_office", "1");
     if (params?.ordering) searchParams.set("ordering", params.ordering);
     if (params?.order_type) searchParams.set("order_type", params.order_type);
+    if (params?.audience_type) searchParams.set("audience_type", params.audience_type);
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);
     if (params?.page) searchParams.set("page", String(params.page));
@@ -89,8 +92,9 @@ export const orderService = {
     });
   },
 
-  async getPendingSummary(): Promise<PendingInOfficeSummaryResponse> {
-    return apiRequest<PendingInOfficeSummaryResponse>("/orders/pending-summary/", {
+  async getPendingSummary(clientId?: string): Promise<PendingInOfficeSummaryResponse> {
+    const query = clientId ? `?client=${encodeURIComponent(clientId)}` : "";
+    return apiRequest<PendingInOfficeSummaryResponse>(`/orders/pending-summary/${query}`, {
       method: "GET",
     });
   },

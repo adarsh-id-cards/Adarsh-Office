@@ -13,6 +13,7 @@ from .models import (
     CardPrintingSide,
     ItemCategory,
     Order,
+    OrderAudience,
     OrderItem,
     OrderStatus,
     OrderStatusHistory,
@@ -504,6 +505,7 @@ class LinkedOrderSummarySerializer(OrderStageFieldsMixin, serializers.ModelSeria
 
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     order_type_label = serializers.CharField(source="get_order_type_display", read_only=True)
+    audience_type_label = serializers.CharField(source="get_audience_type_display", read_only=True)
     total_ordered_quantity = serializers.SerializerMethodField()
     total_dispatched_quantity = serializers.SerializerMethodField()
 
@@ -514,6 +516,8 @@ class LinkedOrderSummarySerializer(OrderStageFieldsMixin, serializers.ModelSeria
             "order_number",
             "order_type",
             "order_type_label",
+            "audience_type",
+            "audience_type_label",
             "order_date",
             "status",
             "status_label",
@@ -537,6 +541,7 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
 
     client_name = serializers.CharField(source="client.name", read_only=True)
     order_type_label = serializers.CharField(source="get_order_type_display", read_only=True)
+    audience_type_label = serializers.CharField(source="get_audience_type_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     original_order_number = serializers.CharField(
         source="original_order.order_number", read_only=True, default=None
@@ -558,6 +563,8 @@ class OrderListSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             "order_number",
             "order_type",
             "order_type_label",
+            "audience_type",
+            "audience_type_label",
             "client",
             "client_name",
             "original_order",
@@ -641,6 +648,7 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
     client_name = serializers.CharField(source="client.name", read_only=True)
     client_is_archived = serializers.BooleanField(source="client.is_archived", read_only=True)
     order_type_label = serializers.CharField(source="get_order_type_display", read_only=True)
+    audience_type_label = serializers.CharField(source="get_audience_type_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     allowed_transitions = serializers.ListField(
         child=serializers.CharField(),
@@ -674,6 +682,8 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             "order_number",
             "order_type",
             "order_type_label",
+            "audience_type",
+            "audience_type_label",
             "client",
             "client_name",
             "client_is_archived",
@@ -798,6 +808,11 @@ class OrderCreateSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         default=None,
+    )
+    audience_type = serializers.ChoiceField(
+        choices=OrderAudience.choices,
+        required=False,
+        default=OrderAudience.STUDENT,
     )
     order_date = serializers.DateField(required=False)
     expected_completion_date = serializers.DateField(required=False, allow_null=True, default=None)

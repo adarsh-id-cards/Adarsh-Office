@@ -16,6 +16,7 @@ from .models import (
     AttachmentParty,
     ItemCategory,
     Order,
+    OrderAudience,
     OrderItem,
     OrderItemStatus,
     OrderSequence,
@@ -219,6 +220,7 @@ def create_original_order(
     order = Order(
         order_number=order_number,
         order_type=OrderType.ORIGINAL,
+        audience_type=validated_data.get("audience_type") or OrderAudience.STUDENT,
         client=client,
         original_order=parent_order,
         order_date=validated_data.get("order_date") or Order._meta.get_field("order_date").get_default(),
@@ -322,6 +324,7 @@ def create_original_order(
         metadata={
             "order_number": order.order_number,
             "order_type": order.order_type,
+            "audience_type": order.audience_type,
             "continued_from_order_number": parent_order.order_number if parent_order else None,
             "client_id": str(client.id),
             "client_created_inline": created_inline,
@@ -382,6 +385,7 @@ def create_replacement_order(
     replacement_order = Order(
         order_number=order_number,
         order_type=OrderType.REPLACEMENT,
+        audience_type=original_order.audience_type,
         client=original_order.client,
         original_order=original_order,
         order_date=validated_data.get("order_date") or Order._meta.get_field("order_date").get_default(),
@@ -766,7 +770,24 @@ def compute_order_stage(order: Order) -> dict[str, str]:
     return {"stage_key": "in_queue", "stage_label": "In Queue"}
 
 
-def get_pending_remaining_by_client_summary() -> dict[str, Any]:
+def _empty_audience_bucket() -> dict[str, Any]:
+    return {
+        "total": 0,
+        "id_cards": 0,
+        "lanyards": 0,
+        "order_numbers": [],
+    }
+
+
+def _empty_audience_breakdown() -> dict[str, dict[str, Any]]:
+    return {
+        OrderAudience.STUDENT: _empty_audience_bucket(),
+        OrderAudience.STAFF: _empty_audience_bucket(),
+        OrderAudience.OTHER: _empty_audience_bucket(),
+    }
+
+
+def get_pending_remaining_by_client_summary(client_id: str | None = None) -> dict[str, Any]:
     """Aggregate all active unfulfilled order quantities by client and order, highest remaining first."""
     pending_items = (
         OrderItem.objects.select_related("order", "order__client")
@@ -775,6 +796,8 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         .filter(ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"))
         .order_by("-order__order_date", "-order__created_at", "line_number")
     )
+    if client_id:
+        pending_items = pending_items.filter(order__client_id=client_id)
 
     clients_map: dict[str, dict[str, Any]] = {}
     total_remaining = 0
@@ -789,10 +812,16 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
 
         order = item.order
         client = order.client
-        client_id = str(client.id)
+        c_id = str(client.id)
         order_id = str(order.id)
         is_card = item.category == ItemCategory.ID_CARD
         is_lanyard = item.category == ItemCategory.LANYARD
+        audience = order.audience_type or OrderAudience.STUDENT
+        pjob = getattr(item, "production_job", None)
+        is_ready = bool(
+            (pjob is not None and (pjob.is_ready_for_dispatch or pjob.is_production_completed))
+            or order.status == OrderStatus.PARTIALLY_COMPLETED
+        )
 
         total_remaining += remaining
         if is_card:
@@ -801,25 +830,44 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
             total_lanyards += remaining
         order_ids_seen.add(order_id)
 
-        client_entry = clients_map.get(client_id)
+        client_entry = clients_map.get(c_id)
         if client_entry is None:
             client_entry = {
-                "client_id": client_id,
+                "client_id": c_id,
                 "client_name": client.name,
                 "client_is_archived": client.is_archived,
                 "total_remaining_quantity": 0,
                 "id_card_remaining_quantity": 0,
                 "lanyard_remaining_quantity": 0,
+                "ready_total_quantity": 0,
+                "ready_id_card_quantity": 0,
+                "ready_lanyard_quantity": 0,
+                "ready_by_audience": _empty_audience_breakdown(),
                 "pending_orders_count": 0,
                 "orders_map": {},
             }
-            clients_map[client_id] = client_entry
+            clients_map[c_id] = client_entry
 
         client_entry["total_remaining_quantity"] += remaining
         if is_card:
             client_entry["id_card_remaining_quantity"] += remaining
         elif is_lanyard:
             client_entry["lanyard_remaining_quantity"] += remaining
+        if is_ready:
+            client_entry["ready_total_quantity"] += remaining
+            if is_card:
+                client_entry["ready_id_card_quantity"] += remaining
+            elif is_lanyard:
+                client_entry["ready_lanyard_quantity"] += remaining
+            bucket = client_entry["ready_by_audience"].get(audience)
+            if bucket is not None:
+                bucket["total"] += remaining
+                if is_card:
+                    bucket["id_cards"] += remaining
+                elif is_lanyard:
+                    bucket["lanyards"] += remaining
+                if order.order_number not in bucket["order_numbers"]:
+                    bucket["order_numbers"].append(order.order_number)
 
         orders_map: dict[str, dict[str, Any]] = client_entry["orders_map"]
         order_entry = orders_map.get(order_id)
@@ -830,6 +878,8 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
                 "order_number": order.order_number,
                 "order_type": order.order_type,
                 "order_type_label": order.get_order_type_display(),
+                "audience_type": audience,
+                "audience_type_label": order.get_audience_type_display(),
                 "order_date": order.order_date.isoformat(),
                 "status": order.status,
                 "status_label": order.get_status_display(),
@@ -838,6 +888,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
                 "total_remaining_quantity": 0,
                 "id_card_remaining_quantity": 0,
                 "lanyard_remaining_quantity": 0,
+                "ready_remaining_quantity": 0,
                 "items": [],
             }
             orders_map[order_id] = order_entry
@@ -848,6 +899,8 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
             order_entry["id_card_remaining_quantity"] += remaining
         elif is_lanyard:
             order_entry["lanyard_remaining_quantity"] += remaining
+        if is_ready:
+            order_entry["ready_remaining_quantity"] += remaining
 
         order_entry["items"].append(
             {
@@ -858,6 +911,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
                 "ordered_quantity": item.ordered_quantity,
                 "dispatched_quantity": item.dispatched_quantity,
                 "remaining_quantity": remaining,
+                "is_ready_in_office": is_ready,
             }
         )
 
@@ -865,6 +919,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
     ready_total = 0
     ready_id_cards = 0
     ready_lanyards = 0
+    ready_by_audience = _empty_audience_breakdown()
     for client_entry in clients_map.values():
         orders_map = client_entry.pop("orders_map")
         sorted_orders = sorted(
@@ -880,6 +935,9 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         .exclude(order__status__in=[OrderStatus.CANCELLED, OrderStatus.DRAFT])
         .filter(ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"))
     )
+    if client_id:
+        ready_items_qs = ready_items_qs.filter(order__client_id=client_id)
+
     for ritem in ready_items_qs:
         rem = ritem.remaining_quantity
         if rem <= 0:
@@ -892,10 +950,20 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
         if not is_ready:
             continue
         ready_total += rem
+        audience = ritem.order.audience_type or OrderAudience.STUDENT
+        aud_bucket = ready_by_audience.get(audience)
         if ritem.category == ItemCategory.ID_CARD:
             ready_id_cards += rem
+            if aud_bucket is not None:
+                aud_bucket["id_cards"] += rem
         elif ritem.category == ItemCategory.LANYARD:
             ready_lanyards += rem
+            if aud_bucket is not None:
+                aud_bucket["lanyards"] += rem
+        if aud_bucket is not None:
+            aud_bucket["total"] += rem
+            if ritem.order.order_number not in aud_bucket["order_numbers"]:
+                aud_bucket["order_numbers"].append(ritem.order.order_number)
 
     clients_list.sort(
         key=lambda c: (
@@ -913,6 +981,7 @@ def get_pending_remaining_by_client_summary() -> dict[str, Any]:
             "total": ready_total,
             "id_cards": ready_id_cards,
             "lanyards": ready_lanyards,
+            "by_audience": ready_by_audience,
         },
         "client_count": len(clients_list),
         "order_count": len(order_ids_seen),

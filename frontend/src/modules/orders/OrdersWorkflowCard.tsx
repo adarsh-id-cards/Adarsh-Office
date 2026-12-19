@@ -4,7 +4,9 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Building2,
   Check,
+  CheckCircle2,
   ChevronDown,
   CreditCard,
   FilePlus2,
@@ -12,6 +14,7 @@ import {
   HardHat,
   PackageCheck,
   Tag,
+  UserCheck,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -33,7 +36,26 @@ import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
 import type { OrderSortKey } from "@/services/orderService";
-import type { OrderListItem, OrderListSummaryItem } from "@/types/orders";
+import type { OrderAudience, OrderListItem, OrderListSummaryItem } from "@/types/orders";
+
+function getAudienceBadgeStyle(audience?: OrderAudience): { label: string; badgeClass: string } {
+  if (audience === "staff") {
+    return {
+      label: "Staff",
+      badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  if (audience === "other") {
+    return {
+      label: "Others",
+      badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
+    };
+  }
+  return {
+    label: "Students",
+    badgeClass: "border-sky-200 bg-sky-50 text-sky-800",
+  };
+}
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
   "ready_to_dispatch",
@@ -154,6 +176,8 @@ export interface OrdersWorkflowCardProps {
   onOrderScopeChange?: (scope: OrderScopeFilter) => void;
   stageFilter?: string;
   onStageFilterChange?: (value: string) => void;
+  audienceFilter?: OrderAudience | "all";
+  onAudienceFilterChange?: (value: OrderAudience | "all") => void;
   onlyInOfficeRemaining?: boolean;
   onOnlyInOfficeRemainingChange?: (next: boolean) => void;
   sortBy?: OrderSortKey;
@@ -182,6 +206,8 @@ export function OrdersWorkflowCard({
   onOrderScopeChange,
   stageFilter,
   onStageFilterChange,
+  audienceFilter,
+  onAudienceFilterChange,
   onlyInOfficeRemaining,
   onOnlyInOfficeRemainingChange,
   sortBy,
@@ -197,6 +223,7 @@ export function OrdersWorkflowCard({
   const [internalSearch, setInternalSearch] = React.useState("");
   const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>("all");
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
+  const [internalAudienceFilter, setInternalAudienceFilter] = React.useState<OrderAudience | "all">("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
   const [internalSortBy, setInternalSortBy] = React.useState<OrderSortKey>("order_desc");
   const [isScopeMenuOpen, setIsScopeMenuOpen] = React.useState(false);
@@ -215,6 +242,8 @@ export function OrdersWorkflowCard({
   const effectiveSearch = searchValue !== undefined ? searchValue : internalSearch;
   const effectiveScope = orderScope !== undefined ? orderScope : internalScope;
   const effectiveStageFilter = stageFilter !== undefined ? stageFilter : internalStageFilter;
+  const effectiveAudienceFilter: OrderAudience | "all" =
+    audienceFilter !== undefined ? audienceFilter : internalAudienceFilter;
   const effectiveOnlyInOffice =
     onlyInOfficeRemaining !== undefined ? onlyInOfficeRemaining : internalOnlyInOffice;
   const effectiveSortBy: OrderSortKey = sortBy !== undefined ? sortBy : internalSortBy;
@@ -261,6 +290,14 @@ export function OrdersWorkflowCard({
     }
   };
 
+  const setAudienceFilterValue = (value: OrderAudience | "all") => {
+    if (onAudienceFilterChange) {
+      onAudienceFilterChange(value);
+    } else {
+      setInternalAudienceFilter(value);
+    }
+  };
+
   const toggleOnlyInOffice = () => {
     const next = !effectiveOnlyInOffice;
     if (onOnlyInOfficeRemainingChange) {
@@ -289,6 +326,7 @@ export function OrdersWorkflowCard({
     onClearSearch?.();
     setScopeValue("all");
     setStageFilterValue("all");
+    setAudienceFilterValue("all");
     if (onOnlyInOfficeRemainingChange) {
       onOnlyInOfficeRemainingChange(false);
     } else {
@@ -300,6 +338,7 @@ export function OrdersWorkflowCard({
     effectiveScope !== "all" ||
     effectiveSearch.trim().length > 0 ||
     effectiveStageFilter !== "all" ||
+    effectiveAudienceFilter !== "all" ||
     effectiveOnlyInOffice;
 
   const scopeCounts = React.useMemo(() => {
@@ -345,6 +384,9 @@ export function OrdersWorkflowCard({
         const office = getOrderOfficeRemaining(order);
         if (!office.eligible || office.total <= 0) return false;
       }
+      if (effectiveAudienceFilter !== "all") {
+        if ((order.audience_type || "student") !== effectiveAudienceFilter) return false;
+      }
       if (effectiveStageFilter === "active") {
         if (isCompletedOrder || order.status === "cancelled") return false;
       } else if (effectiveStageFilter !== "all") {
@@ -357,6 +399,7 @@ export function OrdersWorkflowCard({
       }
       if (!query) return true;
       if (order.order_number.toLowerCase().includes(query)) return true;
+      if ((order.audience_type_label || "").toLowerCase().includes(query)) return true;
       if (showClientColumn && order.client_name.toLowerCase().includes(query)) return true;
       return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
     });
@@ -400,6 +443,7 @@ export function OrdersWorkflowCard({
     effectiveSearch,
     effectiveScope,
     effectiveStageFilter,
+    effectiveAudienceFilter,
     effectiveOnlyInOffice,
     effectiveSortBy,
     showClientColumn,
@@ -547,21 +591,37 @@ export function OrdersWorkflowCard({
             )}
 
             {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
-              <div className="w-36 shrink-0 sm:w-40">
-                <Select
-                  value={effectiveStageFilter}
-                  onChange={(e) => setStageFilterValue(e.target.value)}
-                  className="h-9"
-                  aria-label="Filter orders by stage"
-                >
-                  <option value="all">All Stages</option>
-                  <option value="in_queue">In Queue</option>
-                  <option value="in_printing">In Printing</option>
-                  <option value="in_making">At Fitting</option>
-                  <option value="ready_to_dispatch">Dispatch Ready</option>
-                  <option value="partial_dispatch">Partial Dispatch</option>
-                  <option value="completed">Dispatched</option>
-                </Select>
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="w-32 shrink-0">
+                  <Select
+                    value={effectiveAudienceFilter}
+                    onChange={(e) => setAudienceFilterValue(e.target.value as OrderAudience | "all")}
+                    className="h-9"
+                    aria-label="Filter orders by audience"
+                    data-testid="orders-audience-filter"
+                  >
+                    <option value="all">All Types</option>
+                    <option value="student">Students</option>
+                    <option value="staff">Staff</option>
+                    <option value="other">Others</option>
+                  </Select>
+                </div>
+                <div className="w-32 shrink-0 sm:w-36">
+                  <Select
+                    value={effectiveStageFilter}
+                    onChange={(e) => setStageFilterValue(e.target.value)}
+                    className="h-9"
+                    aria-label="Filter orders by stage"
+                  >
+                    <option value="all">All Stages</option>
+                    <option value="in_queue">In Queue</option>
+                    <option value="in_printing">In Printing</option>
+                    <option value="in_making">At Fitting</option>
+                    <option value="ready_to_dispatch">Dispatch Ready</option>
+                    <option value="partial_dispatch">Partial Dispatch</option>
+                    <option value="completed">Dispatched</option>
+                  </Select>
+                </div>
               </div>
             ) : null}
 
@@ -783,21 +843,45 @@ export function OrdersWorkflowCard({
                         ];
 
                   const isStripedOrder = orderIdx % 2 === 1;
+                  const audienceBadge = getAudienceBadgeStyle(order.audience_type);
 
                   return rowItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
                     const itemOffice = getItemOfficeInfo(order, item);
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
-                    const isLanyardFittingByLabourActive =
+                    const isPrintingDone = job?.printing_status === "completed";
+                    const isMakingDone = Boolean(job?.is_production_completed || job?.making_status === "completed");
+                    const makingLoc = job?.making_location || "";
+                    const splitLabourAssignments = (job?.making_assignments || []).filter(
+                      (a) => a.location === "by_labour" && Boolean(a.labourer),
+                    );
+                    const singleWorkerName =
+                      splitLabourAssignments[0]?.labourer_name || job?.making_labourer_name || "";
+                    const allWorkerNames =
+                      splitLabourAssignments.length > 1
+                        ? splitLabourAssignments.map((a) => a.labourer_name).filter(Boolean).join(", ")
+                        : singleWorkerName;
+                    const hasAssignedLabourer = Boolean(singleWorkerName || splitLabourAssignments.length > 0);
+                    const splitDoneCount = splitLabourAssignments.filter((a) => a.status === "completed").length;
+
+                    const isLanyardNeedsLabour =
                       canManageProduction &&
                       isLanyard &&
-                      Boolean(
-                        job &&
-                          job.printing_status === "completed" &&
-                          !job.is_production_completed &&
-                          job.making_location === "by_labour",
-                      );
+                      Boolean(isPrintingDone && !isMakingDone && makingLoc === "by_labour" && !hasAssignedLabourer);
+                    const isLanyardWithLabour =
+                      canManageProduction &&
+                      isLanyard &&
+                      Boolean(isPrintingDone && !isMakingDone && makingLoc === "by_labour" && hasAssignedLabourer);
+                    const isLanyardLabourDone =
+                      canManageProduction &&
+                      isLanyard &&
+                      Boolean(isMakingDone && makingLoc === "by_labour");
+                    const isLanyardInOfficeFitting =
+                      isLanyard && Boolean(isPrintingDone && !isMakingDone && makingLoc === "in_office");
+                    const isLanyardInOfficeDone =
+                      isLanyard && Boolean(isMakingDone && makingLoc === "in_office");
+
                     const isDispatchActive =
                       canManageOrders && itemOffice.eligible && itemOffice.left > 0;
 
@@ -816,7 +900,18 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className="px-2 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-3"
                           >
-                            <span>{order.order_number}</span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span>{order.order_number}</span>
+                              <span
+                                data-testid={`order-audience-badge-${order.order_number}`}
+                                className={cn(
+                                  "inline-flex items-center rounded-[3px] border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none tracking-wide",
+                                  audienceBadge.badgeClass,
+                                )}
+                              >
+                                {audienceBadge.label}
+                              </span>
+                            </div>
                           </TableCell>
                         ) : null}
 
@@ -901,7 +996,7 @@ export function OrdersWorkflowCard({
                                   order_number: order.order_number,
                                 });
                               }}
-                              title="Click to dispatch remaining items in office"
+                              title={`Click to dispatch remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
                               className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
@@ -909,6 +1004,7 @@ export function OrdersWorkflowCard({
                             </button>
                           ) : (
                             <span
+                              title={`Remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
                               className="inline-flex h-8 w-[5.25rem] xl:w-[6rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-2 text-[0.78125rem] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
                             >
@@ -922,32 +1018,102 @@ export function OrdersWorkflowCard({
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isLanyard ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={isLanyardFittingByLabourActive ? "default" : "outline"}
-                              disabled={!isLanyardFittingByLabourActive}
-                              className={
-                                isLanyardFittingByLabourActive
-                                  ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-700"
-                                  : "text-slate-400"
-                              }
-                              onClick={() =>
-                                setSendLabourTargetOrder({
-                                  id: order.id,
-                                  order_number: order.order_number,
-                                })
-                              }
-                              title={
-                                isLanyardFittingByLabourActive
-                                  ? "Send lanyards & fitting materials to labour"
-                                  : "Active when lanyards are At Fitting and assigned By Labour"
-                              }
-                              data-testid={`send-to-labour-btn-${order.order_number}`}
-                            >
-                              <HardHat className="h-3.5 w-3.5" />
-                              Send To Labour
-                            </Button>
+                            isLanyardInOfficeFitting ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled
+                                className="border-violet-200 bg-violet-50/90 text-violet-700 opacity-100"
+                                title="Fitting assigned In Office — mark Ready to Dispatch from Stage when done"
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                                In Office
+                              </Button>
+                            ) : isLanyardInOfficeDone ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled
+                                className="border-emerald-200 bg-emerald-50 text-emerald-700 opacity-100"
+                                title="Office fitting completed"
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                Office Done
+                              </Button>
+                            ) : isLanyardLabourDone ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                onClick={() =>
+                                  setSendLabourTargetOrder({
+                                    id: order.id,
+                                    order_number: order.order_number,
+                                  })
+                                }
+                                title={`Received back from ${allWorkerNames || "Labour"} — click to inspect materials or undo`}
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                Received
+                              </Button>
+                            ) : isLanyardWithLabour ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="default"
+                                className="border-teal-600 bg-teal-600 text-white hover:bg-teal-700"
+                                onClick={() =>
+                                  setSendLabourTargetOrder({
+                                    id: order.id,
+                                    order_number: order.order_number,
+                                  })
+                                }
+                                title={`Assigned to ${allWorkerNames} — click to manage materials or mark received`}
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                                <span className="max-w-[7.25rem] truncate">
+                                  {splitLabourAssignments.length > 1
+                                    ? splitDoneCount > 0
+                                      ? `Split ${splitDoneCount}/${splitLabourAssignments.length}`
+                                      : `Split (${splitLabourAssignments.length})`
+                                    : singleWorkerName}
+                                </span>
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={isLanyardNeedsLabour ? "default" : "outline"}
+                                disabled={!isLanyardNeedsLabour}
+                                className={
+                                  isLanyardNeedsLabour
+                                    ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-700"
+                                    : "text-slate-400"
+                                }
+                                onClick={() =>
+                                  setSendLabourTargetOrder({
+                                    id: order.id,
+                                    order_number: order.order_number,
+                                  })
+                                }
+                                title={
+                                  isLanyardNeedsLabour
+                                    ? "Send lanyards & fitting materials to labour"
+                                    : "Active when lanyards are At Fitting and assigned By Labour"
+                                }
+                                data-testid={`send-to-labour-btn-${order.order_number}`}
+                              >
+                                <HardHat className="h-3.5 w-3.5" />
+                                Send To Labour
+                              </Button>
+                            )
                           ) : (
                             <span className="text-xs text-slate-300">—</span>
                           )}

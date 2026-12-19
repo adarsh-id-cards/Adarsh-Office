@@ -383,6 +383,9 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     expect(await screen.findByTestId("remove-catalog-opt-cccc3333-0000-0000-0000-000000000001")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Done$/i }));
 
+    // Select "Staff" audience category before submitting
+    await user.click(screen.getByTestId("order-audience-staff-btn"));
+
     // Submit the order
     await user.click(screen.getByTestId("submit-create-order-btn"));
 
@@ -391,6 +394,7 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     });
     const callArg = vi.mocked(orderService.createOrder).mock.calls[0]?.[0];
     expect(callArg?.client_name).toBe("ABC Public School");
+    expect(callArg?.audience_type).toBe("staff");
     expect(callArg?.items.length).toBe(2);
     expect(callArg?.items.map((it) => it.category)).toEqual(["id_card", "lanyard"]);
 

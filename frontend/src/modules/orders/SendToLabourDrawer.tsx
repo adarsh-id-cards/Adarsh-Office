@@ -940,6 +940,24 @@ export function SendToLabourDrawer({
               <CheckCircle2 className="h-3.5 w-3.5" />
               Mark Received (Ready for Dispatch)
             </Button>
+          ) : isMakingDone ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={workerStatusMutation.isPending}
+              onClick={() =>
+                workerStatusMutation.mutate({
+                  assignmentId: selectedTab.assignmentId,
+                  labourerId: selectedTab.labourerId,
+                  labourerName: selectedTab.name,
+                  targetStatus: "in_progress",
+                })
+              }
+              data-testid="undo-fitting-done-btn"
+            >
+              Undo Received
+            </Button>
           ) : null
         ) : null}
       </div>
@@ -1235,26 +1253,39 @@ export function SendToLabourDrawer({
               data-testid="send-labour-materials-panel"
             >
               <div className="flex shrink-0 items-center justify-between gap-2 rounded-[5px] border border-slate-200 bg-slate-50/75 px-3 py-1.5 text-xs">
-                <div className="min-w-0 truncate text-slate-700">
-                  <span className="font-medium text-slate-500">
-                    {tabLabourers.length > 1 ? "Split Labours:" : "Labour:"}
-                  </span>{" "}
-                  <span className="font-semibold text-slate-900">
-                    {tabLabourers.map((l) => l.name).join(", ")}
+                <div className="flex min-w-0 items-center gap-2 text-slate-700">
+                  <span className="truncate">
+                    <span className="font-medium text-slate-500">
+                      {tabLabourers.length > 1 ? "Split Labours:" : "Labour:"}
+                    </span>{" "}
+                    <span className="font-semibold text-slate-900">
+                      {tabLabourers.map((l) => l.name).join(", ")}
+                    </span>
                   </span>
+                  {isMakingDone ? (
+                    <Badge variant="success" className="shrink-0">
+                      Received Back
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning" className="shrink-0">
+                      Out for Fitting
+                    </Badge>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStep("assign");
-                  }}
-                  data-testid="change-labour-assignment-btn"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  <ArrowLeft className="h-3 w-3" />
-                  Change
-                </button>
+                {canAssign ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStep("assign");
+                    }}
+                    data-testid="change-labour-assignment-btn"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <ArrowLeft className="h-3 w-3" />
+                    Change
+                  </button>
+                ) : null}
               </div>
 
               {tabLabourers.length > 1 ? (

@@ -52,6 +52,12 @@ class OrderType(models.TextChoices):
     REPLACEMENT = "replacement", "Replacement Order"
 
 
+class OrderAudience(models.TextChoices):
+    STUDENT = "student", "Students"
+    STAFF = "staff", "Staff"
+    OTHER = "other", "Others"
+
+
 class OrderStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     CONFIRMED = "confirmed", "Confirmed"
@@ -136,6 +142,13 @@ class Order(TimeStampedUUIDModel):
         default=OrderType.ORIGINAL,
         db_index=True,
         help_text="Distinguishes original orders from replacement orders.",
+    )
+    audience_type = models.CharField(
+        max_length=20,
+        choices=OrderAudience.choices,
+        default=OrderAudience.STUDENT,
+        db_index=True,
+        help_text="Target group for this order (Students, Staff, or Others).",
     )
     client = models.ForeignKey(
         "clients.Client",
@@ -223,6 +236,10 @@ class Order(TimeStampedUUIDModel):
             models.Index(
                 fields=["order_type", "-order_date"],
                 name="idx_order_type_date",
+            ),
+            models.Index(
+                fields=["client", "audience_type", "-order_date"],
+                name="idx_order_client_audience",
             ),
         ]
         verbose_name = "Order"

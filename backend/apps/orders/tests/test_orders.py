@@ -1354,3 +1354,90 @@ class TestOrdersAndReplacements:
 
         office_res_after = self.api.get(f"{order_url}?in_office=1").json()
         assert order["id"] not in {o["id"] for o in office_res_after["results"]}
+
+    def test_order_audience_type_and_pending_in_office_breakdown(self) -> None:
+        order_url = reverse("v1:order-list-create")
+        # Create Staff order and Student order for same client
+        staff_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Sunrise Public School",
+                "audience_type": "staff",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "ID Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 40,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert staff_res.status_code == status.HTTP_201_CREATED
+        staff_order = staff_res.json()
+        assert staff_order["audience_type"] == "staff"
+        assert staff_order["audience_type_label"] == "Staff"
+        client_id = staff_order["client"]
+
+        # Move Staff order to Dispatch Ready and dispatch 15 -> 25 Staff left in office
+        staff_item = staff_order["items"][0]
+        staff_job = staff_item["production_job"]["id"]
+        self.api.post(
+            f"/api/v1/production/jobs/{staff_job}/printing/status/",
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{staff_job}/printing/status/",
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{staff_job}/making/",
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+        self.api.patch(
+            reverse("v1:order-item-update", kwargs={"pk": staff_item["id"]}),
+            {"dispatched_quantity": 15},
+            format="json",
+        )
+
+        # Create Student order (already ready) for same client
+        student_res = self.api.post(
+            order_url,
+            {
+                "client_id": client_id,
+                "audience_type": "student",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 60,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert student_res.status_code == status.HTTP_201_CREATED
+        student_order = student_res.json()
+        assert student_order["audience_type"] == "student"
+
+        # Verify audience_type filter works on orders endpoint
+        staff_only = self.api.get(f"{order_url}?audience_type=staff").json()["results"]
+        assert any(o["id"] == staff_order["id"] for o in staff_only)
+        assert all(o["audience_type"] == "staff" for o in staff_only)
+
+        # Verify client-scoped pending-summary reports Staff (25) ready in office separately from Student
+        summary = self.api.get(
+            f"{reverse('v1:order-pending-summary')}?client={client_id}"
+        ).json()
+        assert summary["office_ready_totals"]["by_audience"]["staff"]["total"] == 25
+        assert summary["office_ready_totals"]["by_audience"]["staff"]["id_cards"] == 25
+        assert staff_order["order_number"] in summary["office_ready_totals"]["by_audience"]["staff"]["order_numbers"]
+        assert summary["clients"][0]["ready_by_audience"]["staff"]["total"] == 25

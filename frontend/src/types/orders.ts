@@ -33,6 +33,7 @@ export interface CatalogOverviewResponse {
 }
 
 export type OrderType = "original" | "replacement";
+export type OrderAudience = "student" | "staff" | "other";
 
 export type OrderStatus =
   | "draft"
@@ -179,6 +180,8 @@ export interface LinkedOrderSummary {
   order_number: string;
   order_type: OrderType;
   order_type_label: string;
+  audience_type?: OrderAudience;
+  audience_type_label?: string;
   order_date: string;
   status: OrderStatus;
   status_label: string;
@@ -237,6 +240,8 @@ export interface OrderListItem {
   order_number: string;
   order_type: OrderType;
   order_type_label: string;
+  audience_type?: OrderAudience;
+  audience_type_label?: string;
   client: string;
   client_name: string;
   original_order: string | null;
@@ -264,6 +269,8 @@ export interface OrderDetailRecord {
   order_number: string;
   order_type: OrderType;
   order_type_label: string;
+  audience_type?: OrderAudience;
+  audience_type_label?: string;
   client: string;
   client_name: string;
   client_is_archived: boolean;
@@ -323,6 +330,7 @@ export interface CreateOrderPayload {
   client_id?: string | null;
   client_name?: string;
   original_order?: string | null;
+  audience_type?: OrderAudience;
   order_date?: string;
   expected_completion_date?: string | null;
   status?: "draft" | "confirmed";
@@ -339,6 +347,14 @@ export interface PendingOrderSummaryItem {
   ordered_quantity: number;
   dispatched_quantity: number;
   remaining_quantity: number;
+  is_ready_in_office?: boolean;
+}
+
+export interface AudienceOfficeBucket {
+  total: number;
+  id_cards: number;
+  lanyards: number;
+  order_numbers: string[];
 }
 
 export interface PendingOrderEntry {
@@ -346,6 +362,8 @@ export interface PendingOrderEntry {
   order_number: string;
   order_type: OrderType;
   order_type_label: string;
+  audience_type?: OrderAudience;
+  audience_type_label?: string;
   order_date: string;
   status: OrderStatus;
   status_label: string;
@@ -354,6 +372,7 @@ export interface PendingOrderEntry {
   total_remaining_quantity: number;
   id_card_remaining_quantity: number;
   lanyard_remaining_quantity: number;
+  ready_remaining_quantity?: number;
   items: PendingOrderSummaryItem[];
 }
 
@@ -364,6 +383,10 @@ export interface PendingClientRemainingSummary {
   total_remaining_quantity: number;
   id_card_remaining_quantity: number;
   lanyard_remaining_quantity: number;
+  ready_total_quantity?: number;
+  ready_id_card_quantity?: number;
+  ready_lanyard_quantity?: number;
+  ready_by_audience?: Record<OrderAudience, AudienceOfficeBucket>;
   pending_orders_count: number;
   orders: PendingOrderEntry[];
 }
@@ -376,6 +399,7 @@ export interface PendingInOfficeSummaryResponse {
     total: number;
     id_cards: number;
     lanyards: number;
+    by_audience?: Record<OrderAudience, AudienceOfficeBucket>;
   };
   client_count: number;
   order_count: number;

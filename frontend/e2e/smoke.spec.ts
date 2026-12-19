@@ -55,9 +55,10 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(sidebar.getByRole("link", { name: /^Logs$/i })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /^Settings$/i })).toBeVisible();
 
-    // 4. Create Lanyard Order via New Order Drawer directly from Dashboard
+    // 4. Create Staff Lanyard Order via New Order Drawer directly from Dashboard
     await page.getByTestId("qa-new-order").click();
     await page.getByLabel(/Client Name/i).fill(clientName);
+    await page.getByTestId("order-audience-staff-btn").click();
 
     // Verify bottom Lanyard Holder Select flips upward when space below is tight,
     // ID Card Holder & Lanyard Holder stay independent, and Manage Holder lists & removes options
@@ -97,10 +98,11 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
     await expect(page.getByText(clientName).first()).toBeVisible();
 
-    // Grab the newly created order number from its table row
+    // Grab the newly created order number and verify Staff audience badge
     const orderRow = page.locator("tbody tr", { hasText: clientName }).first();
-    const orderNumber = (await orderRow.locator("td").first().innerText()).trim();
+    const orderNumber = (await orderRow.locator("td").first().locator("span").first().innerText()).trim();
     expect(orderNumber).toMatch(/^ORD-\d+$/);
+    await expect(page.getByTestId(`order-audience-badge-${orderNumber}`)).toContainText(/Staff/i);
 
     // 5. Advance Lanyard item through 1. Printing -> 2. At Fitting -> By Labour -> Complete in SendToLabourDrawer
     await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
@@ -117,51 +119,63 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`stage-dropdown-${orderNumber}-lanyard`)).toBeVisible();
     await page.getByTestId("stage-check-making-done").click();
     await expect(page.getByTestId("stage-labour-complete-warning")).toBeVisible();
-    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Labour Fitting/i);
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Needs Labour/i);
     await page.getByTestId("stage-open-send-labour-btn").click();
 
-    // Verify Send To Labour drawer opens directly (and button on row is enabled with amber active color)
+    // Verify Send To Labour drawer opens directly (unassigned = amber bg-amber-600)
     const activeLabourRowBtn = page.getByTestId(`send-to-labour-btn-${orderNumber}`);
     await expect(activeLabourRowBtn).toBeEnabled();
     await expect(activeLabourRowBtn).toHaveClass(/bg-amber-600/);
 
-    // Verify Step 1 (Assign Fitting Labour: Single / Split Between Labours)
+    // Verify Step 1 (Assign Fitting Labour: create a quick labourer if none exist, then test split/single)
     await expect(page.getByTestId("labour-step-assign")).toBeVisible();
-
-    // Test Split Between Labours if >=2 active labourers exist, else Single
-    await page.getByTestId("labour-mode-split-btn").click();
-    const firstSelect = page.getByLabel("Split labourer 1");
-    const optionCount = await firstSelect.locator("option").count();
-    if (optionCount >= 3) {
-      await firstSelect.selectOption({ index: 1 });
-      await page.getByLabel("Split labourer 2").selectOption({ index: 2 });
-      await page.getByRole("button", { name: "Split Evenly" }).click();
-      await page.getByTestId("confirm-send-to-labour-btn").click();
-      await expect(page.getByTestId("labourer-switcher-tabs")).toBeVisible();
-
-      const tabs = page.getByTestId("labourer-switcher-tabs").locator('button[role="tab"]');
-      const lab1Id = (await tabs.nth(0).getAttribute("data-testid"))!.replace("labourer-tab-", "");
-      const lab2Id = (await tabs.nth(1).getAttribute("data-testid"))!.replace("labourer-tab-", "");
-
-      // Mark labourer 1 Received separately -> still in fitting (Split 1/2)
-      await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
-      await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Split 1\/2/i);
-
-      // Mark labourer 2 Received separately -> moves to Dispatch Ready & closes drawer
-      await page.getByTestId(`labourer-tab-${lab2Id}`).click();
-      await page.getByTestId(`mark-worker-done-btn-${lab2Id}`).click();
-    } else {
-      await page.getByTestId("labour-mode-single-btn").click();
-      await page.locator("#send-labour-select").selectOption({ index: 1 });
-      await page.getByTestId("confirm-send-to-labour-btn").click();
-      await page.getByTestId("mark-fitting-done-btn").click();
+    const initialOptionCount = await page.locator("#send-labour-select option").count();
+    if (initialOptionCount < 3) {
+      for (const workerName of [`Worker A ${suffix}`, `Worker B ${suffix}`].slice(
+        0,
+        3 - initialOptionCount,
+      )) {
+        await page.getByTestId("quick-new-labourer-btn").click();
+        await page.getByPlaceholder(/Labourer name/i).fill(workerName);
+        await page.getByTestId("save-quick-labourer-btn").click();
+        await expect(page.getByTestId("save-quick-labourer-btn")).toBeHidden();
+      }
     }
+
+    // Test Split Between Labours with 2 active labourers via the custom accessible dropdown
+    await page.getByTestId("labour-mode-split-btn").click();
+    await page.getByRole("button", { name: "Split labourer 1" }).click();
+    await page.locator('[role="listbox"] [role="option"]').nth(1).click();
+    await page.getByRole("button", { name: "Split labourer 2" }).click();
+    await page.locator('[role="listbox"] [role="option"]').nth(2).click();
+    await page.getByRole("button", { name: "Split Evenly" }).click();
+    await page.getByTestId("confirm-send-to-labour-btn").click();
+    await expect(page.getByTestId("labourer-switcher-tabs")).toBeVisible();
+
+    // Assigned -> Stage updates & Assign Labour button changes color/status to teal Split (2)
+    await expect(activeLabourRowBtn).toHaveClass(/bg-teal-600/);
+    await expect(activeLabourRowBtn).toContainText(/Split \(2\)/i);
+
+    const tabs = page.getByTestId("labourer-switcher-tabs").locator('button[role="tab"]');
+    const lab1Id = (await tabs.nth(0).getAttribute("data-testid"))!.replace("labourer-tab-", "");
+    const lab2Id = (await tabs.nth(1).getAttribute("data-testid"))!.replace("labourer-tab-", "");
+
+    // Mark labourer 1 Received separately -> still in fitting (Split 1/2)
+    await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Split 1\/2/i);
+    await expect(activeLabourRowBtn).toContainText(/Split 1\/2/i);
+
+    // Mark labourer 2 Received separately -> moves to Dispatch Ready, button changes to Received emerald
+    await page.getByTestId(`labourer-tab-${lab2Id}`).click();
+    await page.getByTestId(`mark-worker-done-btn-${lab2Id}`).click();
 
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
       /Dispatch Ready/i,
     );
+    await expect(activeLabourRowBtn).toHaveClass(/bg-emerald-50/);
+    await expect(activeLabourRowBtn).toContainText(/Received/i);
 
-    // 6. Partial dispatch + Make It Nil flow (Make It Nil only shown when partially dispatched & some remain)
+    // 6. Partial dispatch + Next-Order "Remaining Already In Office" Alert + Make It Nil flow
     await page.getByTestId(`dispatch-order-btn-${orderNumber}-lanyard`).click();
     await expect(page.getByRole("button", { name: /Make It Nil/i })).toHaveCount(0);
     const qtyDispatchInput = page.locator('input[id^="dispatch-send-"]').first();
@@ -172,6 +186,16 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       /Partial Dispatch/i,
     );
     await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/50 left/i);
+
+    // Open New Order for same client + Staff -> verify existing Staff stock in office alert appears immediately
+    await page.getByTestId("qa-new-order").click();
+    const newOrderDialog = page.getByRole("dialog", { name: /New Order/i });
+    await newOrderDialog.getByLabel(/Client Name/i).fill(clientName);
+    await newOrderDialog.getByRole("button", { name: new RegExp(clientName) }).first().click();
+    await page.getByTestId("order-audience-staff-btn").click();
+    await expect(page.getByTestId("client-in-office-alert")).toBeVisible();
+    await expect(page.getByTestId("client-in-office-staff")).toContainText(/50 left/i);
+    await page.keyboard.press("Escape");
 
     // Click remaining-in-office badge -> Make It Nil -> Confirm Nil
     await page.getByTestId(`in-office-badge-${orderNumber}-lanyard`).click();

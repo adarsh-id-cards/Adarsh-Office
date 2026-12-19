@@ -108,10 +108,16 @@ function getStageTriggerButtonClasses(
         dot: "bg-indigo-600",
       };
     }
-    if (stageLabel === "Labour Fitting" || (stageLabel && stageLabel.startsWith("Split"))) {
+    if (stageLabel === "Needs Labour" || stageLabel === "Labour Fitting") {
       return {
         button: "border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100/80",
         dot: "bg-orange-600",
+      };
+    }
+    if (stageLabel && (stageLabel.startsWith("With ") || stageLabel.startsWith("Split"))) {
+      return {
+        button: "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100/80",
+        dot: "bg-teal-600",
       };
     }
     return {
@@ -174,10 +180,19 @@ export function getItemStageMeta(
             title: `${doneCount}/${splitCount} split labourers received`,
           };
         }
+        const singleWorkerName =
+          splitAssignments[0]?.labourer_name || job.making_labourer_name || "";
+        if (singleWorkerName) {
+          return {
+            stageKey: "in_making",
+            label: `With ${singleWorkerName}`,
+            title: `Assigned By Labour: ${singleWorkerName}`,
+          };
+        }
         return {
           stageKey: "in_making",
-          label: "Labour Fitting",
-          title: job.making_labourer_name ? `By Labour: ${job.making_labourer_name}` : "By Labour",
+          label: "Needs Labour",
+          title: "By Labour selected — click Send To Labour to assign",
         };
       }
       if (job.making_location === "in_office") {

@@ -15,7 +15,7 @@ import {
   getNextPaginatedPage,
 } from "@/components/shared/InfiniteScrollSentinel";
 import { OrdersWorkflowCard, type OrderScopeFilter } from "@/modules/orders/OrdersWorkflowCard";
-import type { OrderStageKey } from "@/types/orders";
+import type { OrderAudience, OrderStageKey } from "@/types/orders";
 
 export function DashboardPage(): React.ReactElement {
   const { user, logout, hasPermission } = useAuth();
@@ -30,6 +30,7 @@ export function DashboardPage(): React.ReactElement {
   const debouncedSearch = useDebouncedValue(orderSearch.trim(), 220);
   const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("all");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
+  const [orderAudienceFilter, setOrderAudienceFilter] = React.useState<OrderAudience | "all">("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
     () => searchParams.get("inOffice") === "1",
   );
@@ -65,6 +66,7 @@ export function DashboardPage(): React.ReactElement {
         search: debouncedSearch,
         scope: orderScope,
         stage: orderStageFilter,
+        audience: orderAudienceFilter,
         inOffice: onlyInOfficeRemaining,
         ordering: orderSort,
       },
@@ -76,6 +78,8 @@ export function DashboardPage(): React.ReactElement {
         status: orderScope === "all" ? undefined : orderScope,
         stage:
           orderStageFilter !== "all" ? (orderStageFilter as OrderStageKey) : undefined,
+        audience_type:
+          orderAudienceFilter !== "all" ? orderAudienceFilter : undefined,
         in_office: onlyInOfficeRemaining || undefined,
         ordering: orderSort,
         page: pageParam,
@@ -359,6 +363,8 @@ export function DashboardPage(): React.ReactElement {
         onOrderScopeChange={setOrderScope}
         stageFilter={orderStageFilter}
         onStageFilterChange={setOrderStageFilter}
+        audienceFilter={orderAudienceFilter}
+        onAudienceFilterChange={setOrderAudienceFilter}
         onlyInOfficeRemaining={onlyInOfficeRemaining}
         onOnlyInOfficeRemainingChange={setOnlyInOfficeRemaining}
         sortBy={orderSort}

@@ -180,16 +180,19 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
   const [draft, setDraft] = React.useState(order.notes || "");
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const cancelledByEscRef = React.useRef(false);
+  const saveSubmittedRef = React.useRef(false);
 
   React.useEffect(() => {
     if (!isEditing) {
       setDraft(order.notes || "");
+      saveSubmittedRef.current = false;
     }
   }, [order.notes, isEditing]);
 
   React.useEffect(() => {
     if (isEditing && textareaRef.current) {
       cancelledByEscRef.current = false;
+      saveSubmittedRef.current = false;
       textareaRef.current.focus();
       const len = textareaRef.current.value.length;
       textareaRef.current.setSelectionRange(len, len);
@@ -209,6 +212,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
       });
     },
     onError: (err) => {
+      saveSubmittedRef.current = false;
       addToast({
         title: "Could Not Save Remarks",
         description: err instanceof ApiClientError ? err.message : "Failed to save remarks.",
@@ -218,11 +222,15 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
   });
 
   const handleSave = () => {
+    if (saveMutation.isPending || saveSubmittedRef.current) {
+      return;
+    }
     const cleaned = draft.trim();
     if (cleaned === (order.notes || "").trim()) {
       setIsEditing(false);
       return;
     }
+    saveSubmittedRef.current = true;
     saveMutation.mutate(cleaned);
   };
 

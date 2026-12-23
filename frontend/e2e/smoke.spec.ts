@@ -8,7 +8,9 @@ async function confirmModalWithSixDigitPin(page: Page, dialogTestId: string): Pr
   const pin = (await dialog.getByTestId("confirm-delete-pin-display").innerText()).replace(/\D/g, "");
   expect(pin).toMatch(/^\d{6}$/);
   for (let i = 0; i < 6; i += 1) {
-    await dialog.getByTestId(`confirm-delete-pin-box-${i}`).fill(pin[i]);
+    const box = dialog.getByTestId(`confirm-delete-pin-box-${i}`);
+    await box.fill(pin.charAt(i));
+    await expect(box).toHaveValue(pin.charAt(i));
   }
   await expect(submitBtn).toBeEnabled();
   await submitBtn.click();

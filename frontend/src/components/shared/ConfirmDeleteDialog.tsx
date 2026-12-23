@@ -52,14 +52,6 @@ function ConfirmDeleteBody({
   const [pinDigits, setPinDigits] = React.useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = React.useRef<Array<HTMLInputElement | null>>([]);
 
-  React.useEffect(() => {
-    if (!requirePin) return;
-    const timer = window.setTimeout(() => {
-      inputRefs.current[0]?.focus();
-    }, 30);
-    return () => window.clearTimeout(timer);
-  }, [requirePin]);
-
   const enteredPin = pinDigits.join("");
   const isComplete = enteredPin.length === 6;
   const isPinMatched = !requirePin || (isComplete && enteredPin === expectedPin);

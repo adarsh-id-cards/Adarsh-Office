@@ -372,18 +372,20 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("submit-create-labourer-btn").click();
     await expect(page.getByText(unassignedWorkerName).first()).toBeVisible();
 
-    // Give material directly from the simplified Labour Give drawer (items table above + history below) without any order assigned
+    // Give material directly from the compact Labour Give dropdown (dropdown + qty above, filterable history below)
     await page.getByTestId("toolbar-give-material-btn").click();
     await page.locator("#material-labourer-select").selectOption({ label: unassignedWorkerName });
-    const jointerRow = page.getByTestId("give-item-row-jointer (16 mm)");
-    await expect(jointerRow).toBeVisible();
-    await jointerRow.locator('input[type="number"]').fill("250");
-    await jointerRow.getByRole("button", { name: /^Give$/i }).click();
-    // Verify live Past History section below updates immediately inside the drawer
-    await expect(page.getByTestId("labour-drawer-past-history-section")).toContainText(
-      /Jointer \(16 mm\)/i,
-    );
-    await expect(page.getByTestId("labour-drawer-past-history-section")).toContainText(/250 pcs/i);
+    await page.getByTestId("give-fitting-item-select").selectOption("jointer (16 mm)");
+    await page.getByTestId("give-fitting-qty-input").fill("250");
+    await page.getByTestId("give-fitting-submit-btn").click();
+    // Verify live Past History section below updates immediately AND History category filters work
+    const pastHistory = page.getByTestId("labour-drawer-past-history-section");
+    await expect(pastHistory).toContainText(/Jointer \(16 mm\)/i);
+    await expect(pastHistory).toContainText(/250 pcs/i);
+    await page.getByTestId("history-filter-hook").click();
+    await expect(pastHistory).toContainText(/No history entries in this category/i);
+    await page.getByTestId("history-filter-jointer").click();
+    await expect(pastHistory).toContainText(/Jointer \(16 mm\)/i);
     await page.getByTestId("give-material-done-btn").click();
     await expect(page.locator("tbody tr", { hasText: unassignedWorkerName })).toContainText(
       /Has 250 pcs/i,

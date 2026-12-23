@@ -297,14 +297,14 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
       data-testid={`remarks-btn-${order.order_number}`}
       title={trimmedNotes ? `${trimmedNotes} (click to edit)` : "Click to add remarks"}
       className={cn(
-        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-200 hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
-        trimmedNotes ? "text-slate-700" : "text-slate-400",
+        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-300/80 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+        trimmedNotes ? "font-medium text-slate-900" : "text-slate-600",
       )}
     >
       <span className="min-w-0 flex-1 whitespace-normal break-words">
         {trimmedNotes || "Add remark..."}
       </span>
-      <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-slate-400 opacity-60 transition-opacity group-hover:text-blue-600 group-hover:opacity-100" />
+      <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-slate-500 opacity-75 transition-opacity group-hover:text-blue-700 group-hover:opacity-100" />
     </button>
   );
 }
@@ -1203,10 +1203,23 @@ export function OrdersWorkflowCard({
 
                   return rowItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
+                    const isSingleRow = rowItems.length === 1;
                     const itemOffice = getItemOfficeInfo(order, item);
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
-                    const itemToneBg = isLanyard ? "bg-violet-50/75" : "bg-sky-50/75";
+                    const itemToneBg = isLanyard
+                      ? "bg-purple-200/85 text-purple-950"
+                      : "bg-sky-200/75 text-sky-950";
+                    const sharedRowBg = isSingleRow
+                      ? itemToneBg
+                      : isStripedOrder
+                        ? "bg-slate-50"
+                        : "bg-white";
+                    const sharedBorderClass = isSingleRow
+                      ? isLanyard
+                        ? "border-purple-300/80"
+                        : "border-sky-300/80"
+                      : "border-slate-200";
                     const isPrintingDone = job?.printing_status === "completed";
                     const isMakingDone = Boolean(job?.is_production_completed || job?.making_status === "completed");
                     const makingLoc = job?.making_location || "";
@@ -1246,16 +1259,30 @@ export function OrdersWorkflowCard({
                       <TableRow
                         key={`${order.id}-${item.id}`}
                         className={cn(
-                          "transition-colors hover:bg-blue-50/45",
-                          isStripedOrder ? "bg-slate-50/75" : "bg-white",
-                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-500/85",
-                          !isFirstRow && "[&>td]:border-t-2 [&>td]:border-t-slate-300",
+                          "transition-colors",
+                          isSingleRow
+                            ? isLanyard
+                              ? "bg-purple-200/85 hover:bg-purple-200"
+                              : "bg-sky-200/75 hover:bg-sky-200"
+                            : isStripedOrder
+                              ? "bg-slate-50 hover:bg-slate-100/80"
+                              : "bg-white hover:bg-slate-50/80",
+                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-600/90",
+                          !isFirstRow && "[&>td]:border-t-2 [&>td]:border-t-slate-400/90",
                         )}
                       >
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-1.5 py-1.5 font-semibold text-blue-600 tabular-nums whitespace-nowrap align-middle border-r border-slate-100 xl:px-2.5"
+                            className={cn(
+                              "px-1.5 py-1.5 font-semibold text-blue-700 tabular-nums whitespace-nowrap align-middle border-r xl:px-2.5",
+                              sharedRowBg,
+                              sharedBorderClass,
+                              isSingleRow &&
+                                (isLanyard
+                                  ? "border-l-[6px] border-l-purple-700"
+                                  : "border-l-[6px] border-l-sky-700"),
+                            )}
                           >
                             <div className="flex flex-col items-start gap-0.5">
                               <span className="text-[12.5px] leading-tight">{order.order_number}</span>
@@ -1275,12 +1302,16 @@ export function OrdersWorkflowCard({
                         {showClientColumn && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r border-slate-100 2xl:px-2"
+                            className={cn(
+                              "px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r 2xl:px-2",
+                              sharedRowBg,
+                              sharedBorderClass,
+                            )}
                           >
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block min-w-[5rem] max-w-[9rem] xl:max-w-[10.5rem] 2xl:max-w-[15rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-600 hover:underline"
+                              className="block min-w-[5rem] max-w-[9rem] xl:max-w-[10.5rem] 2xl:max-w-[15rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-700 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -1293,8 +1324,8 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "hidden px-1.5 py-1.5 text-xs md:table-cell xl:px-2",
                             item.category === "id_card"
-                              ? "border-l-4 border-l-sky-600 bg-sky-100/90 text-sky-950"
-                              : "border-l-4 border-l-violet-600 bg-violet-100/90 text-violet-950",
+                              ? "border-l-[5px] border-l-sky-700 bg-sky-200 text-sky-950"
+                              : "border-l-[5px] border-l-purple-700 bg-purple-200 text-purple-950",
                           )}
                         >
                           <div className="flex items-center justify-between gap-1">
@@ -1540,7 +1571,11 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="border-l border-slate-100 px-1.5 py-1 align-middle xl:px-2"
+                            className={cn(
+                              "border-l px-1.5 py-1 align-middle xl:px-2",
+                              sharedRowBg,
+                              sharedBorderClass,
+                            )}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <OrderRemarksCell
@@ -1554,7 +1589,11 @@ export function OrdersWorkflowCard({
                         {canManageOrders && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="border-l border-slate-100 px-1 py-1.5 text-center align-middle xl:px-1.5"
+                            className={cn(
+                              "border-l px-1 py-1.5 text-center align-middle xl:px-1.5",
+                              sharedRowBg,
+                              sharedBorderClass,
+                            )}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
@@ -1566,7 +1605,7 @@ export function OrdersWorkflowCard({
                               title={`Delete order ${order.order_number}`}
                               aria-label={`Delete order ${order.order_number}`}
                               data-testid={`delete-order-btn-${order.order_number}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] bg-white/75 text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1576,7 +1615,11 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="border-l border-slate-100 px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2"
+                            className={cn(
+                              "border-l px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
+                              sharedRowBg,
+                              sharedBorderClass,
+                            )}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <Button

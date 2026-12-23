@@ -1,4 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function confirmModalWithSixDigitPin(page: Page, dialogTestId: string): Promise<void> {
+  const dialog = page.getByTestId(dialogTestId);
+  await expect(dialog).toBeVisible();
+  const submitBtn = dialog.getByTestId("confirm-delete-submit-btn");
+  await expect(submitBtn).toBeDisabled();
+  const pin = (await dialog.getByTestId("confirm-delete-pin-display").innerText()).replace(/\D/g, "");
+  expect(pin).toMatch(/^\d{6}$/);
+  for (let i = 0; i < 6; i += 1) {
+    await dialog.getByTestId(`confirm-delete-pin-box-${i}`).fill(pin[i]);
+  }
+  await expect(submitBtn).toBeEnabled();
+  await submitBtn.click();
+}
 
 test.describe("Pro Office End-to-End Application Verification", () => {
   test("verifies auth, dashboard workflows, split 3-labourer per-worker completion, dispatch, clients, labour, and system views", async ({
@@ -45,6 +59,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();
+    await expect(page.getByTestId("orders-scope-btn")).toContainText(/Active Orders/i);
 
     // 3. Verify clean Sidebar Navigation (Orders, Clients, Labour; Administration: Users, Logs — no Dashboard or Settings clutter)
     const sidebar = page.locator("aside");
@@ -93,11 +108,10 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const tempHolderName = `Temp Holder ${suffix}`;
     await page.locator("#new-catalog-option-name").fill(tempHolderName);
     await page.getByTestId("save-catalog-option-btn").click();
-    // Reopen Manage Holder, locate the temporary holder & remove it cleanly via confirmation modal
+    // Reopen Manage Holder, locate the temporary holder & remove it cleanly via PIN confirmation modal
     await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
     await page.getByRole("button", { name: `Remove ${tempHolderName}` }).click();
-    await expect(page.getByTestId("delete-catalog-option-confirm-dialog")).toBeVisible();
-    await page.getByTestId("confirm-delete-submit-btn").click();
+    await confirmModalWithSixDigitPin(page, "delete-catalog-option-confirm-dialog");
     await expect(page.getByRole("button", { name: `Remove ${tempHolderName}` })).toBeHidden();
     await page.getByRole("button", { name: /^Done$/i }).click();
 
@@ -122,10 +136,27 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`remarks-save-${orderNumber}`).click();
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Updated E2E remark");
 
-    // Delete individual ID Card item via confirmation modal -> Lanyard item stays intact
+    // Verify far-right Details button opens Order Details drawer with all added specs
+    await page.getByTestId(`view-order-btn-${orderNumber}`).click();
+    await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
+    await expect(page.getByTestId("order-detail-drawer")).toContainText("16 mm");
+    await expect(page.getByTestId("order-detail-drawer")).toContainText("Updated E2E remark");
+    await page.getByTestId("order-detail-close-btn").click();
+    await expect(page.getByTestId("order-detail-drawer")).toBeHidden();
+
+    // Verify bottom-stuck "Showing all" bar sits pinned at the bottom of the Orders card
+    const stickyFooter = page.getByTestId("orders-dashboard-panel").getByTestId("table-sticky-footer");
+    await expect(stickyFooter).toBeVisible();
+    const cardBox = await page.getByTestId("orders-dashboard-panel").boundingBox();
+    const footerBox = await stickyFooter.boundingBox();
+    expect(cardBox && footerBox).toBeTruthy();
+    if (cardBox && footerBox) {
+      expect(Math.abs(cardBox.y + cardBox.height - (footerBox.y + footerBox.height))).toBeLessThan(6);
+    }
+
+    // Delete individual ID Card item via 6-digit PIN confirmation modal -> Lanyard item stays intact
     await page.getByTestId(`delete-item-btn-${orderNumber}-id_card`).click();
-    await expect(page.getByTestId("delete-order-item-confirm-dialog")).toBeVisible();
-    await page.getByTestId("confirm-delete-submit-btn").click();
+    await confirmModalWithSixDigitPin(page, "delete-order-item-confirm-dialog");
     await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toHaveCount(0);
     await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toBeVisible();
 
@@ -226,10 +257,25 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`in-office-badge-${orderNumber}-lanyard`).click();
     await page.getByRole("button", { name: /Make It Nil/i }).click();
     await page.getByRole("button", { name: /Confirm Nil/i }).click();
+    // Completed order leaves Active Orders; switch scope to All Orders to see Dispatched state & test sorting
+    await page.getByTestId("orders-scope-btn").click();
+    await page.getByTestId("orders-scope-opt-all").click();
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
     await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/0 left/i);
 
-    // 6b. Verify single-click column header sorting (Order #, Qty, Assign Labour, Dispatch)
+    // 6b. Verify Order Details works in Client Ledger (/clients/:id) too
+    await page.locator("tbody tr", { hasText: orderNumber }).first().getByRole("link", { name: clientName }).click();
+    await expect(page.getByTestId("client-orders-history-panel")).toBeVisible();
+    await page.getByTestId(`view-order-btn-${orderNumber}`).click();
+    await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
+    await expect(page.getByTestId("order-detail-drawer")).toContainText("16 mm");
+    await page.getByTestId("order-detail-close-btn").click();
+    await page.goto("/orders");
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("orders-scope-btn").click();
+    await page.getByTestId("orders-scope-opt-all").click();
+
+    // 6b-2. Verify single-click column header sorting (Order #, Qty, Assign Labour, Dispatch)
     for (const sortBtnId of [
       "sort-order-header",
       "sort-qty-header",
@@ -267,23 +313,23 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       /Has 250 pcs/i,
     );
 
-    // Open labourer detail -> Materials tab -> delete material entry via confirmation modal
+    // Open labourer detail -> Materials tab -> delete material entry via 6-digit PIN confirmation modal
     await page.getByRole("link", { name: unassignedWorkerName }).first().click();
     await page.getByTestId("labourer-tab-materials").click();
     await page.locator('[data-testid^="delete-material-tx-btn-"]').first().click();
-    await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeVisible();
-    await page.getByTestId("confirm-delete-submit-btn").click();
+    await confirmModalWithSixDigitPin(page, "delete-material-tx-confirm-dialog");
     await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeHidden();
 
-    // Verify Delete Order confirmation modal on /orders
+    // Verify Delete Order 6-digit PIN confirmation modal on /orders (switch to All Orders since orderNumber is Dispatched)
     await page.goto("/orders");
     await page.waitForLoadState("networkidle");
+    await page.getByTestId("orders-scope-btn").click();
+    await page.getByTestId("orders-scope-opt-all").click();
     await page.getByTestId(`delete-order-btn-${orderNumber}`).click();
-    await expect(page.getByTestId("delete-order-confirm-dialog")).toBeVisible();
-    await page.getByTestId("confirm-delete-submit-btn").click();
+    await confirmModalWithSixDigitPin(page, "delete-order-confirm-dialog");
     await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toHaveCount(0);
 
-    // Verify Clients list cleanup: quick Rename + confirmed Remove on a temp client, and no stat cards on Client Detail
+    // Verify Clients list cleanup: quick Rename + confirmed Remove on a temp client via 6-digit PIN, and no stat cards on Client Detail
     await page.goto("/clients");
     await page.waitForLoadState("networkidle");
     const tempClientName = `Temp Client ${suffix}`;
@@ -292,8 +338,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByRole("button", { name: /Save Client/i }).click();
     await expect(page.getByText(tempClientName).first()).toBeVisible();
     await page.getByRole("button", { name: `Remove ${tempClientName}` }).click();
-    await expect(page.getByTestId("remove-client-confirm-dialog")).toBeVisible();
-    await page.getByTestId("confirm-delete-submit-btn").click();
+    await confirmModalWithSixDigitPin(page, "remove-client-confirm-dialog");
     await expect(page.getByText(tempClientName)).toHaveCount(0);
 
     // 7. Verify all application routes render cleanly at 1280px, 1024px & 1000px with no errors or horizontal overflow

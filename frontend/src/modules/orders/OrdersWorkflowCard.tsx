@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
+  Eye,
   FilePlus2,
   FileSpreadsheet,
   HardHat,
@@ -40,6 +41,7 @@ import {
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
+import { OrderDetailDrawer } from "@/modules/orders/OrderDetailDrawer";
 import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
@@ -155,6 +157,15 @@ function hasOrderDispatchReady(order: OrderListItem): number {
 function getOrderNumericId(orderNumber: string): number {
   const parsed = Number.parseInt(orderNumber.replace(/\D+/g, ""), 10);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function isOrderUndispatched(order: OrderListItem): boolean {
+  return (
+    order.status !== "completed" &&
+    order.status !== "cancelled" &&
+    order.stage_key !== "completed" &&
+    order.stage_key !== "cancelled"
+  );
 }
 
 interface OrderRemarksCellProps {
@@ -325,6 +336,7 @@ export interface OrdersWorkflowCardProps {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   onClearSearch?: () => void;
+  defaultScope?: OrderScopeFilter;
   orderScope?: OrderScopeFilter;
   onOrderScopeChange?: (scope: OrderScopeFilter) => void;
   stageFilter?: string;
@@ -355,6 +367,7 @@ export function OrdersWorkflowCard({
   searchValue,
   onSearchChange,
   onClearSearch,
+  defaultScope = "all",
   orderScope,
   onOrderScopeChange,
   stageFilter,
@@ -376,7 +389,7 @@ export function OrdersWorkflowCard({
   const canManageProduction = hasPermission("production.manage");
 
   const [internalSearch, setInternalSearch] = React.useState("");
-  const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>("all");
+  const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>(defaultScope);
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
   const [internalAudienceFilter, setInternalAudienceFilter] = React.useState<OrderAudience | "all">("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
@@ -385,6 +398,10 @@ export function OrdersWorkflowCard({
   const scopeMenuRef = React.useRef<HTMLDivElement>(null);
 
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
+  const [detailTargetOrder, setDetailTargetOrder] = React.useState<{
+    id: string;
+    order_number: string;
+  } | null>(null);
   const [dispatchTargetOrder, setDispatchTargetOrder] = React.useState<{
     id: string;
     order_number: string;
@@ -536,7 +553,7 @@ export function OrdersWorkflowCard({
   const handleResetFilters = () => {
     setSearch("");
     onClearSearch?.();
-    setScopeValue("all");
+    setScopeValue(defaultScope);
     setStageFilterValue("all");
     setAudienceFilterValue("all");
     if (onOnlyInOfficeRemainingChange) {
@@ -547,7 +564,7 @@ export function OrdersWorkflowCard({
   };
 
   const hasActiveFilters =
-    effectiveScope !== "all" ||
+    effectiveScope !== defaultScope ||
     effectiveSearch.trim().length > 0 ||
     effectiveStageFilter !== "all" ||
     effectiveAudienceFilter !== "all" ||
@@ -617,6 +634,22 @@ export function OrdersWorkflowCard({
       return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
     });
 
+    const clientLatestUndispatched = new Map<string, { date: string; createdAt: string }>();
+    for (const ord of list) {
+      if (!isOrderUndispatched(ord)) continue;
+      const existing = clientLatestUndispatched.get(ord.client);
+      if (
+        !existing ||
+        ord.order_date > existing.date ||
+        (ord.order_date === existing.date && ord.created_at > existing.createdAt)
+      ) {
+        clientLatestUndispatched.set(ord.client, {
+          date: ord.order_date,
+          createdAt: ord.created_at,
+        });
+      }
+    }
+
     return [...list].sort((a, b) => {
       if (effectiveSortBy === "order_asc") {
         const diff = a.order_date.localeCompare(b.order_date);
@@ -649,7 +682,29 @@ export function OrdersWorkflowCard({
       if (effectiveOnlyInOffice) {
         return getOrderOfficeRemaining(b).total - getOrderOfficeRemaining(a).total;
       }
-      return 0;
+
+      // Default sort: group undispatched orders belonging to the same client consecutively
+      const aUndisp = isOrderUndispatched(a) ? 1 : 0;
+      const bUndisp = isOrderUndispatched(b) ? 1 : 0;
+      const aGroup = aUndisp
+        ? (clientLatestUndispatched.get(a.client) ?? { date: a.order_date, createdAt: a.created_at })
+        : { date: a.order_date, createdAt: a.created_at };
+      const bGroup = bUndisp
+        ? (clientLatestUndispatched.get(b.client) ?? { date: b.order_date, createdAt: b.created_at })
+        : { date: b.order_date, createdAt: b.created_at };
+
+      const groupDateDiff = bGroup.date.localeCompare(aGroup.date);
+      if (groupDateDiff !== 0) return groupDateDiff;
+      const groupCreatedDiff = bGroup.createdAt.localeCompare(aGroup.createdAt);
+      if (groupCreatedDiff !== 0) return groupCreatedDiff;
+      if (bUndisp !== aUndisp) return bUndisp - aUndisp;
+      const clientDiff = a.client.localeCompare(b.client);
+      if (clientDiff !== 0) return clientDiff;
+      const dateDiff = b.order_date.localeCompare(a.order_date);
+      if (dateDiff !== 0) return dateDiff;
+      const createdDiff = b.created_at.localeCompare(a.created_at);
+      if (createdDiff !== 0) return createdDiff;
+      return getOrderNumericId(b.order_number) - getOrderNumericId(a.order_number);
     });
   }, [
     orders,
@@ -670,12 +725,11 @@ export function OrdersWorkflowCard({
         : title && title !== "Orders"
           ? title
           : "All Orders";
+  const isServerFiltered = Boolean(onOrderScopeChange || onSearchChange);
   const scopeDisplayCount =
-    totalCount !== undefined
+    totalCount !== undefined && (isServerFiltered || !hasActiveFilters)
       ? totalCount
-      : effectiveScope === "all" && !hasActiveFilters
-        ? orders.length
-        : filteredOrders.length;
+      : filteredOrders.length;
 
   return (
     <>
@@ -881,22 +935,33 @@ export function OrdersWorkflowCard({
               <FileSpreadsheet className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-2 text-sm font-medium text-slate-700">
                 {orders.length === 0 && !hasActiveFilters
-                  ? "No orders placed yet"
+                  ? effectiveScope === "active"
+                    ? "No active orders"
+                    : "No orders placed yet"
                   : "No matching orders"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {orders.length === 0 && !hasActiveFilters
-                  ? "Create a new order to begin operations."
+                  ? effectiveScope === "active" && scopeCounts.all > 0
+                    ? "All orders are completed. Switch to All Orders to view past history, or create a new order."
+                    : "Create a new order to begin operations."
                   : effectiveOnlyInOffice
                     ? "No ready/dispatched orders currently have items remaining in office."
                     : "Try clearing the search or stage filter."}
               </p>
-              {orders.length === 0 && !hasActiveFilters && canManageOrders ? (
-                <div className="mt-4">
-                  <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
-                    <FilePlus2 className="h-3.5 w-3.5" />
-                    Create Order
-                  </Button>
+              {orders.length === 0 && !hasActiveFilters ? (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {effectiveScope === "active" && scopeCounts.all > 0 ? (
+                    <Button size="sm" variant="outline" onClick={() => setScopeValue("all")}>
+                      View All Orders ({scopeCounts.all})
+                    </Button>
+                  ) : null}
+                  {canManageOrders ? (
+                    <Button size="sm" onClick={() => setIsNewOrderOpen(true)}>
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      Create Order
+                    </Button>
+                  ) : null}
                 </div>
               ) : hasActiveFilters ? (
                 <div className="mt-3">
@@ -1041,6 +1106,9 @@ export function OrdersWorkflowCard({
                       <span className="sr-only">Delete</span>
                     </TableHead>
                   ) : null}
+                  <TableHead className="w-12 px-1.5 text-center xl:w-20 xl:px-2">
+                    Details
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
@@ -1421,6 +1489,33 @@ export function OrdersWorkflowCard({
                             </button>
                           </TableCell>
                         ) : null}
+
+                        {isFirstRow ? (
+                          <TableCell
+                            rowSpan={rowItems.length}
+                            className="border-l border-slate-100 px-1.5 py-1.5 text-center align-middle whitespace-nowrap xl:px-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDetailTargetOrder({
+                                  id: order.id,
+                                  order_number: order.order_number,
+                                })
+                              }
+                              title={`View full details & specs for ${order.order_number}`}
+                              aria-label={`View order details ${order.order_number}`}
+                              data-testid={`view-order-btn-${order.order_number}`}
+                              className="h-7 gap-1 px-2 text-[11.5px] text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              <Eye className="h-3.5 w-3.5 shrink-0" />
+                              <span className="hidden xl:inline">Details</span>
+                            </Button>
+                          </TableCell>
+                        ) : null}
                       </TableRow>
                     );
                   });
@@ -1435,6 +1530,14 @@ export function OrdersWorkflowCard({
         open={isNewOrderOpen}
         onOpenChange={setIsNewOrderOpen}
         preselectedClientId={preselectedClientId}
+      />
+
+      <OrderDetailDrawer
+        orderId={detailTargetOrder?.id ?? null}
+        orderNumber={detailTargetOrder?.order_number}
+        onOpenChange={(open) => {
+          if (!open) setDetailTargetOrder(null);
+        }}
       />
 
       <OrderDispatchDrawer

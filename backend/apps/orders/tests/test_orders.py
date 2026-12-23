@@ -1573,3 +1573,86 @@ class TestOrdersAndReplacements:
         ok_del = self.api.delete(detail_url)
         assert ok_del.status_code == status.HTTP_204_NO_CONTENT
         assert Order.objects.filter(pk=order_id).exists() is False
+
+    def test_default_sort_groups_same_client_undispatched_orders_only(self) -> None:
+        """Default sort keeps same-client undispatched orders together while leaving dispatched ones chronological."""
+        from django.utils import timezone
+        from datetime import timedelta
+
+        client_a = Client.objects.create(name="Alpha Academy", created_by=self.user)
+        client_b = Client.objects.create(name="Beta School", created_by=self.user)
+
+        base_ts = timezone.now()
+
+        def make_order(client_obj: Client, day_str: str, offset_mins: int, status_val: str) -> Order:
+            ord_res = self.api.post(
+                reverse("v1:order-list-create"),
+                {
+                    "client_id": str(client_obj.id),
+                    "order_date": day_str,
+                    "status": "confirmed",
+                    "items": [
+                        {
+                            "item_name": "ID Cards",
+                            "category": "id_card",
+                            "ordered_quantity": 20,
+                            "card_orientation": "vertical",
+                            "card_printing": "double_sided",
+                        }
+                    ],
+                },
+                format="json",
+            )
+            assert ord_res.status_code == status.HTTP_201_CREATED
+            order = Order.objects.get(pk=ord_res.json()["id"])
+            Order.objects.filter(pk=order.pk).update(
+                created_at=base_ts + timedelta(minutes=offset_mins),
+                status=status_val,
+            )
+            order.refresh_from_db()
+            return order
+
+        a_old_undisp = make_order(client_a, "2026-12-01", 1, OrderStatus.IN_PROGRESS)
+        a_dispatched = make_order(client_a, "2026-12-02", 2, OrderStatus.COMPLETED)
+        b_undisp = make_order(client_b, "2026-12-03", 3, OrderStatus.CONFIRMED)
+        a_new_undisp = make_order(client_a, "2026-12-05", 4, OrderStatus.CONFIRMED)
+        b_dispatched = make_order(client_b, "2026-12-06", 5, OrderStatus.COMPLETED)
+
+        # Default (All Orders):
+        # 1. b_dispatched (Dec 6 completed - newest overall, stays at Dec 6)
+        # 2. a_new_undisp (Dec 5 active - Alpha's latest undispatched group)
+        # 3. a_old_undisp (Dec 1 active - pulled right below Alpha Dec 5 ahead of Beta Dec 3)
+        # 4. b_undisp     (Dec 3 active)
+        # 5. a_dispatched (Dec 2 completed - NOT pulled into Alpha's undispatched block)
+        all_res = self.api.get(reverse("v1:order-list-create"))
+        assert all_res.status_code == status.HTTP_200_OK
+        all_ids = [row["id"] for row in all_res.json()["results"]]
+        assert all_ids == [
+            str(b_dispatched.id),
+            str(a_new_undisp.id),
+            str(a_old_undisp.id),
+            str(b_undisp.id),
+            str(a_dispatched.id),
+        ]
+
+        # Active Orders scope: only undispatched, grouped for Alpha first then Beta
+        active_res = self.api.get(reverse("v1:order-list-create"), {"status": "active"})
+        assert active_res.status_code == status.HTTP_200_OK
+        active_ids = [row["id"] for row in active_res.json()["results"]]
+        assert active_ids == [
+            str(a_new_undisp.id),
+            str(a_old_undisp.id),
+            str(b_undisp.id),
+        ]
+
+        # Client A ledger order history keeps undispatched orders grouped together and completed separate
+        client_a_res = self.api.get(
+            reverse("v1:client-order-list", kwargs={"pk": client_a.id})
+        )
+        assert client_a_res.status_code == status.HTTP_200_OK
+        client_a_ids = [row["id"] for row in client_a_res.json()["results"]]
+        assert client_a_ids == [
+            str(a_new_undisp.id),
+            str(a_old_undisp.id),
+            str(a_dispatched.id),
+        ]

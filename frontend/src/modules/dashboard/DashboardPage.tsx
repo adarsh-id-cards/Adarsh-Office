@@ -24,7 +24,7 @@ export function DashboardPage(): React.ReactElement {
 
   const [orderSearch, setOrderSearch] = React.useState(() => searchParams.get("search") || "");
   const debouncedSearch = useDebouncedValue(orderSearch.trim(), 220);
-  const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("all");
+  const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("active");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
   const [orderAudienceFilter, setOrderAudienceFilter] = React.useState<OrderAudience | "all">("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
@@ -216,6 +216,7 @@ export function DashboardPage(): React.ReactElement {
         searchValue={orderSearch}
         onSearchChange={setOrderSearch}
         onClearSearch={handleClearSearch}
+        defaultScope="active"
         orderScope={orderScope}
         onOrderScopeChange={setOrderScope}
         stageFilter={orderStageFilter}

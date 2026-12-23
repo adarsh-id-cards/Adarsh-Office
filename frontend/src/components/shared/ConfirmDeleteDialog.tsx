@@ -1,7 +1,8 @@
 import * as React from "react";
-import { AlertCircle, AlertTriangle, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, KeyRound, Trash2 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface ConfirmDeleteDetail {
   label: string;
@@ -24,6 +25,10 @@ export interface ConfirmDeleteDialogProps {
   testId?: string;
 }
 
+function generateSixDigitPin(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
 export function ConfirmDeleteDialog({
   open,
   onOpenChange,
@@ -39,6 +44,103 @@ export function ConfirmDeleteDialog({
   onConfirm,
   testId = "confirm-delete-dialog",
 }: ConfirmDeleteDialogProps): React.ReactElement | null {
+  const [expectedPin, setExpectedPin] = React.useState<string>(() => generateSixDigitPin());
+  const [pinDigits, setPinDigits] = React.useState<string[]>(["", "", "", "", "", ""]);
+  const inputRefs = React.useRef<Array<HTMLInputElement | null>>([]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setExpectedPin(generateSixDigitPin());
+    setPinDigits(["", "", "", "", "", ""]);
+    const timer = window.setTimeout(() => {
+      inputRefs.current[0]?.focus();
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  const enteredPin = pinDigits.join("");
+  const isComplete = enteredPin.length === 6;
+  const isPinMatched = isComplete && enteredPin === expectedPin;
+  const isPinMismatch = isComplete && enteredPin !== expectedPin;
+
+  const handleDigitChange = (index: number, rawValue: string) => {
+    const cleaned = rawValue.replace(/\D/g, "");
+    if (!cleaned) {
+      setPinDigits((prev) => {
+        const next = [...prev];
+        next[index] = "";
+        return next;
+      });
+      return;
+    }
+
+    if (cleaned.length > 1) {
+      const next = [...pinDigits];
+      for (let offset = 0; offset < cleaned.length && index + offset < 6; offset += 1) {
+        next[index + offset] = cleaned[offset] ?? "";
+      }
+      setPinDigits(next);
+      const nextFocus = Math.min(5, index + cleaned.length);
+      inputRefs.current[nextFocus]?.focus();
+      return;
+    }
+
+    setPinDigits((prev) => {
+      const next = [...prev];
+      next[index] = cleaned;
+      return next;
+    });
+    if (index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleDigitKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace") {
+      if (pinDigits[index]) {
+        e.preventDefault();
+        setPinDigits((prev) => {
+          const next = [...prev];
+          next[index] = "";
+          return next;
+        });
+      } else if (index > 0) {
+        e.preventDefault();
+        setPinDigits((prev) => {
+          const next = [...prev];
+          next[index - 1] = "";
+          return next;
+        });
+        inputRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      e.preventDefault();
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < 5) {
+      e.preventDefault();
+      inputRefs.current[index + 1]?.focus();
+    } else if (e.key === "Enter" && isPinMatched && !isPending) {
+      e.preventDefault();
+      onConfirm();
+    }
+  };
+
+  const handlePaste = (index: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "");
+    if (!pasted) return;
+    e.preventDefault();
+    const next = [...pinDigits];
+    for (let offset = 0; offset < pasted.length && index + offset < 6; offset += 1) {
+      next[index + offset] = pasted[offset] ?? "";
+    }
+    setPinDigits(next);
+    const focusIdx = Math.min(5, index + pasted.length - 1);
+    inputRefs.current[focusIdx]?.focus();
+  };
+
+  const effectiveWarning =
+    warningNote || "This deletion is permanent and cannot be undone. Double-check before confirming.";
+
   return (
     <Dialog
       open={open}
@@ -49,7 +151,7 @@ export function ConfirmDeleteDialog({
       size="sm"
       preventClose={isPending}
     >
-      <div className="space-y-4" data-testid={testId}>
+      <div className="space-y-3.5" data-testid={testId}>
         <div className="flex items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
             <AlertTriangle className="h-4.5 w-4.5" />
@@ -65,8 +167,8 @@ export function ConfirmDeleteDialog({
         </div>
 
         {details && details.length > 0 ? (
-          <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs">
-            <dl className="space-y-1.5">
+          <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
+            <dl className="space-y-1">
               {details.map((row) => (
                 <div key={row.label} className="flex items-start justify-between gap-3">
                   <dt className="shrink-0 font-medium text-slate-500">{row.label}</dt>
@@ -79,12 +181,83 @@ export function ConfirmDeleteDialog({
           </div>
         ) : null}
 
-        {warningNote ? (
-          <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span className="leading-relaxed">{warningNote}</span>
+        <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span className="leading-relaxed">{effectiveWarning}</span>
+        </div>
+
+        <div className="rounded-[6px] border border-slate-200 bg-slate-50/70 px-3 py-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
+              <KeyRound className="h-3.5 w-3.5 text-red-600" />
+              Enter 6-digit PIN to delete
+            </span>
+            <span
+              data-testid="confirm-delete-pin-display"
+              aria-label={`Security PIN ${expectedPin}`}
+              className="inline-flex items-center gap-1 select-all"
+            >
+              {expectedPin.split("").map((digit, i) => (
+                <span
+                  key={i}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-red-200 bg-white font-mono text-xs font-bold text-red-700 shadow-2xs tabular-nums"
+                >
+                  {digit}
+                </span>
+              ))}
+            </span>
           </div>
-        ) : null}
+
+          <div
+            className="flex items-center justify-between gap-1.5 pt-0.5"
+            role="group"
+            aria-label="Enter 6-digit confirmation PIN"
+          >
+            {pinDigits.map((val, idx) => (
+              <input
+                key={idx}
+                ref={(el) => {
+                  inputRefs.current[idx] = el;
+                }}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={1}
+                autoComplete="off"
+                value={val}
+                disabled={isPending}
+                onChange={(e) => handleDigitChange(idx, e.target.value)}
+                onKeyDown={(e) => handleDigitKeyDown(idx, e)}
+                onPaste={(e) => handlePaste(idx, e)}
+                aria-label={`PIN digit ${idx + 1}`}
+                data-testid={`confirm-delete-pin-box-${idx}`}
+                className={cn(
+                  "h-10 w-full min-w-0 rounded-[5px] border bg-white text-center font-mono text-base font-bold text-slate-900 shadow-2xs transition-colors focus:outline-none focus:ring-2",
+                  isPinMatched
+                    ? "border-emerald-400 bg-emerald-50/40 text-emerald-800 focus:ring-emerald-500"
+                    : isPinMismatch
+                      ? "border-red-300 bg-red-50/40 text-red-700 focus:ring-red-500"
+                      : "border-slate-300 focus:border-blue-500 focus:ring-blue-500/30",
+                )}
+              />
+            ))}
+          </div>
+
+          {isPinMatched ? (
+            <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              PIN verified. You can now confirm deletion.
+            </p>
+          ) : isPinMismatch ? (
+            <p className="text-[11px] font-medium text-red-600">
+              PIN does not match. Enter the 6 digits shown above.
+            </p>
+          ) : (
+            <p className="text-[11px] text-slate-500">
+              Type the 6 digits above into the boxes to enable {confirmLabel}.
+            </p>
+          )}
+        </div>
 
         {errorMessage ? (
           <div
@@ -112,7 +285,7 @@ export function ConfirmDeleteDialog({
             variant="destructive"
             size="sm"
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={isPending || !isPinMatched}
             data-testid="confirm-delete-submit-btn"
           >
             <Trash2 className="h-3.5 w-3.5" />

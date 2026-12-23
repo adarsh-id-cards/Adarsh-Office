@@ -17,17 +17,30 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
   ) => (
     <TableStickyContext.Provider value={stickyHeader}>
       <div
-        data-table-scroll-container="true"
         className={cn(
-          "relative w-full overflow-x-auto bg-white",
+          "relative flex w-full flex-col bg-white",
           embedded
             ? ""
             : "rounded-[6px] border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
           wrapperClassName,
+          "overflow-hidden",
         )}
       >
-        <table ref={ref} className={cn("w-full caption-bottom text-[0.8125rem]", className)} {...props} />
-        {footer}
+        <div
+          data-table-scroll-container="true"
+          className="relative min-h-0 w-full flex-1 overflow-auto"
+        >
+          <table
+            ref={ref}
+            className={cn("w-full caption-bottom text-[0.8125rem]", className)}
+            {...props}
+          />
+        </div>
+        {footer ? (
+          <div className="shrink-0" data-testid="table-sticky-footer">
+            {footer}
+          </div>
+        ) : null}
       </div>
     </TableStickyContext.Provider>
   ),

@@ -134,6 +134,28 @@ function renderWithRouter(initialEntries: string[] = ["/dashboard"]) {
   );
 }
 
+async function enterConfirmationPin(user: ReturnType<typeof userEvent.setup>) {
+  const submitBtn = screen.getByTestId("confirm-delete-submit-btn");
+  expect(submitBtn).toBeDisabled();
+  const displayedPin = (screen.getByTestId("confirm-delete-pin-display").textContent || "").trim();
+  expect(displayedPin).toMatch(/^\d{6}$/);
+
+  // Entering a wrong PIN must keep delete disabled
+  const wrongPin = displayedPin === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 6; i += 1) {
+    await user.clear(screen.getByTestId(`confirm-delete-pin-box-${i}`));
+    await user.type(screen.getByTestId(`confirm-delete-pin-box-${i}`), wrongPin.charAt(i));
+  }
+  expect(submitBtn).toBeDisabled();
+
+  // Clear and enter the matching 6-digit PIN
+  for (let i = 0; i < 6; i += 1) {
+    await user.clear(screen.getByTestId(`confirm-delete-pin-box-${i}`));
+    await user.type(screen.getByTestId(`confirm-delete-pin-box-${i}`), displayedPin.charAt(i));
+  }
+  expect(submitBtn).toBeEnabled();
+}
+
 describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -255,7 +277,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByLabelText(/Username or Work Email/i)).toBeInTheDocument();
   });
 
-  it("renders Orders home page without stats cards, supports remarks/delete confirmations, and shows clean sidebar navigation", async () => {
+  it("renders Orders home page without stats cards, supports Active default, Order Details drawer, and 6-digit PIN delete confirmations", async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
     vi.mocked(orderService.updateOrder).mockResolvedValueOnce({} as never);
     vi.mocked(orderService.deleteOrder).mockResolvedValueOnce(undefined);
@@ -264,6 +286,115 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       deleted_order: false,
       order_id: "ord-pending-1",
       order_number: "ORD-2001",
+    });
+    vi.mocked(orderService.getOrder).mockResolvedValueOnce({
+      id: "ord-pending-1",
+      order_number: "ORD-2001",
+      order_type: "original",
+      order_type_label: "Original Order",
+      audience_type: "student",
+      audience_type_label: "Students",
+      client: "cli-pending-1",
+      client_name: "Sunrise Academy",
+      client_is_archived: false,
+      original_order: null,
+      original_order_number: null,
+      order_date: "2026-12-02",
+      expected_completion_date: null,
+      status: "confirmed",
+      status_label: "Confirmed",
+      stage_key: "ready_to_dispatch",
+      stage_label: "Ready to Dispatch",
+      allowed_transitions: ["in_progress", "cancelled"],
+      notes: "Urgent Monday delivery",
+      cancel_reason: "",
+      total_ordered_quantity: 250,
+      total_prepared_quantity: 250,
+      total_dispatched_quantity: 0,
+      total_remaining_quantity: 250,
+      total_replacement_quantity: 0,
+      items: [
+        {
+          id: "item-1",
+          order: "ord-pending-1",
+          line_number: 1,
+          item_name: "ID Cards",
+          category: "id_card",
+          category_label: "ID Card",
+          status: "confirmed",
+          status_label: "Confirmed",
+          original_item: null,
+          original_item_name: "",
+          original_item_ordered_quantity: null,
+          replacement_reason: "",
+          replacement_reason_label: "",
+          replacement_reason_notes: "",
+          ordered_quantity: 100,
+          original_ordered_quantity: 100,
+          replacement_quantity: 0,
+          prepared_quantity: 100,
+          dispatched_quantity: 0,
+          nil_quantity: 0,
+          replacement_dispatched_quantity: 0,
+          remaining_quantity: 100,
+          card_orientation: "vertical",
+          card_orientation_label: "Vertical",
+          card_printing: "double_sided",
+          card_printing_label: "Double Sided",
+          card_type_option: "opt-pvc",
+          card_type_option_detail: {
+            id: "opt-pvc",
+            category: "card_type",
+            category_label: "Card Type",
+            code: "pvc",
+            name: "PVC Glossy Card",
+            description: "",
+            applicable_to: "id_card",
+            sort_order: 1,
+            is_archived: false,
+          },
+          card_type_custom_name: "",
+          lanyard_size_option: null,
+          lanyard_size_option_detail: null,
+          lanyard_design_requirements: "",
+          lanyard_printing_specs: "",
+          holder_requirement: "required",
+          holder_requirement_label: "Required",
+          holder_option: "opt-holder",
+          holder_option_detail: {
+            id: "opt-holder",
+            category: "holder",
+            category_label: "Holder",
+            code: "rigid",
+            name: "Rigid Clear Holder",
+            description: "",
+            applicable_to: "both",
+            sort_order: 1,
+            is_archived: false,
+          },
+          hook_requirement: "not_selected",
+          hook_requirement_label: "Not Selected",
+          hook_option: null,
+          hook_option_detail: null,
+          attachment_party: "completed_by_adarsh",
+          attachment_party_label: "Completed by Adarsh",
+          accessories_detail: [],
+          extra_specifications: {},
+          notes: "",
+          replacement_items: [],
+          production_job: null,
+          created_at: "2026-12-02T08:00:00+05:30",
+          updated_at: "2026-12-02T08:00:00+05:30",
+        },
+      ],
+      replacement_orders: [],
+      status_history: [],
+      created_by: null,
+      created_by_username: "admin",
+      updated_by: null,
+      updated_by_username: "admin",
+      created_at: "2026-12-02T08:00:00+05:30",
+      updated_at: "2026-12-02T08:00:00+05:30",
     });
 
     const user = userEvent.setup();
@@ -275,6 +406,8 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
 
     expect(screen.getByTestId("qa-new-order")).toBeInTheDocument();
     expect(await screen.findByText("Sunrise Academy")).toBeInTheDocument();
+    expect(screen.getByTestId("orders-scope-btn")).toHaveTextContent(/Active Orders/i);
+    expect(screen.getByTestId("table-sticky-footer")).toHaveTextContent(/Showing all 1/i);
     expect(screen.getByText("ORD-2001")).toBeInTheDocument();
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("250 left");
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("ID 100");
@@ -295,6 +428,14 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
 
+    // Far-right Details button opens Order Details drawer with item specifications
+    await user.click(screen.getByTestId("view-order-btn-ORD-2001"));
+    expect(await screen.findByTestId("order-detail-drawer")).toBeInTheDocument();
+    expect(screen.getByText("PVC Glossy Card")).toBeInTheDocument();
+    expect(screen.getByText("Double Sided")).toBeInTheDocument();
+    expect(screen.getByText("Rigid Clear Holder")).toBeInTheDocument();
+    await user.click(screen.getByTestId("order-detail-close-btn"));
+
     // Remarks column inline edit works
     await user.click(screen.getByTestId("remarks-btn-ORD-2001"));
     const remarksInput = screen.getByTestId("remarks-input-ORD-2001");
@@ -306,19 +447,21 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       });
     });
 
-    // Item delete opens confirmation modal before calling API
+    // Item delete requires entering the displayed 6-digit PIN before confirming
     await user.click(screen.getByTestId("delete-item-btn-ORD-2001-id_card"));
     expect(await screen.findByTestId("delete-order-item-confirm-dialog")).toBeInTheDocument();
     expect(orderService.deleteOrderItem).not.toHaveBeenCalled();
+    await enterConfirmationPin(user);
     await user.click(screen.getByTestId("confirm-delete-submit-btn"));
     await waitFor(() => {
       expect(orderService.deleteOrderItem).toHaveBeenCalledWith("item-1");
     });
 
-    // Order delete opens confirmation modal before calling API
+    // Order delete requires entering the displayed 6-digit PIN before confirming
     await user.click(screen.getByTestId("delete-order-btn-ORD-2001"));
     expect(await screen.findByTestId("delete-order-confirm-dialog")).toBeInTheDocument();
     expect(orderService.deleteOrder).not.toHaveBeenCalled();
+    await enterConfirmationPin(user);
     await user.click(screen.getByTestId("confirm-delete-submit-btn"));
     await waitFor(() => {
       expect(orderService.deleteOrder).toHaveBeenCalledWith("ord-pending-1");

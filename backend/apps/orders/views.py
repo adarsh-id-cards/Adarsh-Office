@@ -2,7 +2,23 @@
 import uuid
 
 from django.db import transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum, Value
+from django.db.models import (
+    Case,
+    Count,
+    DateField,
+    DateTimeField,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -98,6 +114,12 @@ def build_order_list_queryset() -> QuerySet[Order]:
         )
         .exclude(order__status__in=[OrderStatus.DRAFT, OrderStatus.CANCELLED])
     )
+    undispatched_client_orders = (
+        Order.objects.filter(client_id=OuterRef("client_id"))
+        .exclude(status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
+        .order_by("-order_date", "-created_at")
+    )
+    is_undispatched_expr = ~Q(status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
     return (
         Order.objects.select_related(
             "client",
@@ -130,6 +152,33 @@ def build_order_list_queryset() -> QuerySet[Order]:
             has_active_labour=active_labour_exists,
             has_any_labour=any_labour_exists,
             has_dispatch_ready=dispatch_ready_exists,
+            is_undispatched_group=Case(
+                When(is_undispatched_expr, then=Value(1)),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+            sort_group_date=Case(
+                When(
+                    is_undispatched_expr,
+                    then=Coalesce(
+                        Subquery(undispatched_client_orders.values("order_date")[:1]),
+                        F("order_date"),
+                    ),
+                ),
+                default=F("order_date"),
+                output_field=DateField(),
+            ),
+            sort_group_created_at=Case(
+                When(
+                    is_undispatched_expr,
+                    then=Coalesce(
+                        Subquery(undispatched_client_orders.values("created_at")[:1]),
+                        F("created_at"),
+                    ),
+                ),
+                default=F("created_at"),
+                output_field=DateTimeField(),
+            ),
             replacement_orders_count=Count(
                 "replacement_orders",
                 filter=Q(replacement_orders__order_type=OrderType.REPLACEMENT)
@@ -285,7 +334,14 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
         return queryset.order_by("-has_dispatch_ready", "-order_date", "-created_at")
     if ordering == "dispatch_not_ready":
         return queryset.order_by("has_dispatch_ready", "-order_date", "-created_at")
-    return queryset.order_by("-order_date", "-created_at")
+    return queryset.order_by(
+        "-sort_group_date",
+        "-sort_group_created_at",
+        "-is_undispatched_group",
+        "client_id",
+        "-order_date",
+        "-created_at",
+    )
 
 
 class OrderListCreateAPIView(generics.ListCreateAPIView):

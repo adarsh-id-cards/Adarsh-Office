@@ -32,19 +32,32 @@ export function InfiniteScrollSentinel({
   React.useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasNextPage || isFetchingNextPage) return;
-    if (typeof IntersectionObserver === "undefined") return;
 
-    const scrollParent = el.closest("[data-table-scroll-container='true']") ?? null;
+    const scrollParent =
+      el.closest("[data-table-scroll-container='true']") ??
+      el.parentElement?.previousElementSibling ??
+      null;
+
+    if (scrollParent instanceof HTMLElement) {
+      const checkScrollNearBottom = () => {
+        const remaining =
+          scrollParent.scrollHeight - scrollParent.scrollTop - scrollParent.clientHeight;
+        if (remaining <= 120) {
+          onLoadMore();
+        }
+      };
+      scrollParent.addEventListener("scroll", checkScrollNearBottom, { passive: true });
+      return () => scrollParent.removeEventListener("scroll", checkScrollNearBottom);
+    }
+
+    if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           onLoadMore();
         }
       },
-      {
-        root: scrollParent,
-        rootMargin: "120px",
-      },
+      { rootMargin: "120px" },
     );
 
     observer.observe(el);
@@ -54,7 +67,10 @@ export function InfiniteScrollSentinel({
   if (!hasNextPage && !isFetchingNextPage) {
     if (totalCount !== undefined && loadedCount !== undefined && totalCount > 0) {
       return (
-        <div className="border-t border-slate-100 bg-slate-50/40 px-4 py-2 text-center text-[11.5px] text-slate-400 tabular-nums">
+        <div
+          data-testid="showing-all-footer"
+          className="border-t border-slate-200/80 bg-slate-50/90 px-4 py-2 text-center text-[11.5px] font-medium text-slate-500 tabular-nums"
+        >
           Showing all {loadedCount.toLocaleString("en-IN")}
         </div>
       );
@@ -65,7 +81,8 @@ export function InfiniteScrollSentinel({
   return (
     <div
       ref={sentinelRef}
-      className="flex items-center justify-center border-t border-slate-100 bg-slate-50/40 px-4 py-2.5 text-xs text-slate-500"
+      data-testid="showing-all-footer"
+      className="flex items-center justify-center border-t border-slate-200/80 bg-slate-50/90 px-4 py-2.5 text-xs text-slate-500"
     >
       {isFetchingNextPage ? (
         <Spinner label="Loading more..." />

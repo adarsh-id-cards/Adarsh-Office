@@ -314,26 +314,34 @@ export function OrderCreateForm({
     mutationFn: (optionId: string) => catalogService.deleteOption(optionId),
     onSuccess: (_res, removedId) => {
       void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
-      setCardState((prev) => {
-        if (prev.holder_option === removedId) {
-          return { ...prev, holder_option: null, holder_requirement: "not_required" };
-        }
-        return prev;
-      });
-      setLanyardState((prev) => {
-        if (prev.holder_option === removedId) {
-          return { ...prev, holder_option: null, holder_requirement: "not_required" };
-        }
-        if (prev.hook_option === removedId) {
-          return { ...prev, hook_option: null, hook_requirement: "not_required" };
-        }
-        if (prev.lanyard_size_option === removedId) {
-          const fallbackSize =
-            (catalog?.lanyard_sizes || []).find((s) => s.id !== removedId)?.id || null;
-          return { ...prev, lanyard_size_option: fallbackSize };
-        }
-        return prev;
-      });
+      setCardState((prev) => ({
+        ...prev,
+        ...(prev.card_type_option === removedId ? { card_type_option: null } : {}),
+        ...(prev.holder_option === removedId
+          ? { holder_option: null, holder_requirement: "not_required" as const }
+          : {}),
+        ...(prev.accessory_ids?.includes(removedId)
+          ? { accessory_ids: prev.accessory_ids.filter((id) => id !== removedId) }
+          : {}),
+      }));
+      setLanyardState((prev) => ({
+        ...prev,
+        ...(prev.holder_option === removedId
+          ? { holder_option: null, holder_requirement: "not_required" as const }
+          : {}),
+        ...(prev.hook_option === removedId
+          ? { hook_option: null, hook_requirement: "not_required" as const }
+          : {}),
+        ...(prev.lanyard_size_option === removedId
+          ? {
+              lanyard_size_option:
+                (catalog?.lanyard_sizes || []).find((s) => s.id !== removedId)?.id || null,
+            }
+          : {}),
+        ...(prev.accessory_ids?.includes(removedId)
+          ? { accessory_ids: prev.accessory_ids.filter((id) => id !== removedId) }
+          : {}),
+      }));
       addToast({
         title: "Option Removed",
         description: "Removed from active dropdown choices.",

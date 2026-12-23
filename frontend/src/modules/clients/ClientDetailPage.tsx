@@ -40,6 +40,10 @@ export function ClientDetailPage(): React.ReactElement {
   const [renameError, setRenameError] = React.useState<string | null>(null);
   const [isRemoveOpen, setIsRemoveOpen] = React.useState(false);
   const [removeError, setRemoveError] = React.useState<string | null>(null);
+  const [filteredMeta, setFilteredMeta] = React.useState<{
+    filteredCount: number;
+    hasActiveFilters: boolean;
+  }>({ filteredCount: 0, hasActiveFilters: false });
 
   const {
     data: client,
@@ -225,14 +229,15 @@ export function ClientDetailPage(): React.ReactElement {
         showClientColumn={false}
         showInOfficeSummary
         preselectedClientId={client.id}
+        onFilteredMetaChange={setFilteredMeta}
         testId="client-orders-history-panel"
         tableFooter={
           <InfiniteScrollSentinel
             hasNextPage={Boolean(hasNextPage)}
             isFetchingNextPage={isFetchingNextPage}
             onLoadMore={() => void fetchNextPage()}
-            totalCount={totalOrdersCount}
-            loadedCount={orders.length}
+            totalCount={filteredMeta.hasActiveFilters ? filteredMeta.filteredCount : totalOrdersCount}
+            loadedCount={filteredMeta.hasActiveFilters ? filteredMeta.filteredCount : orders.length}
           />
         }
       />

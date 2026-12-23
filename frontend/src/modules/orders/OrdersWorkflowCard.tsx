@@ -337,6 +337,7 @@ export interface OrdersWorkflowCardProps {
   onOnlyInOfficeRemainingChange?: (next: boolean) => void;
   sortBy?: OrderSortKey;
   onSortChange?: (next: OrderSortKey) => void;
+  onFilteredMetaChange?: (meta: { filteredCount: number; hasActiveFilters: boolean }) => void;
   tableFooter?: React.ReactNode;
   testId?: string;
 }
@@ -370,6 +371,7 @@ export function OrdersWorkflowCard({
   onOnlyInOfficeRemainingChange,
   sortBy,
   onSortChange,
+  onFilteredMetaChange,
   tableFooter,
   testId = "orders-dashboard-panel",
 }: OrdersWorkflowCardProps): React.ReactElement {
@@ -753,6 +755,13 @@ export function OrdersWorkflowCard({
     totalCount !== undefined && (isServerFiltered || !hasActiveFilters)
       ? totalCount
       : filteredOrders.length;
+
+  React.useEffect(() => {
+    onFilteredMetaChange?.({
+      filteredCount: filteredOrders.length,
+      hasActiveFilters,
+    });
+  }, [filteredOrders.length, hasActiveFilters, onFilteredMetaChange]);
 
   return (
     <>

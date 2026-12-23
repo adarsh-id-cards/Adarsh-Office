@@ -436,11 +436,22 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByText("Rigid Clear Holder")).toBeInTheDocument();
     await user.click(screen.getByTestId("order-detail-close-btn"));
 
-    // Remarks column inline edit works
+    // 3-click Items type filter cycles Items -> ID Card Only -> Lanyard Only -> Items
+    const catFilterBtn = screen.getByTestId("filter-item-category-header");
+    expect(catFilterBtn).toHaveTextContent(/Items/i);
+    await user.click(catFilterBtn);
+    expect(catFilterBtn).toHaveTextContent(/ID Card Only/i);
+    await user.click(catFilterBtn);
+    expect(catFilterBtn).toHaveTextContent(/Lanyard Only/i);
+    await user.click(catFilterBtn);
+    expect(catFilterBtn).toHaveTextContent(/Items/i);
+
+    // Remarks column inline edit works with Enter (no Cancel/Save buttons)
     await user.click(screen.getByTestId("remarks-btn-ORD-2001"));
     const remarksInput = screen.getByTestId("remarks-input-ORD-2001");
-    await user.type(remarksInput, "Urgent Monday delivery");
-    await user.click(screen.getByTestId("remarks-save-ORD-2001"));
+    expect(screen.queryByTestId("remarks-save-ORD-2001")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("remarks-cancel-ORD-2001")).not.toBeInTheDocument();
+    await user.type(remarksInput, "Urgent Monday delivery{Enter}");
     await waitFor(() => {
       expect(orderService.updateOrder).toHaveBeenCalledWith("ord-pending-1", {
         notes: "Urgent Monday delivery",

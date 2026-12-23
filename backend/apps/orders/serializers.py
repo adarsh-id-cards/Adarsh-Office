@@ -347,6 +347,11 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
         default=False,
         write_only=True,
     )
+    undo_dispatch = serializers.BooleanField(
+        required=False,
+        default=False,
+        write_only=True,
+    )
 
     class Meta:
         model = OrderItem
@@ -355,6 +360,7 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
             "dispatched_quantity",
             "nil_quantity",
             "make_remaining_nil",
+            "undo_dispatch",
             "notes",
         ]
 
@@ -364,14 +370,27 @@ class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Cannot modify item quantities on a cancelled order.")
 
         make_remaining_nil = bool(attrs.pop("make_remaining_nil", False))
+        undo_dispatch = bool(attrs.pop("undo_dispatch", False))
         dispatched = attrs.get("dispatched_quantity", instance.dispatched_quantity)
         prepared = attrs.get("prepared_quantity", instance.prepared_quantity)
         nil_qty = attrs.get("nil_quantity", instance.nil_quantity)
 
-        if instance.order.status == OrderStatus.DRAFT and (dispatched > 0 or make_remaining_nil or nil_qty > 0):
+        if instance.order.status == OrderStatus.DRAFT and (
+            dispatched > 0 or make_remaining_nil or nil_qty > 0 or undo_dispatch
+        ):
             raise serializers.ValidationError(
                 {"dispatched_quantity": "Cannot dispatch items on a draft order. Confirm the order first."}
             )
+
+        if undo_dispatch:
+            if instance.dispatched_quantity <= 0 and instance.nil_quantity <= 0:
+                raise serializers.ValidationError(
+                    {"undo_dispatch": "This item has no dispatched or nil quantity to undo."}
+                )
+            dispatched = 0
+            nil_qty = 0
+            attrs["dispatched_quantity"] = 0
+            attrs["nil_quantity"] = 0
 
         if prepared < 0:
             raise serializers.ValidationError(

@@ -1,10 +1,22 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Building2, Check, ChevronDown, CreditCard, HardHat, Tag, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  Check,
+  ChevronDown,
+  CreditCard,
+  HardHat,
+  RotateCcw,
+  Tag,
+  X,
+} from "lucide-react";
+import { orderService } from "@/services/orderService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { cn } from "@/lib/utils";
 import type { OrderListItem, OrderListSummaryItem, OrderStageKey } from "@/types/orders";
 import type { MakingLocation } from "@/types/production";
@@ -14,6 +26,7 @@ type PendingUndoAction =
   | { kind: "undo_making" }
   | { kind: "switch_to_office" }
   | { kind: "undo_ready" }
+  | { kind: "undo_dispatch" }
   | null;
 
 interface StageCheckboxRowProps {
@@ -73,67 +86,67 @@ function getStageTriggerButtonClasses(
 ): { button: string; dot: string } {
   if (orderStatus === "cancelled" || stageKey === "cancelled") {
     return {
-      button: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100/80",
-      dot: "bg-red-600",
+      button: "border-red-700 bg-red-600 text-white hover:bg-red-700",
+      dot: "bg-red-100",
     };
   }
   if (stageKey === "draft") {
     return {
-      button: "border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200/70",
-      dot: "bg-slate-400",
+      button: "border-slate-500 bg-slate-600 text-white hover:bg-slate-700",
+      dot: "bg-slate-200",
     };
   }
   if (stageKey === "completed") {
     return {
-      button: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80",
-      dot: "bg-emerald-600",
+      button: "border-emerald-700 bg-emerald-600 text-white hover:bg-emerald-700",
+      dot: "bg-emerald-100",
     };
   }
   if (stageKey === "ready_to_dispatch") {
     return {
-      button: "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100/80",
-      dot: "bg-teal-600",
+      button: "border-teal-700 bg-teal-600 text-white hover:bg-teal-700",
+      dot: "bg-teal-100",
     };
   }
   if (stageKey === "partial_dispatch") {
     return {
-      button: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/80",
-      dot: "bg-amber-600",
+      button: "border-amber-700 bg-amber-600 text-white hover:bg-amber-700",
+      dot: "bg-amber-100",
     };
   }
   if (stageKey === "in_making") {
     if (stageLabel === "At Making") {
       return {
-        button: "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80",
-        dot: "bg-indigo-600",
+        button: "border-indigo-700 bg-indigo-600 text-white hover:bg-indigo-700",
+        dot: "bg-indigo-100",
       };
     }
     if (stageLabel === "Needs Labour" || stageLabel === "Labour Fitting") {
       return {
-        button: "border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100/80",
-        dot: "bg-orange-600",
+        button: "border-orange-700 bg-orange-600 text-white hover:bg-orange-700",
+        dot: "bg-orange-100",
       };
     }
     if (stageLabel && (stageLabel.startsWith("With ") || stageLabel.startsWith("Split"))) {
       return {
-        button: "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100/80",
-        dot: "bg-teal-600",
+        button: "border-teal-800 bg-teal-700 text-white hover:bg-teal-800",
+        dot: "bg-teal-100",
       };
     }
     return {
-      button: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100/80",
-      dot: "bg-violet-600",
+      button: "border-violet-700 bg-violet-600 text-white hover:bg-violet-700",
+      dot: "bg-violet-100",
     };
   }
   if (stageKey === "in_printing") {
     return {
-      button: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100/80",
-      dot: "bg-blue-600",
+      button: "border-blue-700 bg-blue-600 text-white hover:bg-blue-700",
+      dot: "bg-blue-100",
     };
   }
   return {
-    button: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
-    dot: "bg-slate-500",
+    button: "border-slate-700 bg-slate-700 text-white hover:bg-slate-800",
+    dot: "bg-slate-200",
   };
 }
 
@@ -227,6 +240,7 @@ export function OrderStageDropdown({
   const [isOpen, setIsOpen] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = React.useState<PendingUndoAction>(null);
+  const [modalError, setModalError] = React.useState<string | null>(null);
   const [labourCompleteWarning, setLabourCompleteWarning] = React.useState(false);
 
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -296,10 +310,31 @@ export function OrderStageDropdown({
   };
 
   const handleError = (err: unknown) => {
-    setLocalError(
-      err instanceof ApiClientError ? err.message : "Could not update stage. Try again.",
-    );
+    const msg =
+      err instanceof ApiClientError ? err.message : "Could not update stage. Try again.";
+    setLocalError(msg);
+    setModalError(msg);
   };
+
+  const undoDispatchMutation = useMutation({
+    mutationFn: () => orderService.updateOrderItemQuantities(item.id, { undo_dispatch: true }),
+    onSuccess: () => {
+      setLocalError(null);
+      setModalError(null);
+      setPendingUndo(null);
+      setIsOpen(false);
+      invalidateAll();
+      addToast({
+        title: "Dispatch Undone",
+        description: `${order.order_number} · ${item.item_name} restored to Dispatch Ready (${item.ordered_quantity.toLocaleString("en-IN")} in office).`,
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? err.message : "Could not undo dispatch.";
+      setModalError(msg);
+    },
+  });
 
   const printingStatusMutation = useMutation({
     mutationFn: (status: "not_started" | "in_progress" | "completed") =>
@@ -374,14 +409,15 @@ export function OrderStageDropdown({
   const isDispatched =
     item.ordered_quantity > 0 &&
     item.dispatched_quantity + (item.nil_quantity ?? 0) >= item.ordered_quantity;
-  const alreadyDispatchedAny = item.dispatched_quantity > 0;
+  const alreadyDispatchedAny = item.dispatched_quantity > 0 || (item.nil_quantity ?? 0) > 0;
 
   // For Lanyard Fitting: By Labour must first be marked received/complete via Send To Labour drawer;
   // In Office fitting can confirm Ready to Dispatch directly once Assigned.
   const requiresLabourDrawerCompletion =
     isLanyard && isPrintingDone && !isMakingDone && makingLocation === "by_labour";
 
-  const isBusy = printingStatusMutation.isPending || makingMutation.isPending;
+  const isBusy =
+    printingStatusMutation.isPending || makingMutation.isPending || undoDispatchMutation.isPending;
   const canEdit = canManage && order.status !== "cancelled" && order.status !== "draft";
 
   const stageTone = getStageTriggerButtonClasses(
@@ -397,14 +433,14 @@ export function OrderStageDropdown({
         type="button"
         onClick={() => {
           setLocalError(null);
-          setPendingUndo(null);
+          setModalError(null);
           setLabourCompleteWarning(false);
           setIsOpen((prev) => !prev);
         }}
         title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-7 w-[8.25rem] xl:w-[9.25rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-2 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-7 w-[7.5rem] 2xl:w-[8.75rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
         )}
       >
@@ -514,82 +550,6 @@ export function OrderStageDropdown({
                     </div>
                   ) : null}
 
-                  {pendingUndo ? (
-                    <div
-                      data-testid="stage-undo-warning"
-                      role="alert"
-                      className="mb-2 rounded-[5px] border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950"
-                    >
-                      <div className="flex items-start gap-2">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="font-semibold text-amber-950">
-                            {pendingUndo.kind === "undo_printing"
-                              ? "Undo Printing?"
-                              : pendingUndo.kind === "undo_making"
-                                ? isLanyard
-                                  ? "Undo At Fitting?"
-                                  : "Undo Making?"
-                                : pendingUndo.kind === "switch_to_office"
-                                  ? "Switch Fitting to In Office?"
-                                  : "Undo Ready to Dispatch?"}
-                          </p>
-                          <p className="leading-relaxed text-amber-900">
-                            {pendingUndo.kind === "undo_printing"
-                              ? "Moves back 1 step to In Queue and clears active printing progress."
-                              : pendingUndo.kind === "undo_making"
-                                ? isLanyard
-                                  ? "Moves back 1 step to 1. Printing and clears fitting assignment (In Office / By Labour). Any materials already given remain safely on the labourer's general ledger."
-                                  : "Moves back 1 step to 1. Printing and resets card making status."
-                                : pendingUndo.kind === "switch_to_office"
-                                  ? "Clears the By Labour assignment for this item. Any materials already given remain safely on the labourer's general ledger."
-                                  : `Moves back 1 step to ${isLanyard ? "2. At Fitting" : "2. Making"}.`}
-                          </p>
-                          <div className="flex items-center justify-end gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setPendingUndo(null)}
-                              data-testid="stage-undo-cancel-btn"
-                              className="rounded-[4px] border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              data-testid="stage-undo-confirm-btn"
-                              onClick={() => {
-                                if (pendingUndo.kind === "undo_printing") {
-                                  printingStatusMutation.mutate("not_started");
-                                } else if (pendingUndo.kind === "undo_making") {
-                                  printingStatusMutation.mutate("in_progress");
-                                } else if (pendingUndo.kind === "switch_to_office") {
-                                  makingMutation.mutate({
-                                    making_location: "in_office",
-                                    making_labourer: null,
-                                    making_status: "in_progress",
-                                    closeAfter: true,
-                                  });
-                                } else {
-                                  makingMutation.mutate({
-                                    making_location: isLanyard
-                                      ? makingLocation || "in_office"
-                                      : "in_office",
-                                    making_status: "in_progress",
-                                  });
-                                }
-                              }}
-                              className="rounded-[4px] bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-                            >
-                              Confirm Undo
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
                   {/* 1. Printing (Sent to Print) */}
                   <StageCheckboxRow
                     checked={isPrintingStarted}
@@ -609,6 +569,8 @@ export function OrderStageDropdown({
                     testId="stage-check-printing-start"
                     onToggle={() => {
                       if (isPrintingStarted) {
+                        setModalError(null);
+                        setIsOpen(false);
                         setPendingUndo({ kind: "undo_printing" });
                       } else {
                         setPendingUndo(null);
@@ -648,6 +610,8 @@ export function OrderStageDropdown({
                     testId="stage-check-making"
                     onToggle={() => {
                       if (isPrintingDone) {
+                        setModalError(null);
+                        setIsOpen(false);
                         setPendingUndo({ kind: "undo_making" });
                       } else {
                         setPendingUndo(null);
@@ -678,6 +642,8 @@ export function OrderStageDropdown({
                           onClick={() => {
                             if (makingLocation === "by_labour") {
                               setLabourCompleteWarning(false);
+                              setModalError(null);
+                              setIsOpen(false);
                               setPendingUndo({ kind: "switch_to_office" });
                               return;
                             }
@@ -755,7 +721,7 @@ export function OrderStageDropdown({
                             ? "Assign In Office or By Labour first"
                             : isMakingDone
                               ? alreadyDispatchedAny
-                                ? "Dispatched items already recorded"
+                                ? "Undo Dispatch first"
                                 : "Confirmed done — click to undo"
                               : isLanyard
                                 ? "Confirm fitting is done"
@@ -765,6 +731,8 @@ export function OrderStageDropdown({
                     onToggle={() => {
                       if (isMakingDone) {
                         setLabourCompleteWarning(false);
+                        setModalError(null);
+                        setIsOpen(false);
                         setPendingUndo({ kind: "undo_ready" });
                       } else if (requiresLabourDrawerCompletion) {
                         setPendingUndo(null);
@@ -780,9 +748,34 @@ export function OrderStageDropdown({
                     }}
                   />
 
-                  {isDispatched ? (
-                    <div className="mt-1 rounded-[4px] bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
-                      Dispatched in Full
+                  {alreadyDispatchedAny ? (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[5px] border border-slate-200 bg-slate-50 px-2.5 py-2">
+                      <div className="min-w-0 text-[11px]">
+                        <span className="font-semibold text-slate-800">
+                          {isDispatched ? "Dispatched in Full" : `Dispatched ${item.dispatched_quantity} pcs`}
+                        </span>
+                        {(item.nil_quantity ?? 0) > 0 ? (
+                          <span className="block text-[10.5px] text-slate-500">
+                            Nil cleared: {(item.nil_quantity ?? 0).toLocaleString("en-IN")} pcs
+                          </span>
+                        ) : null}
+                      </div>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setModalError(null);
+                            setIsOpen(false);
+                            setPendingUndo({ kind: "undo_dispatch" });
+                          }}
+                          data-testid={`stage-undo-dispatch-btn-${order.order_number}-${item.category}`}
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Undo Dispatch
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -791,6 +784,110 @@ export function OrderStageDropdown({
             document.body,
           )
         : null}
+
+      <ConfirmDeleteDialog
+        open={Boolean(pendingUndo)}
+        onOpenChange={(open) => {
+          if (!open && !isBusy) {
+            setPendingUndo(null);
+            setModalError(null);
+          }
+        }}
+        title={
+          pendingUndo?.kind === "undo_dispatch"
+            ? "Undo Dispatch & Restore to Office"
+            : pendingUndo?.kind === "undo_printing"
+              ? "Undo Printing Step"
+              : pendingUndo?.kind === "undo_making"
+                ? isLanyard
+                  ? "Undo At Fitting Step"
+                  : "Undo Making Step"
+                : pendingUndo?.kind === "switch_to_office"
+                  ? "Switch Fitting to In Office"
+                  : "Undo Ready to Dispatch"
+        }
+        description={
+          pendingUndo?.kind === "undo_dispatch"
+            ? "Reset dispatched and nil quantities back to 0 so all pieces return to Dispatch Ready in office?"
+            : pendingUndo?.kind === "undo_printing"
+              ? "Move this item back 1 step to In Queue?"
+              : pendingUndo?.kind === "undo_making"
+                ? `Move this item back 1 step to 1. Printing${isLanyard ? " and clear its fitting assignment" : ""}?`
+                : pendingUndo?.kind === "switch_to_office"
+                  ? "Switch this lanyard item from By Labour to In Office fitting?"
+                  : `Move this item back 1 step to ${isLanyard ? "2. At Fitting" : "2. Making"}?`
+        }
+        targetName={`${order.order_number} — ${item.item_name} (${order.client_name})`}
+        details={
+          pendingUndo?.kind === "undo_dispatch"
+            ? [
+                {
+                  label: "Currently Dispatched",
+                  value: `${item.dispatched_quantity.toLocaleString("en-IN")} pcs`,
+                },
+                ...((item.nil_quantity ?? 0) > 0
+                  ? [
+                      {
+                        label: "Currently Nil",
+                        value: `${(item.nil_quantity ?? 0).toLocaleString("en-IN")} pcs`,
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Restored In Office",
+                  value: `${item.ordered_quantity.toLocaleString("en-IN")} pcs`,
+                },
+              ]
+            : [
+                { label: "Current Stage", value: stageMeta.label },
+                { label: "Quantity", value: `${item.ordered_quantity.toLocaleString("en-IN")} pcs` },
+              ]
+        }
+        warningNote={
+          pendingUndo?.kind === "undo_dispatch"
+            ? "Restoring dispatch moves this order back to Active Orders (Dispatch Ready) with 0 dispatched and 0 nil."
+            : pendingUndo?.kind === "undo_making" && isLanyard
+              ? "Any raw materials already given to labour will stay safely preserved on the labourer's general ledger."
+              : pendingUndo?.kind === "switch_to_office"
+                ? "The current By Labour assignment will be cleared. Raw materials already given remain safely on the labourer's general ledger."
+                : "Please confirm you want to revert this production stage step."
+        }
+        requirePin={pendingUndo?.kind === "undo_dispatch"}
+        icon="undo"
+        actionTone="warning"
+        confirmLabel={pendingUndo?.kind === "undo_dispatch" ? "Undo Dispatch" : "Confirm Undo"}
+        pendingLabel="Reverting..."
+        isPending={isBusy}
+        errorMessage={modalError}
+        onConfirm={() => {
+          if (!pendingUndo) return;
+          setModalError(null);
+          if (pendingUndo.kind === "undo_dispatch") {
+            undoDispatchMutation.mutate();
+          } else if (pendingUndo.kind === "undo_printing") {
+            printingStatusMutation.mutate("not_started");
+          } else if (pendingUndo.kind === "undo_making") {
+            printingStatusMutation.mutate("in_progress");
+          } else if (pendingUndo.kind === "switch_to_office") {
+            makingMutation.mutate({
+              making_location: "in_office",
+              making_labourer: null,
+              making_status: "in_progress",
+              closeAfter: true,
+            });
+          } else {
+            makingMutation.mutate({
+              making_location: isLanyard ? makingLocation || "in_office" : "in_office",
+              making_status: "in_progress",
+            });
+          }
+        }}
+        testId={
+          pendingUndo?.kind === "undo_dispatch"
+            ? "undo-dispatch-confirm-dialog"
+            : "stage-undo-confirm-dialog"
+        }
+      />
     </>
   );
 }

@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageCheck } from "lucide-react";
+import { PackageCheck, RotateCcw } from "lucide-react";
 import { orderService } from "@/services/orderService";
 import { ApiClientError } from "@/services/apiClient";
 import { useUiShellStore } from "@/hooks/useToastStore";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -26,6 +27,14 @@ export function OrderDispatchDrawer({
 
   const [sendQtyByItemId, setSendQtyByItemId] = React.useState<Record<string, string>>({});
   const [confirmNilItemId, setConfirmNilItemId] = React.useState<string | null>(null);
+  const [undoDispatchItem, setUndoDispatchItem] = React.useState<{
+    id: string;
+    item_name: string;
+    ordered_quantity: number;
+    dispatched_quantity: number;
+    nil_quantity: number;
+  } | null>(null);
+  const [undoDispatchError, setUndoDispatchError] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const { data: order, isLoading } = useQuery({
@@ -117,6 +126,32 @@ export function OrderDispatchDrawer({
     },
   });
 
+  const undoDispatchMutation = useMutation({
+    mutationFn: async (item: { id: string; item_name: string; ordered_quantity: number }) => {
+      await orderService.updateOrderItemQuantities(item.id, { undo_dispatch: true });
+      return item;
+    },
+    onSuccess: (item) => {
+      setUndoDispatchItem(null);
+      setUndoDispatchError(null);
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["production"] });
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+      void queryClient.invalidateQueries({ queryKey: ["labour"] });
+      addToast({
+        title: "Dispatch Undone",
+        description: `${item.item_name} restored to Dispatch Ready (${item.ordered_quantity.toLocaleString("en-IN")} pcs in office).`,
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      setUndoDispatchError(
+        err instanceof ApiClientError ? err.message : "Could not undo dispatch.",
+      );
+    },
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -194,9 +229,47 @@ export function OrderDispatchDrawer({
           <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
             No items on this order are currently waiting to dispatch.
           </div>
+          {order.items
+            .filter((it) => it.dispatched_quantity > 0 || (it.nil_quantity ?? 0) > 0)
+            .map((it) => (
+              <div
+                key={it.id}
+                className="flex items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-white px-3 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">{it.item_name}</p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    Dispatched: {it.dispatched_quantity.toLocaleString("en-IN")}
+                    {(it.nil_quantity ?? 0) > 0
+                      ? ` · Nil: ${(it.nil_quantity ?? 0).toLocaleString("en-IN")}`
+                      : ""}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setUndoDispatchError(null);
+                    setUndoDispatchItem({
+                      id: it.id,
+                      item_name: it.item_name,
+                      ordered_quantity: it.ordered_quantity,
+                      dispatched_quantity: it.dispatched_quantity,
+                      nil_quantity: it.nil_quantity ?? 0,
+                    });
+                  }}
+                  data-testid={`dispatch-drawer-undo-btn-${it.id}`}
+                  className="h-7 gap-1 border-amber-300 bg-amber-50 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Undo Dispatch
+                </Button>
+              </div>
+            ))}
           <div className="flex justify-end">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Cancel
+              Close
             </Button>
           </div>
         </div>
@@ -288,6 +361,34 @@ export function OrderDispatchDrawer({
                           {afterLeft.toLocaleString("en-IN")} pcs
                         </strong>
                       </p>
+
+                      {item.dispatched_quantity > 0 || (item.nil_quantity ?? 0) > 0 ? (
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            disabled={
+                              makeNilMutation.isPending ||
+                              dispatchMutation.isPending ||
+                              undoDispatchMutation.isPending
+                            }
+                            onClick={() => {
+                              setUndoDispatchError(null);
+                              setUndoDispatchItem({
+                                id: item.id,
+                                item_name: item.item_name,
+                                ordered_quantity: item.ordered_quantity,
+                                dispatched_quantity: item.dispatched_quantity,
+                                nil_quantity: item.nil_quantity ?? 0,
+                              });
+                            }}
+                            data-testid={`dispatch-drawer-undo-btn-${item.id}`}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800 hover:underline disabled:opacity-50"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Undo Previous Dispatch ({item.dispatched_quantity.toLocaleString("en-IN")} pcs)
+                          </button>
+                        </div>
+                      ) : null}
 
                       {item.dispatched_quantity > 0 && item.remaining_quantity > 0 ? (
                         <div className="mt-2 rounded-[4px] border border-slate-200/90 bg-white px-2.5 py-2 transition-all duration-150">
@@ -394,6 +495,60 @@ export function OrderDispatchDrawer({
           </div>
         </form>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(undoDispatchItem)}
+        onOpenChange={(open) => {
+          if (!open && !undoDispatchMutation.isPending) {
+            setUndoDispatchItem(null);
+            setUndoDispatchError(null);
+          }
+        }}
+        title="Undo Dispatch & Restore to Office"
+        description="Reset dispatched and nil quantities back to 0 so all ordered pieces return to Dispatch Ready in office?"
+        targetName={
+          undoDispatchItem && order
+            ? `${order.order_number} — ${undoDispatchItem.item_name} (${order.client_name})`
+            : undoDispatchItem?.item_name
+        }
+        details={
+          undoDispatchItem
+            ? [
+                {
+                  label: "Currently Dispatched",
+                  value: `${undoDispatchItem.dispatched_quantity.toLocaleString("en-IN")} pcs`,
+                },
+                ...(undoDispatchItem.nil_quantity > 0
+                  ? [
+                      {
+                        label: "Currently Nil",
+                        value: `${undoDispatchItem.nil_quantity.toLocaleString("en-IN")} pcs`,
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Restored In Office",
+                  value: `${undoDispatchItem.ordered_quantity.toLocaleString("en-IN")} pcs`,
+                },
+              ]
+            : undefined
+        }
+        warningNote="Restoring dispatch puts all ordered pieces back as Dispatch Ready in office and moves completed orders back to Active Orders."
+        requirePin
+        icon="undo"
+        actionTone="warning"
+        confirmLabel="Undo Dispatch"
+        pendingLabel="Reverting..."
+        isPending={undoDispatchMutation.isPending}
+        errorMessage={undoDispatchError}
+        onConfirm={() => {
+          if (undoDispatchItem) {
+            setUndoDispatchError(null);
+            undoDispatchMutation.mutate(undoDispatchItem);
+          }
+        }}
+        testId="dispatch-undo-confirm-dialog"
+      />
     </Drawer>
   );
 }

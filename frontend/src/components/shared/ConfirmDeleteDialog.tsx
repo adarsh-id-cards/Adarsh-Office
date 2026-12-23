@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, KeyRound, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, KeyRound, RotateCcw, Trash2 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,9 @@ export interface ConfirmDeleteDialogProps {
   warningNote?: string;
   confirmLabel?: string;
   pendingLabel?: string;
+  requirePin?: boolean;
+  icon?: "delete" | "undo";
+  actionTone?: "destructive" | "warning" | "primary";
   isPending?: boolean;
   errorMessage?: string | null;
   onConfirm: () => void;
@@ -29,39 +32,38 @@ function generateSixDigitPin(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-export function ConfirmDeleteDialog({
-  open,
+function ConfirmDeleteBody({
   onOpenChange,
-  title,
   description,
   targetName,
   details,
   warningNote,
   confirmLabel = "Delete",
   pendingLabel = "Deleting...",
+  requirePin = true,
+  icon = "delete",
+  actionTone = "destructive",
   isPending = false,
   errorMessage = null,
   onConfirm,
   testId = "confirm-delete-dialog",
-}: ConfirmDeleteDialogProps): React.ReactElement | null {
-  const [expectedPin, setExpectedPin] = React.useState<string>(() => generateSixDigitPin());
+}: Omit<ConfirmDeleteDialogProps, "open" | "title">): React.ReactElement {
+  const [expectedPin] = React.useState<string>(() => generateSixDigitPin());
   const [pinDigits, setPinDigits] = React.useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = React.useRef<Array<HTMLInputElement | null>>([]);
 
   React.useEffect(() => {
-    if (!open) return;
-    setExpectedPin(generateSixDigitPin());
-    setPinDigits(["", "", "", "", "", ""]);
+    if (!requirePin) return;
     const timer = window.setTimeout(() => {
       inputRefs.current[0]?.focus();
     }, 30);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [requirePin]);
 
   const enteredPin = pinDigits.join("");
   const isComplete = enteredPin.length === 6;
-  const isPinMatched = isComplete && enteredPin === expectedPin;
-  const isPinMismatch = isComplete && enteredPin !== expectedPin;
+  const isPinMatched = !requirePin || (isComplete && enteredPin === expectedPin);
+  const isPinMismatch = requirePin && isComplete && enteredPin !== expectedPin;
 
   const handleDigitChange = (index: number, rawValue: string) => {
     const cleaned = rawValue.replace(/\D/g, "");
@@ -139,58 +141,61 @@ export function ConfirmDeleteDialog({
   };
 
   const effectiveWarning =
-    warningNote || "This deletion is permanent and cannot be undone. Double-check before confirming.";
+    warningNote || "This action cannot be undone without re-entering data. Please verify before confirming.";
+
+  const headerToneClass =
+    actionTone === "warning"
+      ? "bg-amber-100 text-amber-700"
+      : actionTone === "primary"
+        ? "bg-blue-100 text-blue-700"
+        : "bg-red-100 text-red-600";
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!isPending) onOpenChange(next);
-      }}
-      title={title}
-      size="sm"
-      preventClose={isPending}
-    >
-      <div className="space-y-3.5" data-testid={testId}>
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+    <div className="space-y-3.5" data-testid={testId}>
+      <div className="flex items-start gap-3">
+        <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", headerToneClass)}>
+          {icon === "undo" ? (
+            <RotateCcw className="h-4.5 w-4.5" />
+          ) : (
             <AlertTriangle className="h-4.5 w-4.5" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-[0.8125rem] leading-relaxed text-slate-700">{description}</p>
-            {targetName ? (
-              <p className="text-[0.8125rem] font-semibold text-slate-900 break-words">
-                {targetName}
-              </p>
-            ) : null}
-          </div>
+          )}
         </div>
-
-        {details && details.length > 0 ? (
-          <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
-            <dl className="space-y-1">
-              {details.map((row) => (
-                <div key={row.label} className="flex items-start justify-between gap-3">
-                  <dt className="shrink-0 font-medium text-slate-500">{row.label}</dt>
-                  <dd className="min-w-0 text-right font-semibold text-slate-800 break-words">
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ) : null}
-
-        <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-900">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-          <span className="leading-relaxed">{effectiveWarning}</span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-[0.8125rem] leading-relaxed text-slate-700">{description}</p>
+          {targetName ? (
+            <p className="text-[0.8125rem] font-semibold text-slate-900 break-words">
+              {targetName}
+            </p>
+          ) : null}
         </div>
+      </div>
 
+      {details && details.length > 0 ? (
+        <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
+          <dl className="space-y-1">
+            {details.map((row) => (
+              <div key={row.label} className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 font-medium text-slate-500">{row.label}</dt>
+                <dd className="min-w-0 text-right font-semibold text-slate-800 break-words">
+                  {row.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+
+      <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-900">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+        <span className="leading-relaxed">{effectiveWarning}</span>
+      </div>
+
+      {requirePin ? (
         <div className="rounded-[6px] border border-slate-200 bg-slate-50/70 px-3 py-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
               <KeyRound className="h-3.5 w-3.5 text-red-600" />
-              Enter 6-digit PIN to delete
+              Enter 6-digit PIN to confirm
             </span>
             <span
               data-testid="confirm-delete-pin-display"
@@ -246,7 +251,7 @@ export function ConfirmDeleteDialog({
           {isPinMatched ? (
             <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              PIN verified. You can now confirm deletion.
+              PIN verified. Ready to continue.
             </p>
           ) : isPinMismatch ? (
             <p className="text-[11px] font-medium text-red-600">
@@ -258,41 +263,77 @@ export function ConfirmDeleteDialog({
             </p>
           )}
         </div>
+      ) : null}
 
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-          >
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-            <span className="leading-relaxed">{errorMessage}</span>
-          </div>
-        ) : null}
-
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-            data-testid="confirm-delete-cancel-btn"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={onConfirm}
-            disabled={isPending || !isPinMatched}
-            data-testid="confirm-delete-submit-btn"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {isPending ? pendingLabel : confirmLabel}
-          </Button>
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+          <span className="leading-relaxed">{errorMessage}</span>
         </div>
+      ) : null}
+
+      <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onOpenChange(false)}
+          disabled={isPending}
+          data-testid="confirm-delete-cancel-btn"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant={actionTone === "destructive" ? "destructive" : "default"}
+          size="sm"
+          onClick={onConfirm}
+          disabled={isPending || !isPinMatched}
+          data-testid="confirm-delete-submit-btn"
+          className={cn(
+            actionTone === "warning" &&
+              "bg-amber-600 text-white hover:bg-amber-700 focus-visible:ring-amber-600",
+          )}
+        >
+          {icon === "undo" ? (
+            <RotateCcw className="h-3.5 w-3.5" />
+          ) : (
+            <Trash2 className="h-3.5 w-3.5" />
+          )}
+          {isPending ? pendingLabel : confirmLabel}
+        </Button>
       </div>
+    </div>
+  );
+}
+
+export function ConfirmDeleteDialog({
+  open,
+  onOpenChange,
+  title,
+  isPending = false,
+  ...bodyProps
+}: ConfirmDeleteDialogProps): React.ReactElement | null {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPending) onOpenChange(next);
+      }}
+      title={title}
+      size="sm"
+      preventClose={isPending}
+    >
+      {open ? (
+        <ConfirmDeleteBody
+          onOpenChange={onOpenChange}
+          isPending={isPending}
+          {...bodyProps}
+        />
+      ) : null}
     </Dialog>
   );
 }

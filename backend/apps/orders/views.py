@@ -32,7 +32,7 @@ from apps.accounts.permissions import HasModulePermission
 from apps.audit_logs.services import record_audit_log
 from apps.clients.models import Client
 
-from .models import Order, OrderItem, OrderStatus, OrderStatusHistory, OrderType
+from .models import ItemCategory, Order, OrderItem, OrderStatus, OrderStatusHistory, OrderType
 from .serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
@@ -298,6 +298,12 @@ def filter_orders_queryset(queryset: QuerySet[Order], request: Request) -> Query
     audience_type = (params.get("audience_type") or "").strip()
     if audience_type:
         queryset = queryset.filter(audience_type=audience_type)
+
+    category = (params.get("category") or "").strip()
+    if category:
+        if category not in {ItemCategory.ID_CARD, ItemCategory.LANYARD}:
+            raise DRFValidationError({"category": "Invalid item category filter."})
+        queryset = queryset.filter(items__category=category).distinct()
 
     date_from = (params.get("date_from") or "").strip()
     if date_from:
@@ -591,6 +597,7 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
         )
         Order.objects.select_for_update().filter(pk=item.order_id).first()
         prev_nil = item.nil_quantity
+        prev_dispatched = item.dispatched_quantity
         serializer = self.get_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -599,13 +606,19 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
             sync_order_status_after_item_dispatch(item=item, actor=request.user)
 
         made_nil = item.nil_quantity > prev_nil
+        undid_dispatch = item.dispatched_quantity < prev_dispatched or item.nil_quantity < prev_nil
         action_code = (
-            "ORDER_ITEM_REMAINING_MADE_NIL"
+            "ORDER_ITEM_DISPATCH_UNDONE"
+            if undid_dispatch
+            else "ORDER_ITEM_REMAINING_MADE_NIL"
             if made_nil
             else "ORDER_ITEM_QUANTITIES_UPDATED"
         )
         summary_msg = (
-            f"Marked remaining {item.nil_quantity - prev_nil} pcs nil on '{item.item_name}' "
+            f"Undid dispatch on '{item.item_name}' ({item.order.order_number}): "
+            f"restored {prev_dispatched} dispatched and {prev_nil} nil pcs back to office."
+            if undid_dispatch
+            else f"Marked remaining {item.nil_quantity - prev_nil} pcs nil on '{item.item_name}' "
             f"({item.order.order_number}): dispatched={item.dispatched_quantity}, nil={item.nil_quantity}."
             if made_nil
             else f"Updated quantities on '{item.item_name}' ({item.order.order_number}): "

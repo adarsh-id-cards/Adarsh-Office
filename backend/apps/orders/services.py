@@ -623,20 +623,33 @@ def sync_order_status_after_item_dispatch(
     item: OrderItem,
     actor: Any = None,
 ) -> None:
-    """Synchronize item status and parent order lifecycle status when dispatched_quantity changes."""
+    """Synchronize item status and parent order lifecycle status when dispatched/nil quantity changes."""
     order = Order.objects.select_for_update().get(pk=item.order_id)
     if order.status in {OrderStatus.DRAFT, OrderStatus.CANCELLED}:
         return
 
+    item_job = getattr(item, "production_job", None)
+    is_item_prod_done = bool(item_job is not None and item_job.is_production_completed)
+    is_item_prod_started = bool(
+        item_job is not None
+        and (
+            item_job.printing_status != "not_started"
+            or item_job.making_status != "not_started"
+            or item_job.assembly_status not in {"not_applicable", "not_ready"}
+        )
+    )
+
     new_item_status = item.status
     if item.dispatched_quantity + item.nil_quantity >= item.ordered_quantity:
         new_item_status = OrderItemStatus.COMPLETED
-    elif item.dispatched_quantity > 0 and item.status in {
-        OrderItemStatus.PENDING,
-        OrderItemStatus.CONFIRMED,
-        OrderItemStatus.IN_PROGRESS,
-    }:
+    elif item.dispatched_quantity > 0:
         new_item_status = OrderItemStatus.PARTIALLY_COMPLETED
+    elif is_item_prod_done:
+        new_item_status = OrderItemStatus.COMPLETED
+    elif is_item_prod_started:
+        new_item_status = OrderItemStatus.IN_PROGRESS
+    else:
+        new_item_status = OrderItemStatus.CONFIRMED
 
     if new_item_status != item.status:
         item.status = new_item_status
@@ -654,29 +667,31 @@ def sync_order_status_after_item_dispatch(
         getattr(it, "production_job", None) is None or it.production_job.is_production_completed
         for it in all_items
     )
+    any_prod_completed = any(
+        getattr(it, "production_job", None) is not None and it.production_job.is_production_completed
+        for it in all_items
+    )
+    any_prod_started = any(
+        getattr(it, "production_job", None) is not None
+        and (
+            it.production_job.printing_status != "not_started"
+            or it.production_job.making_status != "not_started"
+            or it.production_job.assembly_status not in {"not_applicable", "not_ready"}
+        )
+        for it in all_items
+    )
 
     previous_status = order.status
     target_status = previous_status
 
     if all_dispatched and all_prod_completed:
         target_status = OrderStatus.COMPLETED
-    elif all_dispatched and previous_status in {
-        OrderStatus.CONFIRMED,
-        OrderStatus.IN_PROGRESS,
-        OrderStatus.PARTIALLY_COMPLETED,
-    }:
-        # If dispatched directly without production tracking, only mark completed when all items dispatched
-        any_prod_job_incomplete = any(
-            getattr(it, "production_job", None) is not None
-            and not it.production_job.is_production_completed
-            for it in all_items
-        )
-        if not any_prod_job_incomplete:
-            target_status = OrderStatus.COMPLETED
-        elif previous_status in {OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS}:
-            target_status = OrderStatus.PARTIALLY_COMPLETED
-    elif any_dispatched and previous_status in {OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS}:
+    elif any_dispatched or any_prod_completed:
         target_status = OrderStatus.PARTIALLY_COMPLETED
+    elif any_prod_started:
+        target_status = OrderStatus.IN_PROGRESS
+    else:
+        target_status = OrderStatus.CONFIRMED
 
     if target_status != previous_status:
         auth_actor = actor if getattr(actor, "is_authenticated", False) else None
@@ -692,6 +707,8 @@ def sync_order_status_after_item_dispatch(
             reason=(
                 "All order items completed and dispatched."
                 if target_status == OrderStatus.COMPLETED
+                else "Reverted dispatch quantities and restored active status."
+                if previous_status == OrderStatus.COMPLETED
                 else "Updated from item dispatch progress."
             ),
         )

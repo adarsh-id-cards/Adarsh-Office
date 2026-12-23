@@ -1656,3 +1656,90 @@ class TestOrdersAndReplacements:
             str(a_old_undisp.id),
             str(a_dispatched.id),
         ]
+
+    def test_undo_dispatch_restores_active_dispatch_ready_and_category_filter(self) -> None:
+        """Undoing dispatch/nil restores item & order out of Completed back to Dispatch Ready."""
+        order_url = reverse("v1:order-list-create")
+        card_only = self.api.post(
+            order_url,
+            {
+                "client_name": "Cards Only Client",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "ID Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 40,
+                        "card_orientation": "vertical",
+                        "card_printing": "single_sided",
+                    }
+                ],
+            },
+            format="json",
+        ).json()
+        lanyard_only = self.api.post(
+            order_url,
+            {
+                "client_name": "Lanyard Undo Client",
+                "status": "confirmed",
+                "items": [
+                    {
+                        "item_name": "Lanyards",
+                        "category": "lanyard",
+                        "ordered_quantity": 80,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                    }
+                ],
+            },
+            format="json",
+        ).json()
+
+        # Verify backend category filter separates id_card vs lanyard orders cleanly
+        id_only_res = self.api.get(order_url, {"category": "id_card"}).json()["results"]
+        lan_only_res = self.api.get(order_url, {"category": "lanyard"}).json()["results"]
+        assert any(o["id"] == card_only["id"] for o in id_only_res)
+        assert all(o["id"] != lanyard_only["id"] for o in id_only_res)
+        assert any(o["id"] == lanyard_only["id"] for o in lan_only_res)
+        assert all(o["id"] != card_only["id"] for o in lan_only_res)
+
+        lan_item = lanyard_only["items"][0]
+        lan_job_id = lan_item["production_job"]["id"]
+        self.api.post(
+            f"/api/v1/production/jobs/{lan_job_id}/printing/status/",
+            {"printing_status": "in_progress"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{lan_job_id}/printing/status/",
+            {"printing_status": "completed"},
+            format="json",
+        )
+        self.api.post(
+            f"/api/v1/production/jobs/{lan_job_id}/making/",
+            {"making_location": "in_office", "making_status": "completed"},
+            format="json",
+        )
+
+        # Partial dispatch + Make It Nil completes the order
+        item_url = reverse("v1:order-item-update", kwargs={"pk": lan_item["id"]})
+        self.api.patch(item_url, {"dispatched_quantity": 50}, format="json")
+        nil_res = self.api.patch(item_url, {"make_remaining_nil": True}, format="json")
+        assert nil_res.status_code == status.HTTP_200_OK
+        assert nil_res.json()["nil_quantity"] == 30
+
+        detail_url = reverse("v1:order-detail", kwargs={"pk": lanyard_only["id"]})
+        assert self.api.get(detail_url).json()["status"] == OrderStatus.COMPLETED
+
+        # Undo Dispatch restores dispatched=0, nil=0, remaining=80, stage=ready_to_dispatch
+        undo_res = self.api.patch(item_url, {"undo_dispatch": True}, format="json")
+        assert undo_res.status_code == status.HTTP_200_OK
+        assert undo_res.json()["dispatched_quantity"] == 0
+        assert undo_res.json()["nil_quantity"] == 0
+        assert undo_res.json()["remaining_quantity"] == 80
+
+        restored_detail = self.api.get(detail_url).json()
+        assert restored_detail["status"] != OrderStatus.COMPLETED
+        assert restored_detail["stage_key"] == "ready_to_dispatch"
+
+        active_res = self.api.get(order_url, {"status": "active"}).json()["results"]
+        assert any(o["id"] == lanyard_only["id"] for o in active_res)

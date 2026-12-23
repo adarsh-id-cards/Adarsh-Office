@@ -3,16 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[0.71875rem] font-medium leading-tight whitespace-nowrap ring-1 ring-inset",
+  "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[0.71875rem] font-semibold leading-tight whitespace-nowrap ring-1 ring-inset",
   {
     variants: {
       variant: {
-        default: "bg-blue-50/90 text-blue-700 ring-blue-600/20",
-        info: "bg-blue-50/90 text-blue-700 ring-blue-600/20",
-        neutral: "bg-slate-100 text-slate-600 ring-slate-500/15",
-        success: "bg-emerald-50/90 text-emerald-700 ring-emerald-600/20",
-        warning: "bg-amber-50/90 text-amber-800 ring-amber-600/20",
-        destructive: "bg-red-50/90 text-red-700 ring-red-600/20",
+        default: "bg-blue-600 text-white ring-blue-700",
+        info: "bg-blue-600 text-white ring-blue-700",
+        neutral: "bg-slate-700 text-white ring-slate-800",
+        success: "bg-emerald-600 text-white ring-emerald-700",
+        warning: "bg-amber-600 text-white ring-amber-700",
+        destructive: "bg-red-600 text-white ring-red-700",
       },
     },
     defaultVariants: {
@@ -22,12 +22,12 @@ const badgeVariants = cva(
 );
 
 const dotColors: Record<NonNullable<VariantProps<typeof badgeVariants>["variant"]>, string> = {
-  default: "bg-blue-600",
-  info: "bg-blue-600",
-  neutral: "bg-slate-400",
-  success: "bg-emerald-500",
-  warning: "bg-amber-500",
-  destructive: "bg-red-500",
+  default: "bg-blue-100",
+  info: "bg-blue-100",
+  neutral: "bg-slate-200",
+  success: "bg-emerald-100",
+  warning: "bg-amber-100",
+  destructive: "bg-red-100",
 };
 
 export interface BadgeProps

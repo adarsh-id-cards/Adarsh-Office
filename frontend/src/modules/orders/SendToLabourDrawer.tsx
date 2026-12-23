@@ -769,6 +769,11 @@ export function SendToLabourDrawer({
   const [newLabourName, setNewLabourName] = React.useState("");
   const [newLabourPhone, setNewLabourPhone] = React.useState("");
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [pendingWorkerUndo, setPendingWorkerUndo] = React.useState<{
+    assignmentId: string | null;
+    labourerId: string;
+    labourerName: string;
+  } | null>(null);
   const initializedKeyRef = React.useRef<string>("");
 
   const { data: order, isLoading: isOrderLoading } = useQuery({
@@ -1057,6 +1062,7 @@ export function SendToLabourDrawer({
           variant: "success",
         });
       } else {
+        setPendingWorkerUndo(null);
         addToast({
           title: `${vars.labourerName} Reopened`,
           description: "Marked in fitting again.",
@@ -1172,11 +1178,10 @@ export function SendToLabourDrawer({
                 variant="outline"
                 disabled={workerStatusMutation.isPending}
                 onClick={() =>
-                  workerStatusMutation.mutate({
+                  setPendingWorkerUndo({
                     assignmentId: selectedTab.assignmentId,
                     labourerId: selectedTab.labourerId,
                     labourerName: selectedTab.name,
-                    targetStatus: "in_progress",
                   })
                 }
                 data-testid={`undo-worker-done-btn-${selectedTab.labourerId}`}
@@ -1227,11 +1232,10 @@ export function SendToLabourDrawer({
               variant="outline"
               disabled={workerStatusMutation.isPending}
               onClick={() =>
-                workerStatusMutation.mutate({
+                setPendingWorkerUndo({
                   assignmentId: selectedTab.assignmentId,
                   labourerId: selectedTab.labourerId,
                   labourerName: selectedTab.name,
-                  targetStatus: "in_progress",
                 })
               }
               data-testid="undo-fitting-done-btn"
@@ -1633,6 +1637,49 @@ export function SendToLabourDrawer({
           )}
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(pendingWorkerUndo)}
+        onOpenChange={(open) => {
+          if (!open && !workerStatusMutation.isPending) {
+            setPendingWorkerUndo(null);
+          }
+        }}
+        title="Undo Fitting Received?"
+        description={
+          pendingWorkerUndo
+            ? `Reopen fitting work for ${pendingWorkerUndo.labourerName} and move this item out of Dispatch Ready?`
+            : "Reopen fitting work?"
+        }
+        targetName={
+          order
+            ? `${order.order_number} — ${lanyardItem?.item_name || "Lanyards"} (${order.client_name})`
+            : undefined
+        }
+        details={
+          pendingWorkerUndo
+            ? [{ label: "Labourer", value: pendingWorkerUndo.labourerName }]
+            : undefined
+        }
+        warningNote="Materials already given on this worker's ledger will remain untouched. You can mark it received again once ready."
+        requirePin={false}
+        icon="undo"
+        actionTone="warning"
+        confirmLabel="Confirm Undo"
+        pendingLabel="Reopening..."
+        isPending={workerStatusMutation.isPending}
+        onConfirm={() => {
+          if (pendingWorkerUndo) {
+            workerStatusMutation.mutate({
+              assignmentId: pendingWorkerUndo.assignmentId,
+              labourerId: pendingWorkerUndo.labourerId,
+              labourerName: pendingWorkerUndo.labourerName,
+              targetStatus: "in_progress",
+            });
+          }
+        }}
+        testId="labour-undo-confirm-dialog"
+      />
     </Drawer>
   );
 }

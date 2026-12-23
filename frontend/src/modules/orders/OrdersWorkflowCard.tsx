@@ -13,13 +13,13 @@ import {
   Eye,
   FilePlus2,
   FileSpreadsheet,
+  Filter,
   HardHat,
   PackageCheck,
   Pencil,
   Tag,
   Trash2,
   UserCheck,
-  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
@@ -51,18 +51,18 @@ function getAudienceBadgeStyle(audience?: OrderAudience): { label: string; badge
   if (audience === "staff") {
     return {
       label: "Staff",
-      badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+      badgeClass: "border-amber-700 bg-amber-600 text-white",
     };
   }
   if (audience === "other") {
     return {
       label: "Others",
-      badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
+      badgeClass: "border-slate-700 bg-slate-600 text-white",
     };
   }
   return {
     label: "Students",
-    badgeClass: "border-sky-200 bg-sky-50 text-sky-800",
+    badgeClass: "border-sky-700 bg-sky-600 text-white",
   };
 }
 
@@ -179,6 +179,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(order.notes || "");
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const cancelledByEscRef = React.useRef(false);
 
   React.useEffect(() => {
     if (!isEditing) {
@@ -188,6 +189,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
 
   React.useEffect(() => {
     if (isEditing && textareaRef.current) {
+      cancelledByEscRef.current = false;
       textareaRef.current.focus();
       const len = textareaRef.current.value.length;
       textareaRef.current.setSelectionRange(len, len);
@@ -229,7 +231,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
   if (isEditing && editable) {
     return (
       <div
-        className="min-w-[7rem] max-w-[12rem] xl:max-w-[14rem] space-y-1"
+        className="min-w-[7rem] max-w-[12rem] xl:max-w-[14rem]"
         onClick={(e) => e.stopPropagation()}
       >
         <textarea
@@ -238,45 +240,30 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
           value={draft}
           disabled={saveMutation.isPending}
           onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            if (cancelledByEscRef.current) {
+              cancelledByEscRef.current = false;
+              return;
+            }
+            handleSave();
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               handleSave();
             } else if (e.key === "Escape") {
               e.preventDefault();
+              cancelledByEscRef.current = true;
               setDraft(order.notes || "");
               setIsEditing(false);
             }
           }}
-          placeholder="Add remarks..."
+          placeholder="Press Enter to save..."
+          title="Press Enter to save, Esc to cancel"
           aria-label={`Remarks for ${order.order_number}`}
           data-testid={`remarks-input-${order.order_number}`}
-          className="w-full resize-none rounded-[4px] border border-blue-400 bg-white px-2 py-1 text-xs leading-snug text-slate-900 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-600"
+          className="w-full resize-none rounded-[4px] border border-blue-500 bg-white px-2 py-1 text-xs leading-snug text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/30"
         />
-        <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            disabled={saveMutation.isPending}
-            onClick={() => {
-              setDraft(order.notes || "");
-              setIsEditing(false);
-            }}
-            className="inline-flex h-6 items-center gap-0.5 rounded-[3px] border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
-            data-testid={`remarks-cancel-${order.order_number}`}
-          >
-            <X className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            disabled={saveMutation.isPending}
-            onClick={handleSave}
-            className="inline-flex h-6 items-center gap-0.5 rounded-[3px] bg-blue-600 px-2 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            data-testid={`remarks-save-${order.order_number}`}
-          >
-            <Check className="h-3 w-3" />
-            Save
-          </button>
-        </div>
       </div>
     );
   }
@@ -285,7 +272,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
 
   if (!editable) {
     return (
-      <div className="min-w-[5.5rem] max-w-[10.5rem] xl:max-w-[13.5rem] whitespace-normal break-words text-xs leading-snug text-slate-600">
+      <div className="min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] whitespace-normal break-words text-xs leading-snug text-slate-600">
         {trimmedNotes || <span className="text-slate-300">—</span>}
       </div>
     );
@@ -302,7 +289,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
       data-testid={`remarks-btn-${order.order_number}`}
       title={trimmedNotes ? `${trimmedNotes} (click to edit)` : "Click to add remarks"}
       className={cn(
-        "group flex w-full min-w-[5.5rem] max-w-[10.5rem] xl:max-w-[13.5rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1.5 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-200 hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-200 hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
         trimmedNotes ? "text-slate-700" : "text-slate-400",
       )}
     >
@@ -315,6 +302,7 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
 }
 
 export type OrderScopeFilter = "all" | "active" | "completed";
+export type ItemCategoryFilter = "all" | "id_card" | "lanyard";
 
 export interface OrdersWorkflowCardProps {
   title?: string;
@@ -343,6 +331,8 @@ export interface OrdersWorkflowCardProps {
   onStageFilterChange?: (value: string) => void;
   audienceFilter?: OrderAudience | "all";
   onAudienceFilterChange?: (value: OrderAudience | "all") => void;
+  itemCategoryFilter?: ItemCategoryFilter;
+  onItemCategoryFilterChange?: (value: ItemCategoryFilter) => void;
   onlyInOfficeRemaining?: boolean;
   onOnlyInOfficeRemainingChange?: (next: boolean) => void;
   sortBy?: OrderSortKey;
@@ -374,6 +364,8 @@ export function OrdersWorkflowCard({
   onStageFilterChange,
   audienceFilter,
   onAudienceFilterChange,
+  itemCategoryFilter,
+  onItemCategoryFilterChange,
   onlyInOfficeRemaining,
   onOnlyInOfficeRemainingChange,
   sortBy,
@@ -392,6 +384,8 @@ export function OrdersWorkflowCard({
   const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>(defaultScope);
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
   const [internalAudienceFilter, setInternalAudienceFilter] = React.useState<OrderAudience | "all">("all");
+  const [internalItemCategoryFilter, setInternalItemCategoryFilter] =
+    React.useState<ItemCategoryFilter>("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
   const [internalSortBy, setInternalSortBy] = React.useState<OrderSortKey>("order_desc");
   const [isScopeMenuOpen, setIsScopeMenuOpen] = React.useState(false);
@@ -473,6 +467,8 @@ export function OrdersWorkflowCard({
   const effectiveStageFilter = stageFilter !== undefined ? stageFilter : internalStageFilter;
   const effectiveAudienceFilter: OrderAudience | "all" =
     audienceFilter !== undefined ? audienceFilter : internalAudienceFilter;
+  const effectiveItemCategoryFilter: ItemCategoryFilter =
+    itemCategoryFilter !== undefined ? itemCategoryFilter : internalItemCategoryFilter;
   const effectiveOnlyInOffice =
     onlyInOfficeRemaining !== undefined ? onlyInOfficeRemaining : internalOnlyInOffice;
   const effectiveSortBy: OrderSortKey = sortBy !== undefined ? sortBy : internalSortBy;
@@ -527,6 +523,20 @@ export function OrdersWorkflowCard({
     }
   };
 
+  const cycleItemCategoryFilter = () => {
+    const next: ItemCategoryFilter =
+      effectiveItemCategoryFilter === "all"
+        ? "id_card"
+        : effectiveItemCategoryFilter === "id_card"
+          ? "lanyard"
+          : "all";
+    if (onItemCategoryFilterChange) {
+      onItemCategoryFilterChange(next);
+    } else {
+      setInternalItemCategoryFilter(next);
+    }
+  };
+
   const toggleOnlyInOffice = () => {
     const next = !effectiveOnlyInOffice;
     if (onOnlyInOfficeRemainingChange) {
@@ -556,6 +566,11 @@ export function OrdersWorkflowCard({
     setScopeValue(defaultScope);
     setStageFilterValue("all");
     setAudienceFilterValue("all");
+    if (onItemCategoryFilterChange) {
+      onItemCategoryFilterChange("all");
+    } else {
+      setInternalItemCategoryFilter("all");
+    }
     if (onOnlyInOfficeRemainingChange) {
       onOnlyInOfficeRemainingChange(false);
     } else {
@@ -568,6 +583,7 @@ export function OrdersWorkflowCard({
     effectiveSearch.trim().length > 0 ||
     effectiveStageFilter !== "all" ||
     effectiveAudienceFilter !== "all" ||
+    effectiveItemCategoryFilter !== "all" ||
     effectiveOnlyInOffice;
 
   const scopeCounts = React.useMemo(() => {
@@ -615,6 +631,12 @@ export function OrdersWorkflowCard({
       }
       if (effectiveAudienceFilter !== "all") {
         if ((order.audience_type || "student") !== effectiveAudienceFilter) return false;
+      }
+      if (effectiveItemCategoryFilter !== "all") {
+        const hasCat = (order.items_summary || []).some(
+          (it) => it.category === effectiveItemCategoryFilter,
+        );
+        if (!hasCat) return false;
       }
       if (effectiveStageFilter === "active") {
         if (isCompletedOrder || order.status === "cancelled") return false;
@@ -712,6 +734,7 @@ export function OrdersWorkflowCard({
     effectiveScope,
     effectiveStageFilter,
     effectiveAudienceFilter,
+    effectiveItemCategoryFilter,
     effectiveOnlyInOffice,
     effectiveSortBy,
     showClientColumn,
@@ -1010,7 +1033,31 @@ export function OrdersWorkflowCard({
                   {showClientColumn ? (
                     <TableHead className="px-1.5 xl:px-2">Client</TableHead>
                   ) : null}
-                  <TableHead className="hidden px-1.5 md:table-cell xl:px-2">Items</TableHead>
+                  <TableHead className="hidden px-1.5 md:table-cell xl:px-2">
+                    <button
+                      type="button"
+                      onClick={cycleItemCategoryFilter}
+                      title="Click to cycle item type: All / Combined -> ID Card Only -> Lanyard Only"
+                      data-testid="filter-item-category-header"
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        effectiveItemCategoryFilter === "id_card"
+                          ? "bg-sky-600 text-white"
+                          : effectiveItemCategoryFilter === "lanyard"
+                            ? "bg-violet-600 text-white"
+                            : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
+                      )}
+                    >
+                      <Filter className="h-3 w-3 shrink-0" />
+                      <span>
+                        {effectiveItemCategoryFilter === "id_card"
+                          ? "ID Card Only"
+                          : effectiveItemCategoryFilter === "lanyard"
+                            ? "Lanyard Only"
+                            : "Items"}
+                      </span>
+                    </button>
+                  </TableHead>
                   <TableHead className="px-1.5 text-right xl:px-2">
                     <button
                       type="button"
@@ -1100,13 +1147,13 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="px-1.5 text-left xl:px-2">Remarks</TableHead>
+                  <TableHead className="px-1.5 text-left 2xl:px-2">Remarks</TableHead>
                   {canManageOrders ? (
-                    <TableHead className="w-8 px-1 text-center xl:px-1.5">
+                    <TableHead className="w-8 px-1 text-center">
                       <span className="sr-only">Delete</span>
                     </TableHead>
                   ) : null}
-                  <TableHead className="w-12 px-1.5 text-center xl:w-20 xl:px-2">
+                  <TableHead className="w-9 px-1 text-center 2xl:w-20 2xl:px-2">
                     Details
                   </TableHead>
                 </TableRow>
@@ -1114,7 +1161,7 @@ export function OrdersWorkflowCard({
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
                 {filteredOrders.map((order, orderIdx) => {
                   const hasRealItems = Boolean(order.items_summary && order.items_summary.length > 0);
-                  const rowItems: OrderListSummaryItem[] = hasRealItems
+                  const baseRowItems: OrderListSummaryItem[] = hasRealItems
                     ? order.items_summary
                     : [
                         {
@@ -1128,6 +1175,11 @@ export function OrdersWorkflowCard({
                           production_job: null,
                         },
                       ];
+                  const rowItems =
+                    effectiveItemCategoryFilter === "all"
+                      ? baseRowItems
+                      : baseRowItems.filter((it) => it.category === effectiveItemCategoryFilter);
+                  if (rowItems.length === 0) return null;
 
                   const isStripedOrder = orderIdx % 2 === 1;
                   const audienceBadge = getAudienceBadgeStyle(order.audience_type);
@@ -1137,6 +1189,7 @@ export function OrdersWorkflowCard({
                     const itemOffice = getItemOfficeInfo(order, item);
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
+                    const itemToneBg = isLanyard ? "bg-violet-50/75" : "bg-sky-50/75";
                     const isPrintingDone = job?.printing_status === "completed";
                     const isMakingDone = Boolean(job?.is_production_completed || job?.making_status === "completed");
                     const makingLoc = job?.making_location || "";
@@ -1176,10 +1229,10 @@ export function OrdersWorkflowCard({
                       <TableRow
                         key={`${order.id}-${item.id}`}
                         className={cn(
-                          "transition-colors hover:bg-blue-50/35",
-                          isStripedOrder ? "bg-slate-50/55" : "bg-white",
-                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-300/75",
-                          !isFirstRow && "[&>td]:border-t [&>td]:border-t-slate-100",
+                          "transition-colors hover:bg-blue-50/45",
+                          isStripedOrder ? "bg-slate-50/75" : "bg-white",
+                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-500/85",
+                          !isFirstRow && "[&>td]:border-t-2 [&>td]:border-t-slate-300",
                         )}
                       >
                         {isFirstRow ? (
@@ -1205,12 +1258,12 @@ export function OrdersWorkflowCard({
                         {showClientColumn && isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r border-slate-100 xl:px-2"
+                            className="px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r border-slate-100 2xl:px-2"
                           >
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block min-w-[6rem] max-w-[10.5rem] xl:max-w-[14rem] 2xl:max-w-[17rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-600 hover:underline"
+                              className="block min-w-[5rem] max-w-[9rem] xl:max-w-[10.5rem] 2xl:max-w-[15rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-600 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -1223,16 +1276,16 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "hidden px-1.5 py-1.5 text-xs md:table-cell xl:px-2",
                             item.category === "id_card"
-                              ? "bg-sky-50/85 text-sky-950"
-                              : "bg-violet-50/85 text-violet-950",
+                              ? "border-l-4 border-l-sky-600 bg-sky-100/90 text-sky-950"
+                              : "border-l-4 border-l-violet-600 bg-violet-100/90 text-violet-950",
                           )}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <span className="inline-flex min-w-0 items-center gap-1 font-medium leading-snug">
+                            <span className="inline-flex min-w-0 items-center gap-1 font-semibold leading-snug">
                               {item.category === "id_card" ? (
-                                <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+                                <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-700" />
                               ) : (
-                                <Tag className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                                <Tag className="h-3.5 w-3.5 shrink-0 text-violet-700" />
                               )}
                               <span className="whitespace-normal break-words">{item.item_name}</span>
                             </span>
@@ -1245,13 +1298,13 @@ export function OrdersWorkflowCard({
                                   setDeleteTargetItem({
                                     order,
                                     item,
-                                    isLastItem: rowItems.length === 1,
+                                    isLastItem: baseRowItems.length === 1,
                                   });
                                 }}
                                 title={`Delete item "${item.item_name}" from ${order.order_number}`}
                                 aria-label={`Delete item ${item.item_name} from ${order.order_number}`}
                                 data-testid={`delete-item-btn-${order.order_number}-${item.category}`}
-                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-slate-400 transition-colors hover:bg-red-100/90 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
+                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-slate-500 transition-colors hover:bg-red-100/90 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1259,12 +1312,20 @@ export function OrdersWorkflowCard({
                           </div>
                         </TableCell>
 
-                        <TableCell className="px-1.5 py-1.5 text-right text-[12.5px] font-medium text-slate-800 tabular-nums whitespace-nowrap xl:px-2">
+                        <TableCell
+                          className={cn(
+                            "px-1.5 py-1.5 text-right text-[12.5px] font-semibold text-slate-800 tabular-nums whitespace-nowrap xl:px-2",
+                            itemToneBg,
+                          )}
+                        >
                           {item.ordered_quantity.toLocaleString("en-IN")}
                         </TableCell>
 
                         <TableCell
-                          className="hidden px-1.5 py-1.5 text-center whitespace-nowrap sm:table-cell xl:px-2"
+                          className={cn(
+                            "hidden px-1.5 py-1.5 text-center whitespace-nowrap sm:table-cell xl:px-2",
+                            itemToneBg,
+                          )}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <OrderStageDropdown
@@ -1283,15 +1344,17 @@ export function OrdersWorkflowCard({
                           />
                         </TableCell>
 
-                        <TableCell className="px-1.5 py-1.5 text-left whitespace-nowrap xl:px-2">
+                        <TableCell
+                          className={cn("px-1.5 py-1.5 text-left whitespace-nowrap 2xl:px-2", itemToneBg)}
+                        >
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center text-xs text-slate-400">
+                            <span className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center text-xs text-slate-400">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-50 px-1.5 text-[11.5px] font-medium text-emerald-700 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-emerald-700 bg-emerald-600 px-1.5 text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -1307,7 +1370,7 @@ export function OrdersWorkflowCard({
                               }}
                               title={`Click to dispatch remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-1.5 text-[11.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-amber-700 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
@@ -1315,7 +1378,7 @@ export function OrdersWorkflowCard({
                             <span
                               title={`Remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.5rem] xl:w-[5.25rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 px-1.5 text-[11.5px] font-semibold text-amber-800 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -1323,7 +1386,7 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className="px-1.5 py-1.5 text-center whitespace-nowrap xl:px-2"
+                          className={cn("px-1.5 py-1.5 text-center whitespace-nowrap xl:px-2", itemToneBg)}
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isLanyard ? (
@@ -1331,9 +1394,9 @@ export function OrdersWorkflowCard({
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="outline"
+                                variant="default"
                                 disabled
-                                className="h-7 gap-1 border-violet-200 bg-violet-50/90 px-2 text-[11.5px] text-violet-700 opacity-100"
+                                className="h-7 gap-1 border border-violet-700 bg-violet-600 px-2 text-[11.5px] text-white opacity-95"
                                 title="Fitting assigned In Office — mark Ready to Dispatch from Stage when done"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
@@ -1344,9 +1407,9 @@ export function OrdersWorkflowCard({
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="outline"
+                                variant="default"
                                 disabled
-                                className="h-7 gap-1 border-emerald-200 bg-emerald-50 px-2 text-[11.5px] text-emerald-700 opacity-100"
+                                className="h-7 gap-1 border border-emerald-800 bg-emerald-700 px-2 text-[11.5px] text-white opacity-95"
                                 title="Office fitting completed"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
@@ -1357,8 +1420,8 @@ export function OrdersWorkflowCard({
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="outline"
-                                className="h-7 gap-1 border-emerald-300 bg-emerald-50 px-2 text-[11.5px] text-emerald-800 hover:bg-emerald-100"
+                                variant="default"
+                                className="h-7 gap-1 border border-emerald-700 bg-emerald-600 px-2 text-[11.5px] text-white hover:bg-emerald-700"
                                 onClick={() =>
                                   setSendLabourTargetOrder({
                                     id: order.id,
@@ -1368,7 +1431,7 @@ export function OrdersWorkflowCard({
                                 title={`Received back from ${allWorkerNames || "Labour"} — click to inspect materials or undo`}
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
-                                <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                                <CheckCircle2 className="h-3 w-3 shrink-0" />
                                 Received
                               </Button>
                             ) : isLanyardWithLabour ? (
@@ -1403,7 +1466,7 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "h-7 gap-1 border-amber-600 bg-amber-600 px-2 text-[11.5px] text-white hover:bg-amber-700"
+                                    ? "h-7 gap-1 border-amber-700 bg-amber-600 px-2 text-[11.5px] text-white hover:bg-amber-700"
                                     : "h-7 gap-1 px-2 text-[11.5px] text-slate-400"
                                 }
                                 onClick={() =>
@@ -1424,12 +1487,15 @@ export function OrdersWorkflowCard({
                               </Button>
                             )
                           ) : (
-                            <span className="text-xs text-slate-300">—</span>
+                            <span className="text-xs text-slate-400">—</span>
                           )}
                         </TableCell>
 
                         <TableCell
-                          className="px-1.5 py-1.5 text-right whitespace-nowrap xl:px-2"
+                          className={cn(
+                            "px-1.5 py-1.5 text-right whitespace-nowrap xl:px-2",
+                            itemToneBg,
+                          )}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <Button
@@ -1493,7 +1559,7 @@ export function OrdersWorkflowCard({
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
-                            className="border-l border-slate-100 px-1.5 py-1.5 text-center align-middle whitespace-nowrap xl:px-2"
+                            className="border-l border-slate-100 px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <Button
@@ -1509,10 +1575,10 @@ export function OrdersWorkflowCard({
                               title={`View full details & specs for ${order.order_number}`}
                               aria-label={`View order details ${order.order_number}`}
                               data-testid={`view-order-btn-${order.order_number}`}
-                              className="h-7 gap-1 px-2 text-[11.5px] text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                              className="h-7 gap-1 px-1.5 text-[11.5px] text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 2xl:px-2"
                             >
                               <Eye className="h-3.5 w-3.5 shrink-0" />
-                              <span className="hidden xl:inline">Details</span>
+                              <span className="hidden 2xl:inline">Details</span>
                             </Button>
                           </TableCell>
                         ) : null}

@@ -27,6 +27,9 @@ export function DashboardPage(): React.ReactElement {
   const [orderScope, setOrderScope] = React.useState<OrderScopeFilter>("active");
   const [orderStageFilter, setOrderStageFilter] = React.useState("all");
   const [orderAudienceFilter, setOrderAudienceFilter] = React.useState<OrderAudience | "all">("all");
+  const [orderItemCategoryFilter, setOrderItemCategoryFilter] = React.useState<
+    "all" | "id_card" | "lanyard"
+  >("all");
   const [onlyInOfficeRemaining, setOnlyInOfficeRemaining] = React.useState(
     () => searchParams.get("inOffice") === "1",
   );
@@ -63,6 +66,7 @@ export function DashboardPage(): React.ReactElement {
         scope: orderScope,
         stage: orderStageFilter,
         audience: orderAudienceFilter,
+        category: orderItemCategoryFilter,
         inOffice: onlyInOfficeRemaining,
         ordering: orderSort,
       },
@@ -76,6 +80,8 @@ export function DashboardPage(): React.ReactElement {
           orderStageFilter !== "all" ? (orderStageFilter as OrderStageKey) : undefined,
         audience_type:
           orderAudienceFilter !== "all" ? orderAudienceFilter : undefined,
+        category:
+          orderItemCategoryFilter !== "all" ? orderItemCategoryFilter : undefined,
         in_office: onlyInOfficeRemaining || undefined,
         ordering: orderSort,
         page: pageParam,
@@ -223,6 +229,8 @@ export function DashboardPage(): React.ReactElement {
         onStageFilterChange={setOrderStageFilter}
         audienceFilter={orderAudienceFilter}
         onAudienceFilterChange={setOrderAudienceFilter}
+        itemCategoryFilter={orderItemCategoryFilter}
+        onItemCategoryFilterChange={setOrderItemCategoryFilter}
         onlyInOfficeRemaining={onlyInOfficeRemaining}
         onOnlyInOfficeRemainingChange={setOnlyInOfficeRemaining}
         sortBy={orderSort}

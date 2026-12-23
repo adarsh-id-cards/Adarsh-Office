@@ -130,10 +130,30 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`order-audience-badge-${orderNumber}`)).toContainText(/Staff/i);
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Initial E2E remark");
 
-    // Edit remarks inline
+    // 3-click Items category filter cycles All -> ID Card Only -> Lanyard Only -> All
+    const categoryHeaderBtn = page.getByTestId("filter-item-category-header");
+    await expect(categoryHeaderBtn).toContainText(/Items/i);
+    await categoryHeaderBtn.click();
+    await expect(categoryHeaderBtn).toContainText(/ID Card Only/i);
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toBeVisible();
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toHaveCount(0);
+
+    await categoryHeaderBtn.click();
+    await expect(categoryHeaderBtn).toContainText(/Lanyard Only/i);
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toBeVisible();
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toHaveCount(0);
+
+    await categoryHeaderBtn.click();
+    await expect(categoryHeaderBtn).toContainText(/Items/i);
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toBeVisible();
+    await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toBeVisible();
+
+    // Edit remarks inline using Enter only (no Save/Cancel buttons)
     await page.getByTestId(`remarks-btn-${orderNumber}`).click();
+    await expect(page.getByTestId(`remarks-save-${orderNumber}`)).toHaveCount(0);
+    await expect(page.getByTestId(`remarks-cancel-${orderNumber}`)).toHaveCount(0);
     await page.getByTestId(`remarks-input-${orderNumber}`).fill("Updated E2E remark");
-    await page.getByTestId(`remarks-save-${orderNumber}`).click();
+    await page.getByTestId(`remarks-input-${orderNumber}`).press("Enter");
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Updated E2E remark");
 
     // Verify far-right Details button opens Order Details drawer with all added specs
@@ -228,8 +248,34 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
       /Dispatch Ready/i,
     );
-    await expect(activeLabourRowBtn).toHaveClass(/bg-emerald-50/);
+    await expect(activeLabourRowBtn).toHaveClass(/bg-emerald-600/);
     await expect(activeLabourRowBtn).toContainText(/Received/i);
+
+    // Undo Ready to Dispatch requires confirmation modal -> confirm & re-mark received
+    await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
+    await page.getByTestId("stage-check-making-done").click();
+    await expect(page.getByTestId("stage-undo-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Split \(2\)/i);
+
+    // Re-open Send To Labour, test per-worker Undo confirmation modal, and mark Received again
+    await activeLabourRowBtn.click();
+    await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
+    await expect(page.getByTestId(`labourer-tab-${lab2Id}`)).toHaveAttribute("aria-selected", "true");
+    await page.getByTestId(`labourer-tab-${lab1Id}`).click();
+    await expect(page.getByTestId(`undo-worker-done-btn-${lab1Id}`)).toBeVisible();
+    await page.getByTestId(`undo-worker-done-btn-${lab1Id}`).click();
+    await expect(page.getByTestId("labour-undo-confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-delete-submit-btn").click();
+    await expect(page.getByTestId(`mark-worker-done-btn-${lab1Id}`)).toBeVisible();
+
+    await page.getByTestId(`mark-worker-done-btn-${lab1Id}`).click();
+    await page.getByTestId(`labourer-tab-${lab2Id}`).click();
+    await page.getByTestId(`mark-worker-done-btn-${lab2Id}`).click();
+    await page.getByTestId("drawer-cancel-btn").click();
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(
+      /Dispatch Ready/i,
+    );
 
     // 6. Partial dispatch + Next-Order "Remaining Already In Office" Alert + Make It Nil flow
     await page.getByTestId(`dispatch-order-btn-${orderNumber}-lanyard`).click();
@@ -257,11 +303,18 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`in-office-badge-${orderNumber}-lanyard`).click();
     await page.getByRole("button", { name: /Make It Nil/i }).click();
     await page.getByRole("button", { name: /Confirm Nil/i }).click();
-    // Completed order leaves Active Orders; switch scope to All Orders to see Dispatched state & test sorting
+    // Completed order leaves Active Orders; switch scope to All Orders to see Dispatched state & test Undo Dispatch with PIN
     await page.getByTestId("orders-scope-btn").click();
     await page.getByTestId("orders-scope-opt-all").click();
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatched/i);
     await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/0 left/i);
+
+    // Undo Dispatch requires 6-digit PIN and restores full qty to Dispatch Ready in Active Orders
+    await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
+    await page.getByTestId(`stage-undo-dispatch-btn-${orderNumber}-lanyard`).click();
+    await confirmModalWithSixDigitPin(page, "undo-dispatch-confirm-dialog");
+    await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatch Ready/i);
+    await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/150 left/i);
 
     // 6b. Verify Order Details works in Client Ledger (/clients/:id) too
     await page.locator("tbody tr", { hasText: orderNumber }).first().getByRole("link", { name: clientName }).click();

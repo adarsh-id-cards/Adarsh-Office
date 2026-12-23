@@ -34,6 +34,7 @@ export interface OrderListFilterParams {
   ordering?: OrderSortKey;
   order_type?: OrderType | "";
   audience_type?: OrderAudience | "";
+  category?: "id_card" | "lanyard" | "";
   date_from?: string;
   date_to?: string;
   page?: number;
@@ -51,6 +52,7 @@ export const orderService = {
     if (params?.ordering) searchParams.set("ordering", params.ordering);
     if (params?.order_type) searchParams.set("order_type", params.order_type);
     if (params?.audience_type) searchParams.set("audience_type", params.audience_type);
+    if (params?.category) searchParams.set("category", params.category);
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);
     if (params?.page) searchParams.set("page", String(params.page));
@@ -114,6 +116,7 @@ export const orderService = {
       dispatched_quantity?: number;
       nil_quantity?: number;
       make_remaining_nil?: boolean;
+      undo_dispatch?: boolean;
       notes?: string;
     },
   ): Promise<OrderItemRecord> {

@@ -1752,3 +1752,61 @@ class TestOrdersAndReplacements:
 
         active_res = self.api.get(order_url, {"status": "active"}).json()["results"]
         assert any(o["id"] == lanyard_only["id"] for o in active_res)
+
+    def test_patch_order_edits_existing_item_and_adds_second_category(self) -> None:
+        order_url = reverse("v1:order-list-create")
+
+        create_res = self.api.post(
+            order_url,
+            {
+                "client_name": "Edit Order Academy",
+                "audience_type": "student",
+                "items": [
+                    {
+                        "item_name": "ID Cards",
+                        "category": "id_card",
+                        "ordered_quantity": 30,
+                        "card_orientation": "vertical",
+                        "card_printing": "double_sided",
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert create_res.status_code == status.HTTP_201_CREATED
+        order_data = create_res.json()
+        detail_url = reverse("v1:order-detail", kwargs={"pk": order_data["id"]})
+
+        # Edit ID Cards qty & specs AND add Lanyards on the same PATCH
+        patch_res = self.api.patch(
+            detail_url,
+            {
+                "notes": "Updated via details",
+                "items": [
+                    {
+                        "id": order_data["items"][0]["id"],
+                        "category": "id_card",
+                        "ordered_quantity": 45,
+                        "card_orientation": "horizontal",
+                        "card_printing": "single_sided",
+                    },
+                    {
+                        "category": "lanyard",
+                        "ordered_quantity": 60,
+                        "lanyard_size_option": str(self.size_16mm.id),
+                        "attachment_party": "completed_by_adarsh",
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert patch_res.status_code == status.HTTP_200_OK
+        updated = patch_res.json()
+        assert updated["notes"] == "Updated via details"
+        assert len(updated["items"]) == 2
+        id_item = next(it for it in updated["items"] if it["category"] == "id_card")
+        lan_item = next(it for it in updated["items"] if it["category"] == "lanyard")
+        assert id_item["ordered_quantity"] == 45
+        assert id_item["card_orientation"] == "horizontal"
+        assert lan_item["ordered_quantity"] == 60
+        assert lan_item["production_job"]["calculated_batches"] == 2

@@ -53,6 +53,7 @@ from .services import (
     get_pending_remaining_by_client_summary,
     sync_order_status_after_item_dispatch,
     transition_order_status,
+    update_order_with_items,
 )
 
 VALID_ORDER_STAGE_KEYS = {
@@ -404,36 +405,17 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
             return OrderUpdateSerializer
         return OrderDetailSerializer
 
-    @transaction.atomic
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         order: Order = self.get_object()
         serializer = OrderUpdateSerializer(order, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        changed_fields = sorted(serializer.validated_data.keys())
-        serializer.save(updated_by=request.user)
-
-        summary_text = (
-            f"Updated remarks on order {order.order_number}."
-            if changed_fields == ["notes"]
-            else f"Updated order {order.order_number} details."
-        )
-        record_audit_log(
-            action="ORDER_REMARKS_UPDATED" if changed_fields == ["notes"] else "ORDER_UPDATED",
-            module="orders",
-            summary=summary_text,
+        updated_order = update_order_with_items(
+            order=order,
+            validated_data=serializer.validated_data,
             actor=request.user,
-            target_type="Order",
-            target_id=str(order.id),
-            metadata={
-                "order_id": str(order.id),
-                "order_number": order.order_number,
-                "stage_label": "Remarks Updated" if changed_fields == ["notes"] else "Order Updated",
-                "updated_fields": changed_fields,
-            },
             request=request,
         )
-
-        refreshed = self.get_queryset().get(pk=order.pk)
+        refreshed = self.get_queryset().get(pk=updated_order.pk)
         return Response(OrderDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:

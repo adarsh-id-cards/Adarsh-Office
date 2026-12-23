@@ -1,21 +1,37 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  Calendar,
+  ArrowUpDown,
+  CheckCircle2,
   CreditCard,
-  FileText,
   History,
+  RotateCcw,
+  Save,
   Tag,
 } from "lucide-react";
-import { orderService } from "@/services/orderService";
+import { useAuth } from "@/hooks/useAuth";
+import { ApiClientError } from "@/services/apiClient";
+import { catalogService } from "@/services/catalogService";
+import { orderService, type OrderUpdatePayload } from "@/services/orderService";
+import { ConfirmDeleteDialog, type ConfirmDeleteDetail } from "@/components/shared/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { cn, formatDateTimeIST, formatShortDate } from "@/lib/utils";
-import type { OrderItemRecord } from "@/types/orders";
+import { cn, formatDateTimeIST } from "@/lib/utils";
+import type {
+  AccessoryRequirement,
+  AttachmentParty,
+  CardOrientation,
+  CardPrintingSide,
+  CatalogOption,
+  OrderDetailRecord,
+  OrderItemRecord,
+} from "@/types/orders";
 
 interface OrderDetailDrawerProps {
   orderId: string | null;
@@ -23,21 +39,139 @@ interface OrderDetailDrawerProps {
   onOpenChange: (open: boolean) => void;
 }
 
-function getChosenOption(
-  requirement: string | undefined,
-  optionName: string | undefined,
-): string | null {
-  if (requirement === "not_required" || requirement === "not_selected") return null;
-  if (requirement === "attach_later") return "Attach Later";
-  if (optionName) return optionName;
-  if (requirement === "required") return "Yes";
-  return null;
+interface CategoryItemDraft {
+  existingId: string | null;
+  quantityText: string;
+  cardOrientation: CardOrientation;
+  cardPrinting: CardPrintingSide;
+  cardTypeOption: string;
+  cardTypeCustomName: string;
+  lanyardSizeOption: string;
+  holderValue: string;
+  hookValue: string;
+  attachmentParty: AttachmentParty;
+  notes: string;
 }
 
-function getSimpleItemStatus(item: OrderItemRecord): {
-  text: string;
-  tone: "neutral" | "info" | "warning" | "success";
+interface OrderEditDraft {
+  orderDate: string;
+  expectedCompletionDate: string;
+  notes: string;
+  idCard: CategoryItemDraft;
+  lanyard: CategoryItemDraft;
+}
+
+const HOLDER_NONE = "__none__";
+const HOLDER_LATER = "__later__";
+
+function encodeOptionRequirement(
+  requirement: AccessoryRequirement | undefined,
+  optionId: string | null | undefined,
+): string {
+  if (requirement === "attach_later") return HOLDER_LATER;
+  if (requirement === "not_required" || requirement === "not_selected") return HOLDER_NONE;
+  return optionId || HOLDER_NONE;
+}
+
+function decodeOptionRequirement(encoded: string): {
+  requirement: AccessoryRequirement;
+  optionId: string | null;
 } {
+  if (encoded === HOLDER_LATER) {
+    return { requirement: "attach_later", optionId: null };
+  }
+  if (!encoded || encoded === HOLDER_NONE) {
+    return { requirement: "not_required", optionId: null };
+  }
+  return { requirement: "required", optionId: encoded };
+}
+
+function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
+  const idCardItem = order.items.find((item) => item.category === "id_card");
+  const lanyardItem = order.items.find((item) => item.category === "lanyard");
+
+  return {
+    orderDate: order.order_date || "",
+    expectedCompletionDate: order.expected_completion_date || "",
+    notes: order.notes || "",
+    idCard: idCardItem
+      ? {
+          existingId: idCardItem.id,
+          quantityText: String(idCardItem.ordered_quantity),
+          cardOrientation: idCardItem.card_orientation || "vertical",
+          cardPrinting: idCardItem.card_printing || "double_sided",
+          cardTypeOption: idCardItem.card_type_option || (idCardItem.card_type_custom_name ? "__custom__" : ""),
+          cardTypeCustomName: idCardItem.card_type_custom_name || "",
+          lanyardSizeOption: "",
+          holderValue: encodeOptionRequirement(idCardItem.holder_requirement, idCardItem.holder_option),
+          hookValue: HOLDER_NONE,
+          attachmentParty: "not_applicable",
+          notes: idCardItem.notes || "",
+        }
+      : {
+          existingId: null,
+          quantityText: "0",
+          cardOrientation: "vertical",
+          cardPrinting: "double_sided",
+          cardTypeOption: "",
+          cardTypeCustomName: "",
+          lanyardSizeOption: "",
+          holderValue: HOLDER_NONE,
+          hookValue: HOLDER_NONE,
+          attachmentParty: "not_applicable",
+          notes: "",
+        },
+    lanyard: lanyardItem
+      ? {
+          existingId: lanyardItem.id,
+          quantityText: String(lanyardItem.ordered_quantity),
+          cardOrientation: "",
+          cardPrinting: "",
+          cardTypeOption: "",
+          cardTypeCustomName: "",
+          lanyardSizeOption: lanyardItem.lanyard_size_option || "",
+          holderValue: encodeOptionRequirement(lanyardItem.holder_requirement, lanyardItem.holder_option),
+          hookValue: encodeOptionRequirement(lanyardItem.hook_requirement, lanyardItem.hook_option),
+          attachmentParty: lanyardItem.attachment_party || "completed_by_adarsh",
+          notes: lanyardItem.notes || "",
+        }
+      : {
+          existingId: null,
+          quantityText: "0",
+          cardOrientation: "",
+          cardPrinting: "",
+          cardTypeOption: "",
+          cardTypeCustomName: "",
+          lanyardSizeOption: "",
+          holderValue: HOLDER_NONE,
+          hookValue: HOLDER_NONE,
+          attachmentParty: "completed_by_adarsh",
+          notes: "",
+        },
+  };
+}
+
+function mergeCatalogWithSelected(
+  catalogList: CatalogOption[] | undefined,
+  selectedDetail: CatalogOption | null | undefined,
+): CatalogOption[] {
+  const base = [...(catalogList ?? [])];
+  if (selectedDetail && !base.some((opt) => opt.id === selectedDetail.id)) {
+    base.unshift(selectedDetail);
+  }
+  return base;
+}
+
+function getSimpleItemStatus(item: OrderItemRecord | undefined): {
+  text: string;
+  toneClass: string;
+} {
+  if (!item) {
+    return {
+      text: "Not Added Yet",
+      toneClass: "border-white/30 bg-white/15 text-white",
+    };
+  }
   const ordered = item.ordered_quantity;
   const dispatched = item.dispatched_quantity;
   const nilQty = item.nil_quantity ?? 0;
@@ -45,56 +179,45 @@ function getSimpleItemStatus(item: OrderItemRecord): {
   const job = item.production_job;
 
   if (ordered > 0 && left === 0) {
-    if (nilQty > 0 && dispatched > 0) {
-      return {
-        text: `Completed (${dispatched.toLocaleString("en-IN")} sent, ${nilQty.toLocaleString("en-IN")} nil)`,
-        tone: "success",
-      };
-    }
-    if (nilQty > 0) {
-      return { text: `Closed (${nilQty.toLocaleString("en-IN")} nil)`, tone: "success" };
-    }
-    return { text: `All ${ordered.toLocaleString("en-IN")} pcs sent`, tone: "success" };
+    return {
+      text: nilQty > 0 ? `Closed (${dispatched} sent, ${nilQty} nil)` : "Dispatched",
+      toneClass: "border-emerald-300 bg-emerald-500 text-white",
+    };
   }
-
   if (dispatched > 0) {
     return {
-      text: `${dispatched.toLocaleString("en-IN")} sent · ${left.toLocaleString("en-IN")} left in office`,
-      tone: "warning",
+      text: `${dispatched} sent · ${left} left`,
+      toneClass: "border-amber-300 bg-amber-500 text-white",
     };
   }
-
   if (job?.is_ready_for_dispatch) {
     return {
-      text: `Ready in office · ${left.toLocaleString("en-IN")} pcs left to send`,
-      tone: "success",
+      text: `Ready in office`,
+      toneClass: "border-emerald-300 bg-emerald-500 text-white",
     };
   }
-
   if (job?.printing_status === "completed") {
     const splitWorkers = (job.making_assignments || [])
       .filter((a) => a.location === "by_labour" && a.labourer_name)
       .map((a) => a.labourer_name);
     if (job.making_location === "in_office") {
-      return { text: "At fitting (In Office)", tone: "info" };
+      return { text: "At fitting (Office)", toneClass: "border-white/35 bg-white/20 text-white" };
     }
     if (splitWorkers.length > 0) {
-      return { text: `At fitting with ${splitWorkers.join(", ")}`, tone: "info" };
+      return { text: `Fitting: ${splitWorkers.join(", ")}`, toneClass: "border-white/35 bg-white/20 text-white" };
     }
     if (job.making_labourer_name) {
-      return { text: `At fitting with ${job.making_labourer_name}`, tone: "info" };
+      return { text: `Fitting: ${job.making_labourer_name}`, toneClass: "border-white/35 bg-white/20 text-white" };
     }
     if (job.making_location === "by_labour") {
-      return { text: "Needs fitting assignment (By Labour)", tone: "warning" };
+      return { text: "Needs fitting assignment", toneClass: "border-amber-300 bg-amber-500 text-white" };
     }
-    return { text: "Printed · waiting for fitting", tone: "info" };
+    return { text: "Printed · waiting fitting", toneClass: "border-white/35 bg-white/20 text-white" };
   }
-
   if (job?.printing_status === "in_progress" || job?.printing_status === "partially_printed") {
-    return { text: "Printing right now", tone: "info" };
+    return { text: "In printing", toneClass: "border-white/35 bg-white/20 text-white" };
   }
-
-  return { text: "Waiting to start", tone: "neutral" };
+  return { text: "In queue", toneClass: "border-white/30 bg-white/15 text-white" };
 }
 
 function simplifyTimelineText(summary: string, orderNumber: string): string {
@@ -103,6 +226,7 @@ function simplifyTimelineText(summary: string, orderNumber: string): string {
 
   if (orderNumber) {
     clean = clean
+      .replace(new RegExp(`^Updated\\s+${orderNumber}:\\s*`, "i"), "Edited: ")
       .replace(new RegExp(`\\s*\\(${orderNumber}\\)`, "gi"), "")
       .replace(new RegExp(`\\s+on order ${orderNumber}`, "gi"), "")
       .replace(new RegExp(`order ${orderNumber}\\s*`, "gi"), "");
@@ -110,14 +234,19 @@ function simplifyTimelineText(summary: string, orderNumber: string): string {
 
   clean = clean
     .replace(/^Created\s+for\s+'([^']+)'\s+with\s+(\d+)\s+item\(s\)\.?$/i, "Order created ($2 items)")
+    .replace(/^Recorded printing run [^:]+:\s*([\d,]+)\s+good,\s*([\d,]+)\s+rejected\/wasted\s*\(cumulative good:\s*([^)]+)\)\.?$/i, "Printing run saved ($1 good, Total $3)")
     .replace(/^Started\s+1\.\s+Printing\s+on\s+'([^']+)'\s*—\s*(.+)\.?$/i, "$1 printing started ($2)")
     .replace(/^Moved\s+'([^']+)'\s+to\s+2\.\s+At Fitting\.?$/i, "$1 moved to fitting")
     .replace(/^Assigned\s+'([^']+)'\s+2\.\s+At Fitting:\s*(.+)\.?$/i, "$1 fitting: $2")
     .replace(/^Marked\s+'([^']+)'\s+Ready to Dispatch\s*\(([^)]+)\)\.?$/i, "$1 ready in office ($2)")
     .replace(/^Marked\s+'([^']+)'\s+Ready to Dispatch\.?$/i, "$1 ready to send")
     .replace(/^Updated remarks\.?$/i, "Remarks updated")
+    .replace(/^Updated order details and items\.?$/i, "Order details updated")
     .replace(/^Dispatched\s+([\d,]+)\s+pcs\s+of\s+'([^']+)'\s*—\s*([^.]+)\.?$/i, "Sent $1 pcs of $2 ($3)")
-    .replace(/^Undid dispatch on\s+'([^']+)':\s*restored\s+([\d,]+)\s+dispatched\s+and\s+([\d,]+)\s+nil\s+pcs\s+back to office\.?$/i, "Undo dispatch — returned $2 pcs back to office")
+    .replace(
+      /^Undid dispatch on\s+'([^']+)':\s*restored\s+([\d,]+)\s+dispatched\s+and\s+([\d,]+)\s+nil\s+pcs\s+back to office\.?$/i,
+      "Undo dispatch — returned $2 pcs back to office",
+    )
     .replace(/\s+/g, " ")
     .replace(/\.$/, "")
     .trim();
@@ -125,170 +254,21 @@ function simplifyTimelineText(summary: string, orderNumber: string): string {
   return clean;
 }
 
-function SpecChip({ label, value }: { label: string; value: string }): React.ReactElement {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800">
-      <span className="text-slate-500">{label}:</span>
-      <span className="font-semibold text-slate-900">{value}</span>
-    </span>
-  );
-}
-
-function OrderItemSummaryCard({ item }: { item: OrderItemRecord }): React.ReactElement {
-  const isIdCard = item.category === "id_card";
-  const job = item.production_job;
-  const statusInfo = getSimpleItemStatus(item);
-
-  const specs: Array<{ label: string; value: string }> = [];
-  if (isIdCard) {
-    const cardType = item.card_type_option_detail?.name || item.card_type_custom_name;
-    if (cardType) specs.push({ label: "Card", value: cardType });
-    if (item.card_orientation_label) {
-      specs.push({ label: "Shape", value: item.card_orientation_label });
-    }
-    if (item.card_printing_label) {
-      specs.push({ label: "Print", value: item.card_printing_label });
-    }
-    const holder = getChosenOption(item.holder_requirement, item.holder_option_detail?.name);
-    if (holder) specs.push({ label: "Holder", value: holder });
-  } else {
-    if (item.lanyard_size_option_detail?.name) {
-      specs.push({ label: "Size", value: item.lanyard_size_option_detail.name });
-    }
-    const hook = getChosenOption(item.hook_requirement, item.hook_option_detail?.name);
-    if (hook) specs.push({ label: "Hook", value: hook });
-    const holder = getChosenOption(item.holder_requirement, item.holder_option_detail?.name);
-    if (holder) specs.push({ label: "Holder", value: holder });
-    if (item.attachment_party && item.attachment_party !== "not_applicable") {
-      const partyShort = item.attachment_party_label
-        .replace(/^Attachment Completed by\s+/i, "")
-        .trim();
-      specs.push({ label: "Attached By", value: partyShort });
-    }
-    const splitAssignments = (job?.making_assignments || []).filter(
-      (a) => a.location === "by_labour" && Boolean(a.labourer_name),
-    );
-    if (job?.making_location === "in_office") {
-      specs.push({ label: "Fitting", value: "In Office" });
-    } else if (splitAssignments.length > 0) {
-      specs.push({
-        label: "Fitting",
-        value: splitAssignments
-          .map((a) => `${a.labourer_name} (${a.quantity.toLocaleString("en-IN")})`)
-          .join(", "),
-      });
-    } else if (job?.making_labourer_name) {
-      specs.push({ label: "Fitting", value: job.making_labourer_name });
-    } else if (job?.making_location === "by_labour") {
-      specs.push({ label: "Fitting", value: "By Labour" });
-    }
-  }
-
-  const extraEntries = Object.entries(item.extra_specifications || {}).filter(
-    ([, val]) => val !== null && val !== undefined && String(val).trim() !== "",
-  );
-
-  const statusToneClass =
-    statusInfo.tone === "success"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-      : statusInfo.tone === "warning"
-        ? "border-amber-200 bg-amber-50 text-amber-900"
-        : statusInfo.tone === "info"
-          ? "border-blue-200 bg-blue-50 text-blue-800"
-          : "border-slate-200 bg-white text-slate-700";
-
-  return (
-    <div
-      data-testid={`order-detail-item-${item.category}`}
-      className={cn(
-        "rounded-[6px] border p-3 space-y-2.5",
-        isIdCard
-          ? "border-sky-200 bg-sky-50/75"
-          : "border-purple-200 bg-purple-50/75",
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] border bg-white",
-              isIdCard ? "border-sky-200 text-sky-700" : "border-purple-200 text-purple-700",
-            )}
-          >
-            {isIdCard ? <CreditCard className="h-3.5 w-3.5" /> : <Tag className="h-3.5 w-3.5" />}
-          </span>
-          <h4 className="text-[13px] font-semibold text-slate-900 break-words">
-            {item.item_name}
-          </h4>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tabular-nums">
-          <span className="rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-slate-800">
-            Total {item.ordered_quantity.toLocaleString("en-IN")}
-          </span>
-          <span className="rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800">
-            Sent {item.dispatched_quantity.toLocaleString("en-IN")}
-          </span>
-          {(item.nil_quantity ?? 0) > 0 ? (
-            <span className="rounded-[4px] border border-slate-200 bg-slate-100 px-2 py-0.5 text-slate-700">
-              Nil {item.nil_quantity!.toLocaleString("en-IN")}
-            </span>
-          ) : null}
-          <span className="rounded-[4px] border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800">
-            Left {item.remaining_quantity.toLocaleString("en-IN")}
-          </span>
-        </div>
-      </div>
-
-      {/* Simple Spec Chips */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {specs.length > 0 ? (
-          specs.map((spec) => (
-            <SpecChip key={`${spec.label}-${spec.value}`} label={spec.label} value={spec.value} />
-          ))
-        ) : (
-          <span className="text-xs text-slate-600">Standard order — no extra options set.</span>
-        )}
-        {(item.accessories_detail || []).map((acc) => (
-          <SpecChip key={acc.id} label="Extra" value={acc.name} />
-        ))}
-        {extraEntries.map(([k, v]) => (
-          <SpecChip key={k} label={k.replace(/_/g, " ")} value={String(v)} />
-        ))}
-      </div>
-
-      {item.lanyard_design_requirements || item.lanyard_printing_specs || item.notes ? (
-        <div className="space-y-1 text-xs text-slate-700">
-          {item.lanyard_design_requirements ? (
-            <p className="rounded-[4px] border border-slate-200/80 bg-white px-2.5 py-1.5">
-              <strong className="text-slate-900">Design:</strong> {item.lanyard_design_requirements}
-            </p>
-          ) : null}
-          {item.lanyard_printing_specs ? (
-            <p className="rounded-[4px] border border-slate-200/80 bg-white px-2.5 py-1.5">
-              <strong className="text-slate-900">Print Note:</strong> {item.lanyard_printing_specs}
-            </p>
-          ) : null}
-          {item.notes ? (
-            <p className="rounded-[4px] border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-950">
-              <strong>Note:</strong> {item.notes}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className={cn("rounded-[4px] border px-2.5 py-1.5 text-xs font-medium", statusToneClass)}>
-        Status: {statusInfo.text}
-      </div>
-    </div>
-  );
-}
-
 export function OrderDetailDrawer({
   orderId,
   orderNumber,
   onOpenChange,
 }: OrderDetailDrawerProps): React.ReactElement {
+  const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const canManageOrders = hasPermission("orders.manage");
+
+  const [timelineNewestFirst, setTimelineNewestFirst] = React.useState(true);
+  const [draft, setDraft] = React.useState<OrderEditDraft | null>(null);
+  const [validationError, setValidationError] = React.useState<string | null>(null);
+  const [saveSuccessMessage, setSaveSuccessMessage] = React.useState<string | null>(null);
+  const [isConfirmPinOpen, setIsConfirmPinOpen] = React.useState(false);
+
   const {
     data: order,
     isLoading,
@@ -300,6 +280,224 @@ export function OrderDetailDrawer({
     enabled: Boolean(orderId),
   });
 
+  const { data: catalog } = useQuery({
+    queryKey: ["catalog", "overview"],
+    queryFn: () => catalogService.getCatalogOverview(),
+    enabled: Boolean(orderId),
+    staleTime: 60_000,
+  });
+
+  React.useEffect(() => {
+    if (!order) {
+      setDraft(null);
+      setValidationError(null);
+      setSaveSuccessMessage(null);
+      setIsConfirmPinOpen(false);
+      return;
+    }
+    setDraft(createDraftFromOrder(order));
+    setValidationError(null);
+    setIsConfirmPinOpen(false);
+  }, [order?.id, order?.updated_at]);
+
+  const baselineDraft = React.useMemo(
+    () => (order ? createDraftFromOrder(order) : null),
+    [order],
+  );
+
+  const isDirty = React.useMemo(() => {
+    if (!draft || !baselineDraft) return false;
+    return JSON.stringify(draft) !== JSON.stringify(baselineDraft);
+  }, [draft, baselineDraft]);
+
+  const idCardItem = order?.items.find((item) => item.category === "id_card");
+  const lanyardItem = order?.items.find((item) => item.category === "lanyard");
+
+  const canEditAll =
+    canManageOrders && Boolean(order) && order?.status !== "cancelled" && order?.status !== "completed";
+  const canEditNotesOnly = canManageOrders && order?.status === "completed";
+  const canEditAny = canEditAll || canEditNotesOnly;
+
+  const updateOrderMutation = useMutation({
+    mutationFn: (payload: OrderUpdatePayload) => orderService.updateOrder(order!.id, payload),
+    onSuccess: async (updatedOrder) => {
+      if (updatedOrder?.id && Array.isArray(updatedOrder.items)) {
+        queryClient.setQueryData(["orders", "detail", updatedOrder.id], updatedOrder);
+        setDraft(createDraftFromOrder(updatedOrder));
+      }
+      setIsConfirmPinOpen(false);
+      setValidationError(null);
+      setSaveSuccessMessage("Order changes saved.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["clients"] }),
+        queryClient.invalidateQueries({ queryKey: ["production"] }),
+      ]);
+    },
+  });
+
+  const cardTypeOptions = React.useMemo(
+    () => mergeCatalogWithSelected(catalog?.card_types, idCardItem?.card_type_option_detail),
+    [catalog?.card_types, idCardItem?.card_type_option_detail],
+  );
+  const lanyardSizeOptions = React.useMemo(
+    () => mergeCatalogWithSelected(catalog?.lanyard_sizes, lanyardItem?.lanyard_size_option_detail),
+    [catalog?.lanyard_sizes, lanyardItem?.lanyard_size_option_detail],
+  );
+  const holderOptions = React.useMemo(() => {
+    const withCard = mergeCatalogWithSelected(catalog?.holders, idCardItem?.holder_option_detail);
+    return mergeCatalogWithSelected(withCard, lanyardItem?.holder_option_detail);
+  }, [catalog?.holders, idCardItem?.holder_option_detail, lanyardItem?.holder_option_detail]);
+  const hookOptions = React.useMemo(
+    () => mergeCatalogWithSelected(catalog?.hooks, lanyardItem?.hook_option_detail),
+    [catalog?.hooks, lanyardItem?.hook_option_detail],
+  );
+
+  const changeDetails = React.useMemo((): ConfirmDeleteDetail[] => {
+    if (!order || !draft || !baselineDraft) return [];
+    const list: ConfirmDeleteDetail[] = [];
+    if (draft.orderDate !== baselineDraft.orderDate) {
+      list.push({ label: "Order Date", value: `${baselineDraft.orderDate || "—"} -> ${draft.orderDate || "—"}` });
+    }
+    if (draft.expectedCompletionDate !== baselineDraft.expectedCompletionDate) {
+      list.push({
+        label: "Due Date",
+        value: `${baselineDraft.expectedCompletionDate || "None"} -> ${draft.expectedCompletionDate || "None"}`,
+      });
+    }
+    if (draft.notes !== baselineDraft.notes) {
+      list.push({ label: "Remarks", value: draft.notes.trim() || "(Cleared)" });
+    }
+    if (JSON.stringify(draft.idCard) !== JSON.stringify(baselineDraft.idCard)) {
+      list.push({
+        label: "ID Cards",
+        value: draft.idCard.existingId
+          ? `${baselineDraft.idCard.quantityText} -> ${draft.idCard.quantityText || 0} pcs`
+          : `Add ${draft.idCard.quantityText || 0} pcs`,
+      });
+    }
+    if (JSON.stringify(draft.lanyard) !== JSON.stringify(baselineDraft.lanyard)) {
+      list.push({
+        label: "Lanyards",
+        value: draft.lanyard.existingId
+          ? `${baselineDraft.lanyard.quantityText} -> ${draft.lanyard.quantityText || 0} pcs`
+          : `Add ${draft.lanyard.quantityText || 0} pcs`,
+      });
+    }
+    return list;
+  }, [order, draft, baselineDraft]);
+
+  const buildUpdatePayload = (): { payload?: OrderUpdatePayload; error?: string } => {
+    if (!order || !draft || !baselineDraft) return { error: "Order is not loaded." };
+
+    if (canEditNotesOnly) {
+      return { payload: { notes: draft.notes.trim() } };
+    }
+
+    if (!draft.orderDate) {
+      return { error: "Order date is required." };
+    }
+
+    const itemsPayload: NonNullable<OrderUpdatePayload["items"]> = [];
+
+    const parsedCardQty = Number.parseInt(draft.idCard.quantityText.trim() || "0", 10);
+    const cardMinQty = idCardItem
+      ? Math.max(1, idCardItem.dispatched_quantity + (idCardItem.nil_quantity ?? 0))
+      : 0;
+    if (Number.isNaN(parsedCardQty) || parsedCardQty < 0) {
+      return { error: "Enter a valid ID Cards quantity." };
+    }
+    if (idCardItem && parsedCardQty < cardMinQty) {
+      return { error: `ID Cards quantity cannot be less than ${cardMinQty}.` };
+    }
+    if (idCardItem || parsedCardQty > 0) {
+      const holder = decodeOptionRequirement(draft.idCard.holderValue);
+      itemsPayload.push({
+        ...(draft.idCard.existingId ? { id: draft.idCard.existingId } : {}),
+        category: "id_card",
+        item_name: idCardItem?.item_name || "ID Cards",
+        ordered_quantity: parsedCardQty,
+        card_orientation: draft.idCard.cardOrientation,
+        card_printing: draft.idCard.cardPrinting,
+        card_type_option:
+          draft.idCard.cardTypeOption && draft.idCard.cardTypeOption !== "__custom__"
+            ? draft.idCard.cardTypeOption
+            : null,
+        card_type_custom_name:
+          draft.idCard.cardTypeOption === "__custom__" ? draft.idCard.cardTypeCustomName.trim() : "",
+        holder_requirement: holder.requirement,
+        holder_option: holder.optionId,
+        notes: draft.idCard.notes.trim(),
+      });
+    }
+
+    const parsedLanyardQty = Number.parseInt(draft.lanyard.quantityText.trim() || "0", 10);
+    const lanyardMinQty = lanyardItem
+      ? Math.max(1, lanyardItem.dispatched_quantity + (lanyardItem.nil_quantity ?? 0))
+      : 0;
+    if (Number.isNaN(parsedLanyardQty) || parsedLanyardQty < 0) {
+      return { error: "Enter a valid Lanyards quantity." };
+    }
+    if (lanyardItem && parsedLanyardQty < lanyardMinQty) {
+      return { error: `Lanyards quantity cannot be less than ${lanyardMinQty}.` };
+    }
+    if (lanyardItem || parsedLanyardQty > 0) {
+      const holder = decodeOptionRequirement(draft.lanyard.holderValue);
+      const hook = decodeOptionRequirement(draft.lanyard.hookValue);
+      itemsPayload.push({
+        ...(draft.lanyard.existingId ? { id: draft.lanyard.existingId } : {}),
+        category: "lanyard",
+        item_name: lanyardItem?.item_name || "Lanyards",
+        ordered_quantity: parsedLanyardQty,
+        lanyard_size_option: draft.lanyard.lanyardSizeOption || null,
+        hook_requirement: hook.requirement,
+        hook_option: hook.optionId,
+        holder_requirement: holder.requirement,
+        holder_option: holder.optionId,
+        attachment_party: draft.lanyard.attachmentParty,
+        notes: draft.lanyard.notes.trim(),
+      });
+    }
+
+    if (itemsPayload.length === 0) {
+      return { error: "At least one item must have a quantity of 1 or more." };
+    }
+
+    return {
+      payload: {
+        order_date: draft.orderDate,
+        expected_completion_date: draft.expectedCompletionDate || null,
+        notes: draft.notes.trim(),
+        items: itemsPayload,
+      },
+    };
+  };
+
+  const handleOpenSavePin = () => {
+    setSaveSuccessMessage(null);
+    const { error } = buildUpdatePayload();
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+    setValidationError(null);
+    updateOrderMutation.reset();
+    setIsConfirmPinOpen(true);
+  };
+
+  const handleConfirmSaveWithPin = () => {
+    const { payload, error } = buildUpdatePayload();
+    if (error || !payload) {
+      setValidationError(error || "Invalid order changes.");
+      setIsConfirmPinOpen(false);
+      return;
+    }
+    updateOrderMutation.mutate(payload);
+  };
+
+  const idCardStatus = getSimpleItemStatus(idCardItem);
+  const lanyardStatus = getSimpleItemStatus(lanyardItem);
+
   return (
     <Drawer
       open={Boolean(orderId)}
@@ -308,7 +506,7 @@ export function OrderDetailDrawer({
       description={order ? order.client_name : undefined}
       size="lg"
       footer={
-        <div className="flex items-center justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Button
             type="button"
             variant="outline"
@@ -318,6 +516,35 @@ export function OrderDetailDrawer({
           >
             Close
           </Button>
+
+          {canEditAny && isDirty ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (order) setDraft(createDraftFromOrder(order));
+                  setValidationError(null);
+                }}
+                disabled={updateOrderMutation.isPending}
+                data-testid="order-detail-reset-btn"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleOpenSavePin}
+                disabled={updateOrderMutation.isPending}
+                data-testid="order-detail-save-btn"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save Changes
+              </Button>
+            </div>
+          ) : null}
         </div>
       }
     >
@@ -326,7 +553,7 @@ export function OrderDetailDrawer({
           <div className="py-12 text-center">
             <Spinner label="Loading order details..." />
           </div>
-        ) : isError || !order ? (
+        ) : isError || !order || !draft ? (
           <div className="rounded-[6px] border border-red-200 bg-red-50 p-4 text-center space-y-2">
             <AlertCircle className="mx-auto h-5 w-5 text-red-600" />
             <p className="text-xs text-red-700">Unable to load order details.</p>
@@ -336,8 +563,25 @@ export function OrderDetailDrawer({
           </div>
         ) : (
           <>
-            {/* Simple Order Overview */}
-            <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
+            {validationError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+                <span>{validationError}</span>
+              </div>
+            ) : null}
+
+            {saveSuccessMessage && !isDirty ? (
+              <div className="flex items-center gap-2 rounded-[5px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>{saveSuccessMessage}</span>
+              </div>
+            ) : null}
+
+            {/* Clean Order Overview & Remarks (no totals bar, no Students/Staff badge) */}
+            <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 p-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-slate-900 tabular-nums">
@@ -346,9 +590,6 @@ export function OrderDetailDrawer({
                   <Badge variant="default">
                     {order.stage_label || order.status_label}
                   </Badge>
-                  {order.audience_type_label ? (
-                    <Badge variant="neutral">{order.audience_type_label}</Badge>
-                  ) : null}
                   <Link
                     to={`/clients/${order.client}`}
                     onClick={() => onOpenChange(false)}
@@ -357,62 +598,498 @@ export function OrderDetailDrawer({
                     {order.client_name}
                   </Link>
                 </div>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3 w-3 text-slate-400" />
-                    {formatShortDate(order.order_date)}
-                  </span>
-                  {order.expected_completion_date ? (
-                    <span>&middot; Due {formatShortDate(order.expected_completion_date)}</span>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="detail-order-date" className="block text-[11px] font-semibold text-slate-600">
+                    Order Date
+                  </label>
+                  <Input
+                    id="detail-order-date"
+                    type="date"
+                    value={draft.orderDate}
+                    disabled={!canEditAll}
+                    onChange={(e) => {
+                      setSaveSuccessMessage(null);
+                      setDraft((prev) => (prev ? { ...prev, orderDate: e.target.value } : prev));
+                    }}
+                    data-testid="detail-order-date"
+                    className="h-8 bg-white text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="detail-due-date" className="block text-[11px] font-semibold text-slate-600">
+                    Due Date
+                  </label>
+                  <Input
+                    id="detail-due-date"
+                    type="date"
+                    value={draft.expectedCompletionDate}
+                    disabled={!canEditAll}
+                    onChange={(e) => {
+                      setSaveSuccessMessage(null);
+                      setDraft((prev) =>
+                        prev ? { ...prev, expectedCompletionDate: e.target.value } : prev,
+                      );
+                    }}
+                    data-testid="detail-due-date"
+                    className="h-8 bg-white text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="detail-order-notes" className="block text-[11px] font-semibold text-slate-600">
+                  Remarks
+                </label>
+                <span className="sr-only">{draft.notes}</span>
+                <textarea
+                  id="detail-order-notes"
+                  rows={2}
+                  value={draft.notes}
+                  disabled={!canEditAny}
+                  placeholder="Add remarks for this order..."
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                    setSaveSuccessMessage(null);
+                    setDraft((prev) => (prev ? { ...prev, notes: e.target.value } : prev));
+                  }}
+                  data-testid="detail-order-notes"
+                  className="min-h-[54px] w-full rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </div>
+            </div>
+
+            {/* Both Categories: ID Cards & Lanyards (Always Visible & Editable) */}
+            <div className="space-y-3">
+              {/* ID Cards Card */}
+              <div
+                data-testid="order-detail-item-id_card"
+                className="overflow-hidden rounded-[6px] border-2 border-[#0f2957] bg-white"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0f2957] px-3 py-2 text-white">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="h-4 w-4 text-sky-200" />
+                    <h4 className="text-xs font-bold tracking-wide uppercase">ID Cards</h4>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {idCardItem && (idCardItem.dispatched_quantity > 0 || (idCardItem.nil_quantity ?? 0) > 0) ? (
+                      <span className="text-[11px] font-medium text-sky-100 tabular-nums">
+                        Sent {idCardItem.dispatched_quantity} &middot; Left {idCardItem.remaining_quantity}
+                      </span>
+                    ) : null}
+                    <span
+                      className={cn(
+                        "rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold",
+                        idCardStatus.toneClass,
+                      )}
+                    >
+                      {idCardStatus.text}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-qty" className="block text-[11px] font-semibold text-slate-600">
+                      Quantity (pcs)
+                    </label>
+                    <Input
+                      id="detail-idcard-qty"
+                      type="number"
+                      min={
+                        idCardItem
+                          ? Math.max(1, idCardItem.dispatched_quantity + (idCardItem.nil_quantity ?? 0))
+                          : 0
+                      }
+                      value={draft.idCard.quantityText}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, idCard: { ...prev.idCard, quantityText: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-qty"
+                      className="h-8 text-xs tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-type" className="block text-[11px] font-semibold text-slate-600">
+                      Card Type
+                    </label>
+                    <Select
+                      id="detail-idcard-type"
+                      value={draft.idCard.cardTypeOption}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, idCard: { ...prev.idCard, cardTypeOption: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-card-type"
+                      className="h-8 text-xs"
+                    >
+                      <option value="">Not specified</option>
+                      {cardTypeOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                      <option value="__custom__">Custom Card Name</option>
+                    </Select>
+                  </div>
+
+                  {draft.idCard.cardTypeOption === "__custom__" ? (
+                    <div className="space-y-1 sm:col-span-2">
+                      <label htmlFor="detail-idcard-custom" className="block text-[11px] font-semibold text-slate-600">
+                        Custom Card Type Name
+                      </label>
+                      <Input
+                        id="detail-idcard-custom"
+                        value={draft.idCard.cardTypeCustomName}
+                        disabled={!canEditAll}
+                        onChange={(e) => {
+                          setSaveSuccessMessage(null);
+                          setDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  idCard: { ...prev.idCard, cardTypeCustomName: e.target.value },
+                                }
+                              : prev,
+                          );
+                        }}
+                        className="h-8 text-xs"
+                      />
+                    </div>
                   ) : null}
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-shape" className="block text-[11px] font-semibold text-slate-600">
+                      Shape
+                    </label>
+                    <Select
+                      id="detail-idcard-shape"
+                      value={draft.idCard.cardOrientation}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                idCard: {
+                                  ...prev.idCard,
+                                  cardOrientation: e.target.value as CardOrientation,
+                                },
+                              }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-orientation"
+                      className="h-8 text-xs"
+                    >
+                      <option value="">Not set</option>
+                      <option value="vertical">Vertical</option>
+                      <option value="horizontal">Horizontal</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-printing" className="block text-[11px] font-semibold text-slate-600">
+                      Print Side
+                    </label>
+                    <Select
+                      id="detail-idcard-printing"
+                      value={draft.idCard.cardPrinting}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                idCard: {
+                                  ...prev.idCard,
+                                  cardPrinting: e.target.value as CardPrintingSide,
+                                },
+                              }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-printing"
+                      className="h-8 text-xs"
+                    >
+                      <option value="">Not set</option>
+                      <option value="single_sided">Single Sided</option>
+                      <option value="double_sided">Double Sided</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-holder" className="block text-[11px] font-semibold text-slate-600">
+                      Holder
+                    </label>
+                    <Select
+                      id="detail-idcard-holder"
+                      value={draft.idCard.holderValue}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, idCard: { ...prev.idCard, holderValue: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-holder"
+                      className="h-8 text-xs"
+                    >
+                      <option value={HOLDER_NONE}>Not Required</option>
+                      <option value={HOLDER_LATER}>Attach Later</option>
+                      {holderOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-idcard-notes" className="block text-[11px] font-semibold text-slate-600">
+                      Item Note
+                    </label>
+                    <Input
+                      id="detail-idcard-notes"
+                      value={draft.idCard.notes}
+                      disabled={!canEditAll}
+                      placeholder="Optional note..."
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, idCard: { ...prev.idCard, notes: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-id_card-notes"
+                      className="h-8 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
-                <div className="rounded-[4px] border border-slate-200/80 bg-white px-2 py-1.5">
-                  <div className="text-[10.5px] text-slate-500">Ordered</div>
-                  <div className="font-bold text-slate-900">
-                    {order.total_ordered_quantity.toLocaleString("en-IN")} pcs
+              {/* Lanyards Card */}
+              <div
+                data-testid="order-detail-item-lanyard"
+                className="overflow-hidden rounded-[6px] border-2 border-[#7f1d1d] bg-white"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#7f1d1d] px-3 py-2 text-white">
+                  <div className="flex items-center gap-2">
+                    <Tag className="h-4 w-4 text-rose-200" />
+                    <h4 className="text-xs font-bold tracking-wide uppercase">Lanyards</h4>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {lanyardItem && (lanyardItem.dispatched_quantity > 0 || (lanyardItem.nil_quantity ?? 0) > 0) ? (
+                      <span className="text-[11px] font-medium text-rose-100 tabular-nums">
+                        Sent {lanyardItem.dispatched_quantity} &middot; Left {lanyardItem.remaining_quantity}
+                      </span>
+                    ) : null}
+                    <span
+                      className={cn(
+                        "rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold",
+                        lanyardStatus.toneClass,
+                      )}
+                    >
+                      {lanyardStatus.text}
+                    </span>
                   </div>
                 </div>
-                <div className="rounded-[4px] border border-slate-200/80 bg-white px-2 py-1.5">
-                  <div className="text-[10.5px] text-slate-500">Sent</div>
-                  <div className="font-bold text-emerald-700">
-                    {order.total_dispatched_quantity.toLocaleString("en-IN")} pcs
+
+                <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-qty" className="block text-[11px] font-semibold text-slate-600">
+                      Quantity (pcs)
+                    </label>
+                    <Input
+                      id="detail-lanyard-qty"
+                      type="number"
+                      min={
+                        lanyardItem
+                          ? Math.max(1, lanyardItem.dispatched_quantity + (lanyardItem.nil_quantity ?? 0))
+                          : 0
+                      }
+                      value={draft.lanyard.quantityText}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, lanyard: { ...prev.lanyard, quantityText: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-qty"
+                      className="h-8 text-xs tabular-nums"
+                    />
                   </div>
-                </div>
-                <div className="rounded-[4px] border border-slate-200/80 bg-white px-2 py-1.5">
-                  <div className="text-[10.5px] text-slate-500">Left</div>
-                  <div className="font-bold text-amber-700">
-                    {order.total_remaining_quantity.toLocaleString("en-IN")} pcs
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-size" className="block text-[11px] font-semibold text-slate-600">
+                      Size
+                    </label>
+                    <Select
+                      id="detail-lanyard-size"
+                      value={draft.lanyard.lanyardSizeOption}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                lanyard: { ...prev.lanyard, lanyardSizeOption: e.target.value },
+                              }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-size"
+                      className="h-8 text-xs"
+                    >
+                      <option value="">Not specified</option>
+                      {lanyardSizeOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-hook" className="block text-[11px] font-semibold text-slate-600">
+                      Hook
+                    </label>
+                    <Select
+                      id="detail-lanyard-hook"
+                      value={draft.lanyard.hookValue}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, lanyard: { ...prev.lanyard, hookValue: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-hook"
+                      className="h-8 text-xs"
+                    >
+                      <option value={HOLDER_NONE}>Not Required</option>
+                      <option value={HOLDER_LATER}>Attach Later</option>
+                      {hookOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-holder" className="block text-[11px] font-semibold text-slate-600">
+                      Holder
+                    </label>
+                    <Select
+                      id="detail-lanyard-holder"
+                      value={draft.lanyard.holderValue}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, lanyard: { ...prev.lanyard, holderValue: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-holder"
+                      className="h-8 text-xs"
+                    >
+                      <option value={HOLDER_NONE}>Not Required</option>
+                      <option value={HOLDER_LATER}>Attach Later</option>
+                      {holderOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-attachment" className="block text-[11px] font-semibold text-slate-600">
+                      Attached By
+                    </label>
+                    <Select
+                      id="detail-lanyard-attachment"
+                      value={draft.lanyard.attachmentParty}
+                      disabled={!canEditAll}
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                lanyard: {
+                                  ...prev.lanyard,
+                                  attachmentParty: e.target.value as AttachmentParty,
+                                },
+                              }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-attachment"
+                      className="h-8 text-xs"
+                    >
+                      <option value="completed_by_adarsh">Adarsh</option>
+                      <option value="completed_by_client">Client</option>
+                      <option value="not_decided">Not Decided</option>
+                      <option value="not_applicable">Not Applicable</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="detail-lanyard-notes" className="block text-[11px] font-semibold text-slate-600">
+                      Item Note
+                    </label>
+                    <Input
+                      id="detail-lanyard-notes"
+                      value={draft.lanyard.notes}
+                      disabled={!canEditAll}
+                      placeholder="Optional note..."
+                      onChange={(e) => {
+                        setSaveSuccessMessage(null);
+                        setDraft((prev) =>
+                          prev
+                            ? { ...prev, lanyard: { ...prev.lanyard, notes: e.target.value } }
+                            : prev,
+                        );
+                      }}
+                      data-testid="detail-lanyard-notes"
+                      className="h-8 text-xs"
+                    />
                   </div>
                 </div>
               </div>
-
-              {order.notes?.trim() ? (
-                <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950">
-                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span className="whitespace-pre-wrap break-words">
-                    <strong>Remarks:</strong> {order.notes}
-                  </span>
-                </div>
-              ) : null}
             </div>
 
-            {/* What Is In This Order */}
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-slate-700">
-                Items in this order ({order.items.length})
-              </h3>
-              {order.items.map((item) => (
-                <OrderItemSummaryCard key={item.id} item={item} />
-              ))}
-            </div>
-
-            {/* Plain-Language Timeline */}
+            {/* Plain-Language Timeline (Default Latest -> Old, Toggleable) */}
             {(() => {
-              const timeline =
+              const rawTimeline =
                 order.activity_logs && order.activity_logs.length > 0
                   ? order.activity_logs
                   : [
@@ -438,14 +1115,34 @@ export function OrderDetailDrawer({
                       })),
                     ];
 
+              const indexed = rawTimeline.map((entry, idx) => ({ entry, idx }));
+              indexed.sort((a, b) => {
+                const diff =
+                  new Date(a.entry.created_at).getTime() - new Date(b.entry.created_at).getTime();
+                if (diff !== 0) {
+                  return timelineNewestFirst ? -diff : diff;
+                }
+                return timelineNewestFirst ? b.idx - a.idx : a.idx - b.idx;
+              });
+              const timeline = indexed.map((row) => row.entry);
+
               const getDotClass = (action: string): string => {
-                if (action.includes("UNDONE") || action.includes("REVERT") || action.includes("REOPEN") || action.includes("NIL")) {
+                if (
+                  action.includes("UNDONE") ||
+                  action.includes("REVERT") ||
+                  action.includes("REOPEN") ||
+                  action.includes("NIL")
+                ) {
                   return "bg-amber-600 ring-amber-200";
                 }
                 if (action.includes("CANCEL") || action.includes("DELETE")) {
                   return "bg-red-600 ring-red-200";
                 }
-                if (action.includes("DISPATCHED") || action.includes("READY_TO_DISPATCH") || action.includes("RECEIVED")) {
+                if (
+                  action.includes("DISPATCHED") ||
+                  action.includes("READY_TO_DISPATCH") ||
+                  action.includes("RECEIVED")
+                ) {
                   return "bg-emerald-600 ring-emerald-200";
                 }
                 if (action.includes("CREATED")) {
@@ -457,16 +1154,30 @@ export function OrderDetailDrawer({
               const getBadgeVariant = (
                 action: string,
               ): "default" | "neutral" | "success" | "warning" | "destructive" => {
-                if (action.includes("UNDONE") || action.includes("REVERT") || action.includes("REOPEN") || action.includes("NIL")) {
+                if (
+                  action.includes("UNDONE") ||
+                  action.includes("REVERT") ||
+                  action.includes("REOPEN") ||
+                  action.includes("NIL")
+                ) {
                   return "warning";
                 }
                 if (action.includes("CANCEL") || action.includes("DELETE")) {
                   return "destructive";
                 }
-                if (action.includes("DISPATCHED") || action.includes("READY_TO_DISPATCH") || action.includes("RECEIVED")) {
+                if (
+                  action.includes("DISPATCHED") ||
+                  action.includes("READY_TO_DISPATCH") ||
+                  action.includes("RECEIVED")
+                ) {
                   return "success";
                 }
-                if (action.includes("CREATED") || action.includes("PRINTING") || action.includes("FITTING") || action.includes("ASSIGNED")) {
+                if (
+                  action.includes("CREATED") ||
+                  action.includes("PRINTING") ||
+                  action.includes("FITTING") ||
+                  action.includes("ASSIGNED")
+                ) {
                   return "default";
                 }
                 return "neutral";
@@ -474,10 +1185,23 @@ export function OrderDetailDrawer({
 
               return (
                 <div className="space-y-2 border-t border-slate-200 pt-3" data-testid="order-activity-timeline">
-                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <History className="h-3.5 w-3.5 text-slate-500" />
-                    Timeline ({timeline.length})
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <History className="h-3.5 w-3.5 text-slate-500" />
+                      Timeline ({timeline.length})
+                    </h3>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setTimelineNewestFirst((prev) => !prev)}
+                      data-testid="timeline-sort-toggle-btn"
+                      className="h-7 px-2 text-[11px]"
+                    >
+                      <ArrowUpDown className="h-3 w-3" />
+                      {timelineNewestFirst ? "Newest First" : "Oldest First"}
+                    </Button>
+                  </div>
                   <ol className="relative ml-2 space-y-2 border-l-2 border-slate-200 pl-4">
                     {timeline.map((entry) => {
                       const simpleNote = simplifyTimelineText(entry.summary, order.order_number);
@@ -516,6 +1240,36 @@ export function OrderDetailDrawer({
           </>
         )}
       </div>
+
+      <ConfirmDeleteDialog
+        open={isConfirmPinOpen}
+        onOpenChange={(open) => {
+          setIsConfirmPinOpen(open);
+          if (!open) updateOrderMutation.reset();
+        }}
+        title="Confirm Save Order Changes"
+        description="Save the edited order and item details?"
+        targetName={order ? `${order.order_number} — ${order.client_name}` : undefined}
+        details={changeDetails}
+        warningNote="Review the summary above and enter the 6-digit PIN to save your changes."
+        confirmLabel="Save Order"
+        pendingLabel="Saving..."
+        requirePin
+        icon="save"
+        actionTone="primary"
+        isPending={updateOrderMutation.isPending}
+        errorMessage={
+          updateOrderMutation.isError
+            ? updateOrderMutation.error instanceof ApiClientError
+              ? updateOrderMutation.error.message
+              : updateOrderMutation.error instanceof Error
+                ? updateOrderMutation.error.message
+                : "Unable to save order changes."
+            : null
+        }
+        onConfirm={handleConfirmSaveWithPin}
+        testId="order-detail-save-pin-dialog"
+      />
     </Drawer>
   );
 }

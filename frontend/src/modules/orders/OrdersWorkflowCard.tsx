@@ -18,7 +18,6 @@ import {
   PackageCheck,
   Pencil,
   Tag,
-  Trash2,
   UserCheck,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,7 +37,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { cn } from "@/lib/utils";
 import { CreateOrderDrawer } from "@/modules/orders/CreateOrderDrawer";
 import { OrderDetailDrawer } from "@/modules/orders/OrderDetailDrawer";
@@ -46,25 +44,6 @@ import { OrderDispatchDrawer } from "@/modules/orders/OrderDispatchDrawer";
 import { OrderStageDropdown, getItemStageMeta } from "@/modules/orders/OrderStageDropdown";
 import { SendToLabourDrawer } from "@/modules/orders/SendToLabourDrawer";
 import type { OrderAudience, OrderListItem, OrderListSummaryItem } from "@/types/orders";
-
-function getAudienceBadgeStyle(audience?: OrderAudience): { label: string; badgeClass: string } {
-  if (audience === "staff") {
-    return {
-      label: "Staff",
-      badgeClass: "border-amber-700 bg-amber-600 text-white",
-    };
-  }
-  if (audience === "other") {
-    return {
-      label: "Others",
-      badgeClass: "border-slate-700 bg-slate-600 text-white",
-    };
-  }
-  return {
-    label: "Students",
-    badgeClass: "border-sky-700 bg-sky-600 text-white",
-  };
-}
 
 const OFFICE_ELIGIBLE_STAGES = new Set([
   "ready_to_dispatch",
@@ -171,10 +150,16 @@ function isOrderUndispatched(order: OrderListItem): boolean {
 interface OrderRemarksCellProps {
   order: OrderListItem;
   canEdit: boolean;
+  onDarkSurface?: boolean;
   onSaved: () => void;
 }
 
-function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): React.ReactElement {
+function OrderRemarksCell({
+  order,
+  canEdit,
+  onDarkSurface = false,
+  onSaved,
+}: OrderRemarksCellProps): React.ReactElement {
   const addToast = useUiShellStore((s) => s.addToast);
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(order.notes || "");
@@ -280,8 +265,15 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
 
   if (!editable) {
     return (
-      <div className="min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] whitespace-normal break-words text-xs leading-snug text-slate-600">
-        {trimmedNotes || <span className="text-slate-300">—</span>}
+      <div
+        className={cn(
+          "min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] whitespace-normal break-words text-xs leading-snug",
+          onDarkSurface ? "text-white" : "text-slate-700",
+        )}
+      >
+        {trimmedNotes || (
+          <span className={onDarkSurface ? "text-white/75" : "text-slate-500"}>—</span>
+        )}
       </div>
     );
   }
@@ -297,14 +289,29 @@ function OrderRemarksCell({ order, canEdit, onSaved }: OrderRemarksCellProps): R
       data-testid={`remarks-btn-${order.order_number}`}
       title={trimmedNotes ? `${trimmedNotes} (click to edit)` : "Click to add remarks"}
       className={cn(
-        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors hover:border-slate-300/80 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
-        trimmedNotes ? "font-medium text-slate-900" : "text-slate-600",
+        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500",
+        onDarkSurface
+          ? cn(
+              "hover:border-white/45 hover:bg-white/15",
+              trimmedNotes ? "font-medium text-white" : "text-white/80",
+            )
+          : cn(
+              "hover:border-slate-300/80 hover:bg-slate-100/80",
+              trimmedNotes ? "font-medium text-slate-900" : "text-slate-600",
+            ),
       )}
     >
       <span className="min-w-0 flex-1 whitespace-normal break-words">
         {trimmedNotes || "Add remark..."}
       </span>
-      <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-slate-500 opacity-75 transition-opacity group-hover:text-blue-700 group-hover:opacity-100" />
+      <Pencil
+        className={cn(
+          "mt-0.5 h-3 w-3 shrink-0 transition-opacity group-hover:opacity-100",
+          onDarkSurface
+            ? "text-white/80 group-hover:text-white"
+            : "text-slate-500 opacity-75 group-hover:text-blue-700",
+        )}
+      />
     </button>
   );
 }
@@ -371,8 +378,8 @@ export function OrdersWorkflowCard({
   onOrderScopeChange,
   stageFilter,
   onStageFilterChange,
-  audienceFilter,
-  onAudienceFilterChange,
+  audienceFilter: _audienceFilter,
+  onAudienceFilterChange: _onAudienceFilterChange,
   itemCategoryFilter,
   onItemCategoryFilterChange,
   onlyInOfficeRemaining,
@@ -385,7 +392,6 @@ export function OrdersWorkflowCard({
 }: OrdersWorkflowCardProps): React.ReactElement {
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const addToast = useUiShellStore((s) => s.addToast);
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
   const canManageProduction = hasPermission("production.manage");
@@ -393,7 +399,6 @@ export function OrdersWorkflowCard({
   const [internalSearch, setInternalSearch] = React.useState("");
   const [internalScope, setInternalScope] = React.useState<OrderScopeFilter>(defaultScope);
   const [internalStageFilter, setInternalStageFilter] = React.useState("all");
-  const [internalAudienceFilter, setInternalAudienceFilter] = React.useState<OrderAudience | "all">("all");
   const [internalItemCategoryFilter, setInternalItemCategoryFilter] =
     React.useState<ItemCategoryFilter>("all");
   const [internalOnlyInOffice, setInternalOnlyInOffice] = React.useState(false);
@@ -414,13 +419,6 @@ export function OrdersWorkflowCard({
     id: string;
     order_number: string;
   } | null>(null);
-  const [deleteTargetOrder, setDeleteTargetOrder] = React.useState<OrderListItem | null>(null);
-  const [deleteTargetItem, setDeleteTargetItem] = React.useState<{
-    order: OrderListItem;
-    item: OrderListSummaryItem;
-    isLastItem: boolean;
-  } | null>(null);
-  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const invalidateOrderQueries = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -430,53 +428,9 @@ export function OrdersWorkflowCard({
     void queryClient.invalidateQueries({ queryKey: ["labour"] });
   }, [queryClient]);
 
-  const deleteOrderMutation = useMutation({
-    mutationFn: (orderId: string) => orderService.deleteOrder(orderId),
-    onSuccess: (_res, _orderId) => {
-      const removed = deleteTargetOrder;
-      setDeleteTargetOrder(null);
-      setDeleteError(null);
-      invalidateOrderQueries();
-      addToast({
-        title: "Order Deleted",
-        description: removed
-          ? `${removed.order_number} (${removed.client_name}) has been deleted.`
-          : "Order has been deleted.",
-        variant: "success",
-      });
-    },
-    onError: (err) => {
-      setDeleteError(err instanceof ApiClientError ? err.message : "Could not delete order.");
-    },
-  });
-
-  const deleteItemMutation = useMutation({
-    mutationFn: (itemId: string) => orderService.deleteOrderItem(itemId),
-    onSuccess: (res) => {
-      const target = deleteTargetItem;
-      setDeleteTargetItem(null);
-      setDeleteError(null);
-      invalidateOrderQueries();
-      addToast({
-        title: res.deleted_order ? "Order & Last Item Deleted" : "Order Item Deleted",
-        description: target
-          ? res.deleted_order
-            ? `Removed '${target.item.item_name}' and empty order ${target.order.order_number}.`
-            : `Removed '${target.item.item_name}' from ${target.order.order_number}.`
-          : "Order item removed.",
-        variant: "success",
-      });
-    },
-    onError: (err) => {
-      setDeleteError(err instanceof ApiClientError ? err.message : "Could not delete order item.");
-    },
-  });
-
   const effectiveSearch = searchValue !== undefined ? searchValue : internalSearch;
   const effectiveScope = orderScope !== undefined ? orderScope : internalScope;
   const effectiveStageFilter = stageFilter !== undefined ? stageFilter : internalStageFilter;
-  const effectiveAudienceFilter: OrderAudience | "all" =
-    audienceFilter !== undefined ? audienceFilter : internalAudienceFilter;
   const effectiveItemCategoryFilter: ItemCategoryFilter =
     itemCategoryFilter !== undefined ? itemCategoryFilter : internalItemCategoryFilter;
   const effectiveOnlyInOffice =
@@ -525,14 +479,6 @@ export function OrdersWorkflowCard({
     }
   };
 
-  const setAudienceFilterValue = (value: OrderAudience | "all") => {
-    if (onAudienceFilterChange) {
-      onAudienceFilterChange(value);
-    } else {
-      setInternalAudienceFilter(value);
-    }
-  };
-
   const cycleItemCategoryFilter = () => {
     const next: ItemCategoryFilter =
       effectiveItemCategoryFilter === "all"
@@ -575,7 +521,6 @@ export function OrdersWorkflowCard({
     onClearSearch?.();
     setScopeValue(defaultScope);
     setStageFilterValue("all");
-    setAudienceFilterValue("all");
     if (onItemCategoryFilterChange) {
       onItemCategoryFilterChange("all");
     } else {
@@ -592,7 +537,6 @@ export function OrdersWorkflowCard({
     effectiveScope !== defaultScope ||
     effectiveSearch.trim().length > 0 ||
     effectiveStageFilter !== "all" ||
-    effectiveAudienceFilter !== "all" ||
     effectiveItemCategoryFilter !== "all" ||
     effectiveOnlyInOffice;
 
@@ -639,9 +583,6 @@ export function OrdersWorkflowCard({
         const office = getOrderOfficeRemaining(order);
         if (!office.eligible || office.total <= 0) return false;
       }
-      if (effectiveAudienceFilter !== "all") {
-        if ((order.audience_type || "student") !== effectiveAudienceFilter) return false;
-      }
       if (effectiveItemCategoryFilter !== "all") {
         const hasCat = (order.items_summary || []).some(
           (it) => it.category === effectiveItemCategoryFilter,
@@ -660,7 +601,6 @@ export function OrdersWorkflowCard({
       }
       if (!query) return true;
       if (order.order_number.toLowerCase().includes(query)) return true;
-      if ((order.audience_type_label || "").toLowerCase().includes(query)) return true;
       if ((order.notes || "").toLowerCase().includes(query)) return true;
       if (showClientColumn && order.client_name.toLowerCase().includes(query)) return true;
       return (order.items_summary || []).some((it) => it.item_name.toLowerCase().includes(query));
@@ -743,7 +683,6 @@ export function OrdersWorkflowCard({
     effectiveSearch,
     effectiveScope,
     effectiveStageFilter,
-    effectiveAudienceFilter,
     effectiveItemCategoryFilter,
     effectiveOnlyInOffice,
     effectiveSortBy,
@@ -899,20 +838,6 @@ export function OrdersWorkflowCard({
 
             {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
               <div className="flex shrink-0 items-center gap-1.5">
-                <div className="w-[7.375rem] shrink-0">
-                  <Select
-                    value={effectiveAudienceFilter}
-                    onChange={(e) => setAudienceFilterValue(e.target.value as OrderAudience | "all")}
-                    className="h-9"
-                    aria-label="Filter orders by audience"
-                    data-testid="orders-audience-filter"
-                  >
-                    <option value="all">All Types</option>
-                    <option value="student">Students</option>
-                    <option value="staff">Staff</option>
-                    <option value="other">Others</option>
-                  </Select>
-                </div>
                 <div className="w-[7.875rem] shrink-0 xl:w-[8.25rem]">
                   <Select
                     value={effectiveStageFilter}
@@ -1059,9 +984,9 @@ export function OrdersWorkflowCard({
                       className={cn(
                         "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveItemCategoryFilter === "id_card"
-                          ? "bg-sky-600 text-white"
+                          ? "bg-[#0f2957] text-white"
                           : effectiveItemCategoryFilter === "lanyard"
-                            ? "bg-rose-600 text-white"
+                            ? "bg-[#7f1d1d] text-white"
                             : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
                       )}
                     >
@@ -1165,33 +1090,28 @@ export function OrdersWorkflowCard({
                     </button>
                   </TableHead>
                   <TableHead className="px-1 text-left xl:px-1.5 2xl:px-2">Remarks</TableHead>
-                  {canManageOrders ? (
-                    <TableHead className="w-8 px-1 text-center">
-                      <span className="sr-only">Delete</span>
-                    </TableHead>
-                  ) : null}
-                  <TableHead className="w-12 px-1 text-center xl:w-14 xl:px-1.5 2xl:w-20 2xl:px-2">
+                  <TableHead className="w-14 px-1 text-center xl:w-16 xl:px-1.5 2xl:w-20 2xl:px-2">
                     Details
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
                 {filteredOrders.map((order, orderIdx) => {
-                  const hasRealItems = Boolean(order.items_summary && order.items_summary.length > 0);
-                  const baseRowItems: OrderListSummaryItem[] = hasRealItems
-                    ? order.items_summary
-                    : [
-                        {
-                          id: `${order.id}-fallback`,
-                          item_name: "—",
-                          category: "id_card",
-                          category_label: "ID Card",
-                          ordered_quantity: order.total_ordered_quantity,
-                          dispatched_quantity: order.total_dispatched_quantity,
-                          nil_quantity: order.total_nil_quantity ?? 0,
-                          production_job: null,
-                        },
-                      ];
+                  const baseRowItems: OrderListSummaryItem[] =
+                    order.items_summary && order.items_summary.length > 0
+                      ? order.items_summary
+                      : [
+                          {
+                            id: `${order.id}-fallback`,
+                            item_name: "—",
+                            category: "id_card",
+                            category_label: "ID Card",
+                            ordered_quantity: order.total_ordered_quantity,
+                            dispatched_quantity: order.total_dispatched_quantity,
+                            nil_quantity: order.total_nil_quantity ?? 0,
+                            production_job: null,
+                          },
+                        ];
                   const rowItems =
                     effectiveItemCategoryFilter === "all"
                       ? baseRowItems
@@ -1199,7 +1119,6 @@ export function OrdersWorkflowCard({
                   if (rowItems.length === 0) return null;
 
                   const isStripedOrder = orderIdx % 2 === 1;
-                  const audienceBadge = getAudienceBadgeStyle(order.audience_type);
 
                   return rowItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
@@ -1208,16 +1127,17 @@ export function OrdersWorkflowCard({
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
                     const itemToneBg = isLanyard
-                      ? "bg-rose-200/80 text-rose-950"
-                      : "bg-sky-200/80 text-sky-950";
+                      ? "bg-[#7f1d1d] text-white"
+                      : "bg-[#0f2957] text-white";
+                    const itemCellDivider = "border-r border-white/25";
                     const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
-                    const orderPrefixBorder = "border-slate-200";
+                    const orderPrefixBorder = "border-slate-300";
                     const trailingRowBg = isSingleRow ? itemToneBg : orderPrefixBg;
                     const trailingBorderClass = isSingleRow
-                      ? isLanyard
-                        ? "border-rose-300/80"
-                        : "border-sky-300/80"
-                      : "border-slate-200";
+                      ? "border-l border-white/30"
+                      : "border-l border-slate-300";
+                    const darkInactiveBtnClass =
+                      "disabled:!border-white/40 disabled:!bg-white/15 disabled:!text-white/90";
                     const isPrintingDone = job?.printing_status === "completed";
                     const isMakingDone = Boolean(job?.is_production_completed || job?.making_status === "completed");
                     const makingLoc = job?.making_location || "";
@@ -1258,11 +1178,9 @@ export function OrdersWorkflowCard({
                         key={`${order.id}-${item.id}`}
                         className={cn(
                           "transition-colors",
-                          isStripedOrder
-                            ? "bg-slate-50 hover:bg-slate-100/80"
-                            : "bg-white hover:bg-slate-50/80",
-                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-600/90",
-                          !isFirstRow && "[&>td]:border-t-2 [&>td]:border-t-slate-400/90",
+                          isStripedOrder ? "bg-slate-50" : "bg-white",
+                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-950",
+                          !isFirstRow && "[&>td]:border-t-[2px] [&>td]:border-t-white/80",
                         )}
                       >
                         {isFirstRow ? (
@@ -1274,18 +1192,7 @@ export function OrdersWorkflowCard({
                               orderPrefixBorder,
                             )}
                           >
-                            <div className="flex flex-col items-start gap-0.5">
-                              <span className="text-[12.5px] leading-tight">{order.order_number}</span>
-                              <span
-                                data-testid={`order-audience-badge-${order.order_number}`}
-                                className={cn(
-                                  "inline-flex items-center rounded-[3px] border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none tracking-wide",
-                                  audienceBadge.badgeClass,
-                                )}
-                              >
-                                {audienceBadge.label}
-                              </span>
-                            </div>
+                            <span className="text-[12.5px] leading-tight">{order.order_number}</span>
                           </TableCell>
                         ) : null}
 
@@ -1312,48 +1219,28 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "px-1 py-1.5 text-xs xl:px-1.5 2xl:px-2",
-                            item.category === "id_card"
-                              ? "border-l-[6px] border-l-sky-700 bg-sky-200 text-sky-950"
-                              : "border-l-[6px] border-l-rose-700 bg-rose-200 text-rose-950",
+                            "border-l-[3px] border-l-slate-950 px-1.5 py-1.5 text-xs xl:px-2",
+                            itemToneBg,
+                            itemCellDivider,
                           )}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="inline-flex min-w-0 items-center gap-1 font-semibold leading-snug">
-                              {item.category === "id_card" ? (
-                                <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-700" />
-                              ) : (
-                                <Tag className="h-3.5 w-3.5 shrink-0 text-rose-700" />
-                              )}
-                              <span className="whitespace-normal break-words">{item.item_name}</span>
+                          <div className="flex items-center gap-1.5">
+                            {item.category === "id_card" ? (
+                              <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-200" />
+                            ) : (
+                              <Tag className="h-3.5 w-3.5 shrink-0 text-rose-200" />
+                            )}
+                            <span className="font-semibold leading-snug text-white whitespace-normal break-words">
+                              {item.item_name}
                             </span>
-                            {canManageOrders && hasRealItems ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDeleteError(null);
-                                  setDeleteTargetItem({
-                                    order,
-                                    item,
-                                    isLastItem: baseRowItems.length === 1,
-                                  });
-                                }}
-                                title={`Delete item "${item.item_name}" from ${order.order_number}`}
-                                aria-label={`Delete item ${item.item_name} from ${order.order_number}`}
-                                data-testid={`delete-item-btn-${order.order_number}-${item.category}`}
-                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-slate-500 transition-colors hover:bg-red-100/90 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            ) : null}
                           </div>
                         </TableCell>
 
                         <TableCell
                           className={cn(
-                            "px-1 py-1.5 text-right text-[12.5px] font-semibold text-slate-900 tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
+                            "px-1 py-1.5 text-right text-[12.5px] font-bold text-white tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
+                            itemCellDivider,
                           )}
                         >
                           {item.ordered_quantity.toLocaleString("en-IN")}
@@ -1363,6 +1250,7 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "px-1 py-1.5 text-center whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
+                            itemCellDivider,
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -1370,6 +1258,7 @@ export function OrdersWorkflowCard({
                             order={order}
                             item={item}
                             canManage={canManageProduction || canManageOrders}
+                            onDarkRow
                             onOpenSendToLabour={
                               isLanyard
                                 ? () =>
@@ -1383,16 +1272,20 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className={cn("px-1 py-1.5 text-left whitespace-nowrap xl:px-1.5 2xl:px-2", itemToneBg)}
+                          className={cn(
+                            "px-1 py-1.5 text-left whitespace-nowrap xl:px-1.5 2xl:px-2",
+                            itemToneBg,
+                            itemCellDivider,
+                          )}
                         >
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center text-xs font-semibold text-slate-600">
+                            <span className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center text-xs font-semibold text-white/80">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-emerald-700 bg-emerald-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-emerald-200 bg-emerald-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -1406,17 +1299,17 @@ export function OrdersWorkflowCard({
                                   order_number: order.order_number,
                                 });
                               }}
-                              title={`Click to dispatch remaining ${audienceBadge.label} items in office`}
+                              title="Click to dispatch remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white transition-colors hover:bg-amber-700 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 transition-colors hover:bg-amber-300 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
                           ) : (
                             <span
-                              title={`Remaining ${audienceBadge.label} items in office`}
+                              title="Remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -1424,13 +1317,17 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className={cn("px-1 py-1.5 text-center whitespace-nowrap xl:px-1.5 2xl:px-2", itemToneBg)}
+                          className={cn(
+                            "px-1 py-1.5 text-center whitespace-nowrap xl:px-1.5 2xl:px-2",
+                            itemToneBg,
+                            itemCellDivider,
+                          )}
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isLanyard ? (
                             isLanyardInOfficeFitting ? (
                               <span
-                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-violet-700 bg-violet-600 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
+                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-violet-200 bg-violet-600 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
                                 title="Fitting assigned In Office — mark Ready to Dispatch from Stage when done"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
@@ -1439,7 +1336,7 @@ export function OrdersWorkflowCard({
                               </span>
                             ) : isLanyardInOfficeDone ? (
                               <span
-                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-emerald-800 bg-emerald-700 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
+                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-emerald-200 bg-emerald-600 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
                                 title="Office fitting completed"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
@@ -1451,7 +1348,7 @@ export function OrdersWorkflowCard({
                                 type="button"
                                 size="sm"
                                 variant="default"
-                                className="h-7 gap-1 border border-emerald-700 bg-emerald-600 px-2 text-[11.5px] text-white hover:bg-emerald-700"
+                                className="h-7 gap-1 border border-emerald-200 bg-emerald-600 px-2 text-[11.5px] text-white hover:bg-emerald-500"
                                 onClick={() =>
                                   setSendLabourTargetOrder({
                                     id: order.id,
@@ -1469,7 +1366,7 @@ export function OrdersWorkflowCard({
                                 type="button"
                                 size="sm"
                                 variant="default"
-                                className="h-7 gap-1 border-teal-600 bg-teal-600 px-2 text-[11.5px] text-white hover:bg-teal-700"
+                                className="h-7 gap-1 border border-teal-200 bg-teal-600 px-2 text-[11.5px] text-white hover:bg-teal-500"
                                 onClick={() =>
                                   setSendLabourTargetOrder({
                                     id: order.id,
@@ -1496,8 +1393,8 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "h-7 gap-1 border-amber-700 bg-amber-600 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] text-white hover:bg-amber-700"
-                                    : "h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]"
+                                    ? "h-7 gap-1 border-amber-200 bg-amber-400 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-amber-300"
+                                    : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", darkInactiveBtnClass)
                                 }
                                 onClick={() =>
                                   setSendLabourTargetOrder({
@@ -1517,7 +1414,7 @@ export function OrdersWorkflowCard({
                               </Button>
                             )
                           ) : (
-                            <span className="text-xs font-semibold text-slate-600">—</span>
+                            <span className="text-xs font-semibold text-white/80">—</span>
                           )}
                         </TableCell>
 
@@ -1533,7 +1430,11 @@ export function OrdersWorkflowCard({
                             size="sm"
                             variant={isDispatchActive ? "default" : "outline"}
                             disabled={!isDispatchActive}
-                            className="h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]"
+                            className={
+                              isDispatchActive
+                                ? "h-7 gap-1 border border-white bg-white px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-sky-50"
+                                : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", darkInactiveBtnClass)
+                            }
                             onClick={() =>
                               setDispatchTargetOrder({
                                 id: order.id,
@@ -1551,7 +1452,7 @@ export function OrdersWorkflowCard({
                           <TableCell
                             rowSpan={rowItems.length}
                             className={cn(
-                              "border-l px-1.5 py-1 align-middle xl:px-2",
+                              "px-1.5 py-1 align-middle xl:px-2",
                               trailingRowBg,
                               trailingBorderClass,
                             )}
@@ -1560,34 +1461,9 @@ export function OrdersWorkflowCard({
                             <OrderRemarksCell
                               order={order}
                               canEdit={canManageOrders}
+                              onDarkSurface={isSingleRow}
                               onSaved={invalidateOrderQueries}
                             />
-                          </TableCell>
-                        ) : null}
-
-                        {canManageOrders && isFirstRow ? (
-                          <TableCell
-                            rowSpan={rowItems.length}
-                            className={cn(
-                              "border-l px-1 py-1.5 text-center align-middle xl:px-1.5",
-                              trailingRowBg,
-                              trailingBorderClass,
-                            )}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteTargetOrder(order);
-                              }}
-                              title={`Delete order ${order.order_number}`}
-                              aria-label={`Delete order ${order.order_number}`}
-                              data-testid={`delete-order-btn-${order.order_number}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] bg-white/80 text-slate-700 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
                           </TableCell>
                         ) : null}
 
@@ -1595,7 +1471,7 @@ export function OrdersWorkflowCard({
                           <TableCell
                             rowSpan={rowItems.length}
                             className={cn(
-                              "border-l px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
+                              "px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
                               trailingRowBg,
                               trailingBorderClass,
                             )}
@@ -1614,7 +1490,12 @@ export function OrdersWorkflowCard({
                               title={`View full details & specs for ${order.order_number}`}
                               aria-label={`View order details ${order.order_number}`}
                               data-testid={`view-order-btn-${order.order_number}`}
-                              className="h-7 gap-1 px-1.5 text-[11.5px] text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 2xl:px-2"
+                              className={cn(
+                                "h-7 gap-1 px-1.5 text-[11.5px] 2xl:px-2",
+                                isSingleRow
+                                  ? "border-white/70 bg-white text-slate-950 font-semibold hover:bg-sky-50"
+                                  : "text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700",
+                              )}
                             >
                               <Eye className="h-3.5 w-3.5 shrink-0" />
                               <span className="hidden 2xl:inline">Details</span>
@@ -1659,114 +1540,6 @@ export function OrdersWorkflowCard({
         onOpenChange={(open) => {
           if (!open) setSendLabourTargetOrder(null);
         }}
-      />
-
-      {/* Delete Order Confirmation Modal */}
-      <ConfirmDeleteDialog
-        open={Boolean(deleteTargetOrder)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTargetOrder(null);
-            setDeleteError(null);
-          }
-        }}
-        title={deleteTargetOrder ? `Delete Order ${deleteTargetOrder.order_number}` : "Delete Order"}
-        description="Permanently delete this order?"
-        targetName={
-          deleteTargetOrder
-            ? `${deleteTargetOrder.order_number} — ${deleteTargetOrder.client_name}`
-            : undefined
-        }
-        details={
-          deleteTargetOrder
-            ? [
-                {
-                  label: "Order For",
-                  value: getAudienceBadgeStyle(deleteTargetOrder.audience_type).label,
-                },
-                {
-                  label: "Items",
-                  value:
-                    (deleteTargetOrder.items_summary || [])
-                      .map((it) => `${it.item_name} (${it.ordered_quantity.toLocaleString("en-IN")})`)
-                      .join(", ") || `${deleteTargetOrder.total_ordered_quantity} pcs`,
-                },
-                ...(deleteTargetOrder.total_dispatched_quantity > 0
-                  ? [
-                      {
-                        label: "Already Sent",
-                        value: `${deleteTargetOrder.total_dispatched_quantity.toLocaleString("en-IN")} pcs`,
-                      },
-                    ]
-                  : []),
-              ]
-            : undefined
-        }
-        warningNote="All items and progress on this order will be deleted. Fitting items already given to labour stay on their ledger."
-        confirmLabel="Delete Order"
-        pendingLabel="Deleting..."
-        isPending={deleteOrderMutation.isPending}
-        errorMessage={deleteError}
-        onConfirm={() => {
-          if (deleteTargetOrder) {
-            setDeleteError(null);
-            deleteOrderMutation.mutate(deleteTargetOrder.id);
-          }
-        }}
-        testId="delete-order-confirm-dialog"
-      />
-
-      {/* Delete Individual Order Item Confirmation Modal */}
-      <ConfirmDeleteDialog
-        open={Boolean(deleteTargetItem)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTargetItem(null);
-            setDeleteError(null);
-          }
-        }}
-        title="Delete Order Item"
-        description={
-          deleteTargetItem
-            ? `Remove "${deleteTargetItem.item.item_name}" from ${deleteTargetItem.order.order_number}?`
-            : "Remove this item?"
-        }
-        details={
-          deleteTargetItem
-            ? [
-                { label: "Order", value: deleteTargetItem.order.order_number },
-                { label: "Client", value: deleteTargetItem.order.client_name },
-                {
-                  label: "Item",
-                  value: `${deleteTargetItem.item.item_name} (${deleteTargetItem.item.ordered_quantity.toLocaleString("en-IN")} pcs)`,
-                },
-                ...(deleteTargetItem.item.dispatched_quantity > 0
-                  ? [
-                      {
-                        label: "Already Sent",
-                        value: `${deleteTargetItem.item.dispatched_quantity.toLocaleString("en-IN")} pcs`,
-                      },
-                    ]
-                  : []),
-              ]
-            : undefined
-        }
-        warningNote={
-          deleteTargetItem?.isLastItem
-            ? `This is the only item in ${deleteTargetItem.order.order_number}, so deleting it removes the whole order.`
-            : "Only this item will be removed. Other items in this order stay saved."
-        }
-        confirmLabel={deleteTargetItem?.isLastItem ? "Delete Item & Order" : "Delete Item"}
-        pendingLabel="Deleting..."
-        isPending={deleteItemMutation.isPending}
-        errorMessage={deleteError}
-        onConfirm={() => {
-          if (deleteTargetItem) {
-            setDeleteError(null);
-            deleteItemMutation.mutate(deleteTargetItem.item.id);
-          }
-        }}
-        testId="delete-order-item-confirm-dialog"
       />
     </>
   );

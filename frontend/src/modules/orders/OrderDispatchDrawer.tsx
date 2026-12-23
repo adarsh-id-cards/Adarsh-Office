@@ -211,11 +211,7 @@ export function OrderDispatchDrawer({
       open={Boolean(orderId)}
       onOpenChange={onOpenChange}
       title={`Dispatch ${order?.order_number || orderNumber || "Order"}`}
-      description={
-        order
-          ? `Client: ${order.client_name}${order.audience_type_label ? ` · For: ${order.audience_type_label}` : ""}`
-          : undefined
-      }
+      description={order ? `Client: ${order.client_name}` : undefined}
       size="sm"
     >
       {isLoading ? (

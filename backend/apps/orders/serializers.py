@@ -227,27 +227,8 @@ class OrderItemReadSerializer(serializers.ModelSerializer):
         return ProductionJobSummarySerializer(job).data
 
 
-class OrderItemCreateInputSerializer(serializers.Serializer):
-    """Input serializer for creating an item inside an Original Order."""
-
-    item_name = serializers.CharField(max_length=150, trim_whitespace=True)
-    category = serializers.ChoiceField(choices=ItemCategory.choices)
-    ordered_quantity = serializers.IntegerField(min_value=1)
-    original_item = serializers.PrimaryKeyRelatedField(
-        queryset=OrderItem.objects.select_related("order").all(),
-        required=False,
-        allow_null=True,
-        default=None,
-    )
-    allocate_from_surplus_quantity = serializers.IntegerField(
-        min_value=0,
-        required=False,
-        default=0,
-    )
-    use_remaining_surplus = serializers.BooleanField(
-        required=False,
-        default=False,
-    )
+class OrderItemSpecFieldsMixin(serializers.Serializer):
+    """Shared specification input fields for creating and editing ID Card & Lanyard items."""
 
     # ID Card fields
     card_orientation = serializers.ChoiceField(
@@ -337,6 +318,44 @@ class OrderItemCreateInputSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+
+
+class OrderItemCreateInputSerializer(OrderItemSpecFieldsMixin):
+    """Input serializer for creating an item inside an Original Order."""
+
+    item_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    category = serializers.ChoiceField(choices=ItemCategory.choices)
+    ordered_quantity = serializers.IntegerField(min_value=1)
+    original_item = serializers.PrimaryKeyRelatedField(
+        queryset=OrderItem.objects.select_related("order").all(),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    allocate_from_surplus_quantity = serializers.IntegerField(
+        min_value=0,
+        required=False,
+        default=0,
+    )
+    use_remaining_surplus = serializers.BooleanField(
+        required=False,
+        default=False,
+    )
+
+
+class OrderItemEditInputSerializer(OrderItemSpecFieldsMixin):
+    """Input serializer for updating or adding an ID Card / Lanyard item from Order Details."""
+
+    id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    item_name = serializers.CharField(
+        max_length=150,
+        trim_whitespace=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    category = serializers.ChoiceField(choices=ItemCategory.choices)
+    ordered_quantity = serializers.IntegerField(min_value=1)
 
 
 class OrderItemQuantityUpdateSerializer(serializers.ModelSerializer):
@@ -951,7 +970,9 @@ class OrderCreateSerializer(serializers.Serializer):
 
 
 class OrderUpdateSerializer(serializers.ModelSerializer):
-    """Serializer for updating permitted order fields (`notes`, `expected_completion_date`, `order_date`)."""
+    """Serializer for updating order metadata, items, quantities, and specs (`PATCH /api/v1/orders/{id}/`)."""
+
+    items = OrderItemEditInputSerializer(many=True, required=False)
 
     class Meta:
         model = Order
@@ -959,6 +980,7 @@ class OrderUpdateSerializer(serializers.ModelSerializer):
             "order_date",
             "expected_completion_date",
             "notes",
+            "items",
         ]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

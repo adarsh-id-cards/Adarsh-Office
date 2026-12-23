@@ -246,6 +246,7 @@ interface OrderStageDropdownProps {
   item: OrderListSummaryItem;
   canManage: boolean;
   onOpenSendToLabour?: () => void;
+  onDarkRow?: boolean;
 }
 
 export function OrderStageDropdown({
@@ -253,6 +254,7 @@ export function OrderStageDropdown({
   item,
   canManage,
   onOpenSendToLabour,
+  onDarkRow = false,
 }: OrderStageDropdownProps): React.ReactElement {
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
@@ -462,6 +464,7 @@ export function OrderStageDropdown({
         className={cn(
           "inline-flex h-7 w-[7.75rem] xl:w-[8.625rem] 2xl:w-[9.125rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[10.5px] xl:text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
+          onDarkRow && "border-white/50 ring-1 ring-white/30 shadow-xs",
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5">

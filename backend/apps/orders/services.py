@@ -1283,3 +1283,275 @@ def delete_order_item(
         "order_id": order_id_str,
         "order_number": order_number,
     }
+
+
+@transaction.atomic
+def update_order_with_items(
+    *,
+    order: Order,
+    validated_data: dict[str, Any],
+    actor: Any = None,
+    request: HttpRequest | None = None,
+) -> Order:
+    """Update order metadata and edit/add ID Card or Lanyard line items atomically."""
+    from apps.production.services.common import (
+        calculate_lanyard_batch_plan,
+        ensure_production_job_for_item,
+        resolve_lanyard_batch_capacity,
+    )
+
+    locked_order = (
+        Order.objects.select_for_update()
+        .select_related("client")
+        .get(pk=order.pk)
+    )
+    if locked_order.status == OrderStatus.CANCELLED:
+        raise DRFValidationError({"detail": "Cannot edit a cancelled order."})
+
+    auth_actor = actor if getattr(actor, "is_authenticated", False) else None
+    change_descriptions: list[str] = []
+    updated_top_fields: list[str] = []
+
+    for field in ("order_date", "expected_completion_date", "notes"):
+        if field in validated_data and validated_data[field] != getattr(locked_order, field):
+            setattr(locked_order, field, validated_data[field])
+            updated_top_fields.append(field)
+            if field == "notes":
+                change_descriptions.append("remarks")
+            elif field == "order_date":
+                change_descriptions.append("order date")
+            elif field == "expected_completion_date":
+                change_descriptions.append("due date")
+
+    items_payload = validated_data.get("items")
+    if items_payload is not None:
+        existing_items = list(locked_order.items.select_for_update().order_by("line_number"))
+        by_id = {str(it.id): it for it in existing_items}
+        by_category = {it.category: it for it in existing_items}
+
+        for raw_item in items_payload:
+            item_data = dict(raw_item)
+            raw_id = item_data.pop("id", None)
+            accessory_ids = item_data.pop("accessory_ids", None)
+            category = item_data["category"]
+
+            target: OrderItem | None = None
+            if raw_id is not None:
+                target = by_id.get(str(raw_id))
+                if target is None:
+                    raise DRFValidationError(
+                        {"items": "One or more edited items do not belong to this order."}
+                    )
+            else:
+                target = by_category.get(category)
+
+            if target is None:
+                # Add a new ID Card or Lanyard line to this existing order
+                if not item_data.get("item_name"):
+                    item_data["item_name"] = (
+                        "ID Cards" if category == ItemCategory.ID_CARD else "Lanyards"
+                    )
+                next_line = max((it.line_number for it in existing_items), default=0) + 1
+                created_item = _create_order_item_from_data(
+                    order=locked_order,
+                    line_number=next_line,
+                    item_data={**item_data, "accessory_ids": accessory_ids or []},
+                )
+                existing_items.append(created_item)
+                by_id[str(created_item.id)] = created_item
+                by_category[created_item.category] = created_item
+                change_descriptions.append(
+                    f"added {created_item.item_name} ({created_item.ordered_quantity} pcs)"
+                )
+                continue
+
+            new_qty = int(item_data["ordered_quantity"])
+            min_allowed = target.dispatched_quantity + target.nil_quantity
+            if new_qty < min_allowed:
+                raise DRFValidationError(
+                    {
+                        "items": (
+                            f"{target.item_name}: Quantity ({new_qty}) cannot be less than "
+                            f"already dispatched/nil ({min_allowed})."
+                        )
+                    }
+                )
+            if new_qty < target.allocated_from_surplus_quantity:
+                raise DRFValidationError(
+                    {
+                        "items": (
+                            f"{target.item_name}: Quantity ({new_qty}) cannot be less than "
+                            f"surplus carryover ({target.allocated_from_surplus_quantity})."
+                        )
+                    }
+                )
+
+            old_qty = target.ordered_quantity
+            if item_data.get("item_name"):
+                target.item_name = item_data["item_name"]
+
+            holder_req = item_data.get("holder_requirement", target.holder_requirement)
+            hook_req = item_data.get("hook_requirement", target.hook_requirement)
+            target.ordered_quantity = new_qty
+
+            if target.category == ItemCategory.ID_CARD:
+                target.card_orientation = item_data.get(
+                    "card_orientation", target.card_orientation
+                )
+                target.card_printing = item_data.get("card_printing", target.card_printing)
+                if "card_type_option" in item_data:
+                    target.card_type_option = item_data["card_type_option"]
+                if "card_type_custom_name" in item_data:
+                    target.card_type_custom_name = item_data["card_type_custom_name"]
+                target.holder_requirement = holder_req
+                target.holder_option = (
+                    item_data.get("holder_option")
+                    if holder_req == AccessoryRequirement.REQUIRED
+                    else None
+                )
+            else:
+                if "lanyard_size_option" in item_data:
+                    target.lanyard_size_option = item_data["lanyard_size_option"]
+                if "lanyard_design_requirements" in item_data:
+                    target.lanyard_design_requirements = item_data["lanyard_design_requirements"]
+                if "lanyard_printing_specs" in item_data:
+                    target.lanyard_printing_specs = item_data["lanyard_printing_specs"]
+                target.hook_requirement = hook_req
+                target.hook_option = (
+                    item_data.get("hook_option")
+                    if hook_req == AccessoryRequirement.REQUIRED
+                    else None
+                )
+                target.holder_requirement = holder_req
+                target.holder_option = (
+                    item_data.get("holder_option")
+                    if holder_req == AccessoryRequirement.REQUIRED
+                    else None
+                )
+                if "attachment_party" in item_data:
+                    target.attachment_party = item_data["attachment_party"]
+
+            if "notes" in item_data:
+                target.notes = item_data["notes"]
+
+            # Sync item completion status if quantity grew past dispatched
+            if target.remaining_quantity > 0 and target.status == OrderItemStatus.COMPLETED:
+                job_obj = getattr(target, "production_job", None)
+                if target.dispatched_quantity > 0:
+                    target.status = OrderItemStatus.PARTIALLY_COMPLETED
+                elif job_obj and job_obj.is_ready_for_dispatch:
+                    target.status = OrderItemStatus.COMPLETED
+                elif job_obj and (
+                    job_obj.printing_status != "not_started"
+                    or job_obj.making_status != "not_started"
+                ):
+                    target.status = OrderItemStatus.IN_PROGRESS
+                else:
+                    target.status = OrderItemStatus.CONFIRMED
+            elif target.remaining_quantity == 0 and target.ordered_quantity > 0:
+                target.status = OrderItemStatus.COMPLETED
+
+            try:
+                target.full_clean()
+            except DjangoValidationError as exc:
+                raise DRFValidationError(
+                    exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+                ) from exc
+            target.save()
+
+            if accessory_ids is not None:
+                accessories = list(
+                    CatalogOption.objects.active().filter(
+                        id__in=accessory_ids,
+                        category=CatalogCategory.ACCESSORY,
+                    )
+                )
+                target.accessories.set(accessories)
+
+            job = ensure_production_job_for_item(target, actor=auth_actor)
+            required_qty = max(0, target.ordered_quantity - target.allocated_from_surplus_quantity)
+            job_fields: list[str] = []
+            if target.category == ItemCategory.LANYARD:
+                cap = resolve_lanyard_batch_capacity(target)
+                plan = calculate_lanyard_batch_plan(required_qty, cap)
+                job.batch_capacity = plan["batch_capacity"]
+                job.calculated_batches = plan["calculated_batches"]
+                job.calculated_planned_quantity = plan["calculated_planned_quantity"]
+                job.calculated_expected_surplus = plan["calculated_expected_surplus"]
+                job.planned_assembly_quantity = required_qty
+                job_fields.extend(
+                    [
+                        "batch_capacity",
+                        "calculated_batches",
+                        "calculated_planned_quantity",
+                        "calculated_expected_surplus",
+                        "planned_assembly_quantity",
+                    ]
+                )
+                if not job.is_plan_overridden:
+                    job.planned_batches = plan["calculated_batches"]
+                    job.planned_printing_quantity = plan["calculated_planned_quantity"]
+                    job.expected_surplus_quantity = plan["calculated_expected_surplus"]
+                    job_fields.extend(
+                        [
+                            "planned_batches",
+                            "planned_printing_quantity",
+                            "expected_surplus_quantity",
+                        ]
+                    )
+            else:
+                job.calculated_planned_quantity = required_qty
+                job_fields.append("calculated_planned_quantity")
+                if not job.is_plan_overridden:
+                    job.planned_printing_quantity = required_qty
+                    job_fields.append("planned_printing_quantity")
+
+            if job.is_production_completed:
+                job.ready_for_packing_quantity = target.ordered_quantity
+                job_fields.append("ready_for_packing_quantity")
+                target.prepared_quantity = target.ordered_quantity
+                target.save(update_fields=["prepared_quantity", "updated_at"])
+
+            if job_fields:
+                job.save(update_fields=sorted(set(job_fields + ["updated_at"])))
+
+            if new_qty != old_qty:
+                change_descriptions.append(f"{target.item_name} ({old_qty} -> {new_qty} pcs)")
+            else:
+                change_descriptions.append(f"{target.item_name} details")
+
+    locked_order.updated_by = auth_actor
+    locked_order.full_clean()
+    locked_order.save()
+    _sync_order_status_from_remaining_items(locked_order, actor=auth_actor)
+
+    only_remarks = updated_top_fields == ["notes"] and items_payload is None
+    if only_remarks:
+        action_code = "ORDER_REMARKS_UPDATED"
+        stage_badge = "Remarks Updated"
+        summary_text = f"Updated remarks on order {locked_order.order_number}."
+    else:
+        action_code = "ORDER_UPDATED"
+        stage_badge = "Order Edited"
+        summary_text = (
+            f"Updated {locked_order.order_number}: {', '.join(change_descriptions)}."
+            if change_descriptions
+            else f"Updated order {locked_order.order_number} details."
+        )
+
+    record_audit_log(
+        action=action_code,
+        module="orders",
+        summary=summary_text,
+        actor=auth_actor,
+        target_type="Order",
+        target_id=str(locked_order.id),
+        metadata={
+            "order_id": str(locked_order.id),
+            "order_number": locked_order.order_number,
+            "stage_label": stage_badge,
+            "updated_fields": sorted(set(updated_top_fields + (["items"] if items_payload is not None else []))),
+        },
+        request=request,
+    )
+    return locked_order

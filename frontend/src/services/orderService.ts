@@ -41,6 +41,19 @@ export interface OrderListFilterParams {
   page_size?: number;
 }
 
+export interface OrderUpdatePayload {
+  notes?: string;
+  order_date?: string;
+  expected_completion_date?: string | null;
+  items?: Array<
+    Partial<CreateOrderPayload["items"][number]> & {
+      id?: string;
+      category: "id_card" | "lanyard";
+      ordered_quantity: number;
+    }
+  >;
+}
+
 export const orderService = {
   async listOrders(params?: OrderListFilterParams): Promise<PaginatedResponse<OrderListItem>> {
     const searchParams = new URLSearchParams();
@@ -80,11 +93,7 @@ export const orderService = {
 
   async updateOrder(
     orderId: string,
-    payload: {
-      notes?: string;
-      order_date?: string;
-      expected_completion_date?: string | null;
-    },
+    payload: OrderUpdatePayload,
   ): Promise<OrderDetailRecord> {
     return apiRequest<OrderDetailRecord>(`/orders/${orderId}/`, {
       method: "PATCH",

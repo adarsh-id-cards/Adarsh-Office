@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, KeyRound, RotateCcw, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, KeyRound, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,7 @@ export interface ConfirmDeleteDialogProps {
   confirmLabel?: string;
   pendingLabel?: string;
   requirePin?: boolean;
-  icon?: "delete" | "undo";
+  icon?: "delete" | "undo" | "save";
   actionTone?: "destructive" | "warning" | "primary";
   isPending?: boolean;
   errorMessage?: string | null;
@@ -148,6 +148,8 @@ function ConfirmDeleteBody({
         <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", headerToneClass)}>
           {icon === "undo" ? (
             <RotateCcw className="h-4.5 w-4.5" />
+          ) : icon === "save" ? (
+            <Save className="h-4.5 w-4.5" />
           ) : (
             <AlertTriangle className="h-4.5 w-4.5" />
           )}
@@ -177,8 +179,20 @@ function ConfirmDeleteBody({
         </div>
       ) : null}
 
-      <div className="flex items-start gap-2 rounded-[5px] border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-900">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+      <div
+        className={cn(
+          "flex items-start gap-2 rounded-[5px] border px-3 py-2 text-xs",
+          actionTone === "primary"
+            ? "border-blue-200 bg-blue-50/85 text-blue-900"
+            : "border-amber-200 bg-amber-50/85 text-amber-900",
+        )}
+      >
+        <AlertTriangle
+          className={cn(
+            "mt-0.5 h-3.5 w-3.5 shrink-0",
+            actionTone === "primary" ? "text-blue-600" : "text-amber-600",
+          )}
+        />
         <span className="leading-relaxed">{effectiveWarning}</span>
       </div>
 
@@ -292,6 +306,8 @@ function ConfirmDeleteBody({
         >
           {icon === "undo" ? (
             <RotateCcw className="h-3.5 w-3.5" />
+          ) : icon === "save" ? (
+            <Save className="h-3.5 w-3.5" />
           ) : (
             <Trash2 className="h-3.5 w-3.5" />
           )}

@@ -110,7 +110,7 @@ export function TopHeader(): React.ReactElement {
           {user && canViewOrders ? (
             <Link
               to="/orders?inOffice=1"
-              title={`In Office — Students: ${officeTotals.students}, Staff: ${officeTotals.staff}, Others: ${officeTotals.others}`}
+              title="In Office remaining stock"
               className="inline-flex h-8 max-w-full items-center gap-1.5 overflow-hidden rounded-[4px] border border-slate-300 bg-slate-50 px-2.5 text-xs text-slate-700 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-100 sm:gap-2 sm:px-3"
               data-testid="navbar-in-office-totals"
             >
@@ -127,26 +127,6 @@ export function TopHeader(): React.ReactElement {
                 <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
                 Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
               </span>
-              {officeTotals.students > 0 || officeTotals.staff > 0 || officeTotals.others > 0 ? (
-                <>
-                  <span className="hidden text-slate-300 xl:inline">&bull;</span>
-                  {officeTotals.students > 0 ? (
-                    <span className="hidden rounded-[3px] bg-sky-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-900 xl:inline">
-                      Students {officeTotals.students.toLocaleString("en-IN")}
-                    </span>
-                  ) : null}
-                  {officeTotals.staff > 0 ? (
-                    <span className="hidden rounded-[3px] bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-900 xl:inline">
-                      Staff {officeTotals.staff.toLocaleString("en-IN")}
-                    </span>
-                  ) : null}
-                  {officeTotals.others > 0 ? (
-                    <span className="hidden rounded-[3px] bg-slate-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800 xl:inline">
-                      Others {officeTotals.others.toLocaleString("en-IN")}
-                    </span>
-                  ) : null}
-                </>
-              ) : null}
             </Link>
           ) : null}
         </div>

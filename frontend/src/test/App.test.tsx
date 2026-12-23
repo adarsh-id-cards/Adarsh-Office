@@ -277,17 +277,10 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByLabelText(/Username or Work Email/i)).toBeInTheDocument();
   });
 
-  it("renders Orders home page without stats cards, supports Active default, Order Details drawer, and 6-digit PIN delete confirmations", async () => {
+  it("renders Orders home page cleanly, hides delete buttons & audience badges, and supports PIN-confirmed Order Details editing + timeline reversal", async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
-    vi.mocked(orderService.updateOrder).mockResolvedValueOnce({} as never);
-    vi.mocked(orderService.deleteOrder).mockResolvedValueOnce(undefined);
-    vi.mocked(orderService.deleteOrderItem).mockResolvedValueOnce({
-      deleted_item_id: "item-1",
-      deleted_order: false,
-      order_id: "ord-pending-1",
-      order_number: "ORD-2001",
-    });
-    vi.mocked(orderService.getOrder).mockResolvedValueOnce({
+    vi.mocked(orderService.updateOrder).mockResolvedValue({} as never);
+    vi.mocked(orderService.getOrder).mockResolvedValue({
       id: "ord-pending-1",
       order_number: "ORD-2001",
       order_type: "original",
@@ -388,7 +381,20 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
         },
       ],
       replacement_orders: [],
-      status_history: [],
+      status_history: [
+        {
+          id: "hist-1",
+          order: "ord-pending-1",
+          previous_status: "draft",
+          previous_status_label: "Draft",
+          new_status: "confirmed",
+          new_status_label: "Confirmed",
+          changed_by: null,
+          changed_by_username: "admin",
+          reason: "Order moved to active queue",
+          created_at: "2026-12-03T09:00:00+05:30",
+        },
+      ],
       created_by: null,
       created_by_username: "admin",
       updated_by: null,
@@ -412,6 +418,12 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("250 left");
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("ID 100");
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("Lanyards 150");
+    expect(screen.getByTestId("navbar-in-office-totals")).not.toHaveTextContent(/Students/i);
+
+    // Both Delete buttons and Students/Staff audience badges are removed from Orders table
+    expect(screen.queryByTestId("delete-item-btn-ORD-2001-id_card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("delete-order-btn-ORD-2001")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("order-audience-badge-ORD-2001")).not.toBeInTheDocument();
 
     // Stats cards are removed from Orders home page
     expect(screen.queryByText("Registered Clients")).not.toBeInTheDocument();
@@ -428,13 +440,51 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
 
-    // Far-right Details button opens Order Details drawer with item specifications & timeline
+    // Far-right Details button opens Order Details drawer with BOTH editable sections, no Students badge, no totals bar, & Latest-First timeline
     await user.click(screen.getByTestId("view-order-btn-ORD-2001"));
-    expect(await screen.findByTestId("order-detail-drawer")).toBeInTheDocument();
-    expect(screen.getByText("PVC Glossy Card")).toBeInTheDocument();
-    expect(screen.getByText("Double Sided")).toBeInTheDocument();
-    expect(screen.getByText("Rigid Clear Holder")).toBeInTheDocument();
-    expect(screen.getByTestId("order-activity-timeline")).toHaveTextContent(/Order Created/i);
+    const drawer = await screen.findByTestId("order-detail-drawer");
+    expect(drawer).toBeInTheDocument();
+    expect(screen.getByTestId("order-detail-item-id_card")).toBeInTheDocument();
+    expect(screen.getByTestId("order-detail-item-lanyard")).toBeInTheDocument();
+    expect(screen.getByTestId("detail-id_card-card-type")).toHaveValue("opt-pvc");
+    expect(screen.getByTestId("detail-id_card-printing")).toHaveValue("double_sided");
+    expect(screen.getByTestId("detail-id_card-holder")).toHaveValue("opt-holder");
+    expect(drawer).not.toHaveTextContent(/^Students$/i);
+
+    // Timeline defaults Latest -> Oldest and can be reversed
+    const timeline = screen.getByTestId("order-activity-timeline");
+    expect(timeline).toHaveTextContent(/Order Created/i);
+    const sortToggleBtn = screen.getByTestId("timeline-sort-toggle-btn");
+    expect(sortToggleBtn).toHaveTextContent(/Newest First/i);
+    const timelineItemsDesc = timeline.querySelectorAll("ol > li");
+    expect(timelineItemsDesc[0]).toHaveTextContent(/Order moved to active queue/i);
+    expect(timelineItemsDesc[1]).toHaveTextContent(/Order created/i);
+    await user.click(sortToggleBtn);
+    expect(sortToggleBtn).toHaveTextContent(/Oldest First/i);
+    const timelineItemsAsc = timeline.querySelectorAll("ol > li");
+    expect(timelineItemsAsc[0]).toHaveTextContent(/Order created/i);
+    expect(timelineItemsAsc[1]).toHaveTextContent(/Order moved to active queue/i);
+
+    // Editing in Order Details reveals Save Changes which requires 6-digit PIN confirmation
+    const lanyardQtyInput = screen.getByTestId("detail-lanyard-qty");
+    await user.clear(lanyardQtyInput);
+    await user.type(lanyardQtyInput, "40");
+    await user.click(screen.getByTestId("order-detail-save-btn"));
+    expect(await screen.findByTestId("order-detail-save-pin-dialog")).toBeInTheDocument();
+    expect(orderService.updateOrder).not.toHaveBeenCalled();
+    await enterConfirmationPin(user);
+    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
+    await waitFor(() => {
+      expect(orderService.updateOrder).toHaveBeenCalledWith(
+        "ord-pending-1",
+        expect.objectContaining({
+          items: expect.arrayContaining([
+            expect.objectContaining({ id: "item-1", category: "id_card", ordered_quantity: 100 }),
+            expect.objectContaining({ category: "lanyard", ordered_quantity: 40 }),
+          ]),
+        }),
+      );
+    });
     await user.click(screen.getByTestId("order-detail-close-btn"));
 
     // 3-click Items type filter cycles Items -> ID Card Only -> Lanyard Only -> Items
@@ -448,6 +498,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(catFilterBtn).toHaveTextContent(/Items/i);
 
     // Remarks column inline edit works with Enter (no Cancel/Save buttons)
+    vi.mocked(orderService.updateOrder).mockClear();
     await user.click(screen.getByTestId("remarks-btn-ORD-2001"));
     const remarksInput = screen.getByTestId("remarks-input-ORD-2001");
     expect(screen.queryByTestId("remarks-save-ORD-2001")).not.toBeInTheDocument();
@@ -457,26 +508,6 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
       expect(orderService.updateOrder).toHaveBeenCalledWith("ord-pending-1", {
         notes: "Urgent Monday delivery",
       });
-    });
-
-    // Item delete requires entering the displayed 6-digit PIN before confirming
-    await user.click(screen.getByTestId("delete-item-btn-ORD-2001-id_card"));
-    expect(await screen.findByTestId("delete-order-item-confirm-dialog")).toBeInTheDocument();
-    expect(orderService.deleteOrderItem).not.toHaveBeenCalled();
-    await enterConfirmationPin(user);
-    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
-    await waitFor(() => {
-      expect(orderService.deleteOrderItem).toHaveBeenCalledWith("item-1");
-    });
-
-    // Order delete requires entering the displayed 6-digit PIN before confirming
-    await user.click(screen.getByTestId("delete-order-btn-ORD-2001"));
-    expect(await screen.findByTestId("delete-order-confirm-dialog")).toBeInTheDocument();
-    expect(orderService.deleteOrder).not.toHaveBeenCalled();
-    await enterConfirmationPin(user);
-    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
-    await waitFor(() => {
-      expect(orderService.deleteOrder).toHaveBeenCalledWith("ord-pending-1");
     });
   });
 

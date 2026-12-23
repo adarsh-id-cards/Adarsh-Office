@@ -125,12 +125,23 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
     await expect(page.getByText(clientName).first()).toBeVisible();
 
-    // Grab the newly created order number and verify Staff audience badge + inline Remarks editing
+    // Grab the newly created order number and verify NO Delete buttons, NO Staff badge, and Navy Blue / Dark Red row contrast starting after Client
     const orderRow = page.locator("tbody tr", { hasText: clientName }).first();
     const orderNumber = (await orderRow.locator("td").first().locator("span").first().innerText()).trim();
     expect(orderNumber).toMatch(/^ORD-\d+$/);
-    await expect(page.getByTestId(`order-audience-badge-${orderNumber}`)).toContainText(/Staff/i);
+    await expect(page.getByTestId(`order-audience-badge-${orderNumber}`)).toHaveCount(0);
+    await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toHaveCount(0);
+    await expect(page.getByTestId(`delete-item-btn-${orderNumber}-id_card`)).toHaveCount(0);
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Initial E2E remark");
+
+    const idCardCellBg = await page
+      .getByTestId(`item-category-cell-${orderNumber}-id_card`)
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const lanyardCellBg = await page
+      .getByTestId(`item-category-cell-${orderNumber}-lanyard`)
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(idCardCellBg).toBe("rgb(15, 41, 87)");
+    expect(lanyardCellBg).toBe("rgb(127, 29, 29)");
 
     // 3-click Items category filter cycles All -> ID Card Only -> Lanyard Only -> All
     const categoryHeaderBtn = page.getByTestId("filter-item-category-header");
@@ -158,12 +169,31 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`remarks-input-${orderNumber}`).press("Enter");
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Updated E2E remark");
 
-    // Verify far-right Details button opens Order Details drawer with all added specs & timeline
+    // Verify far-right Details button opens Order Details drawer with BOTH editable items, Latest-First timeline toggle, & PIN save
     await page.getByTestId(`view-order-btn-${orderNumber}`).click();
     await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
-    await expect(page.getByTestId("order-detail-drawer")).toContainText("16 mm");
-    await expect(page.getByTestId("order-detail-drawer")).toContainText("Updated E2E remark");
+    await expect(page.getByTestId("order-detail-item-id_card")).toBeVisible();
+    await expect(page.getByTestId("order-detail-item-lanyard")).toBeVisible();
+    await expect(page.getByTestId("detail-lanyard-size").locator("option:checked")).toContainText("16 mm");
+    await expect(page.getByTestId("detail-order-notes")).toHaveValue("Updated E2E remark");
+    await expect(page.getByTestId("timeline-sort-toggle-btn")).toContainText(/Newest First/i);
+    await page.getByTestId("timeline-sort-toggle-btn").click();
+    await expect(page.getByTestId("timeline-sort-toggle-btn")).toContainText(/Oldest First/i);
+    await page.getByTestId("timeline-sort-toggle-btn").click();
     await expect(page.getByTestId("order-activity-timeline")).toContainText(/Order Created/i);
+
+    // Edit Lanyard qty -> Save Changes requires 6-digit PIN -> restore back to 150 for dispatch check
+    await page.getByTestId("detail-lanyard-qty").fill("160");
+    await page.getByTestId("order-detail-save-btn").click();
+    await confirmModalWithSixDigitPin(page, "order-detail-save-pin-dialog");
+    await expect(page.getByTestId("order-detail-save-pin-dialog")).toBeHidden();
+    await expect(page.getByTestId("detail-lanyard-qty")).toHaveValue("160");
+    await page.getByTestId("detail-lanyard-qty").fill("150");
+    await page.getByTestId("order-detail-save-btn").click();
+    await confirmModalWithSixDigitPin(page, "order-detail-save-pin-dialog");
+    await expect(page.getByTestId("order-detail-save-pin-dialog")).toBeHidden();
+    await expect(page.getByTestId("detail-lanyard-qty")).toHaveValue("150");
+
     await page.getByTestId("order-detail-close-btn").click();
     await expect(page.getByTestId("order-detail-drawer")).toBeHidden();
 
@@ -176,12 +206,6 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     if (cardBox && footerBox) {
       expect(Math.abs(cardBox.y + cardBox.height - (footerBox.y + footerBox.height))).toBeLessThan(6);
     }
-
-    // Delete individual ID Card item via 6-digit PIN confirmation modal -> Lanyard item stays intact
-    await page.getByTestId(`delete-item-btn-${orderNumber}-id_card`).click();
-    await confirmModalWithSixDigitPin(page, "delete-order-item-confirm-dialog");
-    await expect(page.getByTestId(`item-category-cell-${orderNumber}-id_card`)).toHaveCount(0);
-    await expect(page.getByTestId(`item-category-cell-${orderNumber}-lanyard`)).toBeVisible();
 
     // 5. Advance Lanyard item through 1. Printing -> 2. At Fitting -> By Labour -> Complete in SendToLabourDrawer
     await page.getByTestId(`stage-btn-${orderNumber}-lanyard`).click();
@@ -201,10 +225,10 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Needs Labour/i);
     await page.getByTestId("stage-open-send-labour-btn").click();
 
-    // Verify Send To Labour drawer opens directly (unassigned = amber bg-amber-600)
+    // Verify Send To Labour drawer opens directly (unassigned = high-contrast amber bg-amber-400 on dark row)
     const activeLabourRowBtn = page.getByTestId(`send-to-labour-btn-${orderNumber}`);
     await expect(activeLabourRowBtn).toBeEnabled();
-    await expect(activeLabourRowBtn).toHaveClass(/bg-amber-600/);
+    await expect(activeLabourRowBtn).toHaveClass(/bg-amber-400/);
 
     // Verify Step 1 (Assign Fitting Labour: create a quick labourer if none exist, then test split/single)
     await expect(page.getByTestId("labour-step-assign")).toBeVisible();
@@ -299,7 +323,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await newOrderDialog.getByRole("button", { name: new RegExp(clientName) }).first().click();
     await page.getByTestId("order-audience-staff-btn").click();
     await expect(page.getByTestId("client-in-office-alert")).toBeVisible();
-    await expect(page.getByTestId("client-in-office-staff")).toContainText(/50 left/i);
+    await expect(page.getByTestId("client-in-office-staff")).toContainText(/Lanyards 50/i);
     await page.keyboard.press("Escape");
 
     // Click remaining-in-office badge -> Make It Nil -> Confirm Nil
@@ -398,14 +422,13 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await confirmModalWithSixDigitPin(page, "delete-material-tx-confirm-dialog");
     await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeHidden();
 
-    // Verify Delete Order 6-digit PIN confirmation modal on /orders (switch to All Orders since orderNumber is Dispatched)
+    // Verify Orders table no longer renders Delete buttons even under All Orders scope
     await page.goto("/orders");
     await page.waitForLoadState("networkidle");
     await page.getByTestId("orders-scope-btn").click();
     await page.getByTestId("orders-scope-opt-all").click();
-    await page.getByTestId(`delete-order-btn-${orderNumber}`).click();
-    await confirmModalWithSixDigitPin(page, "delete-order-confirm-dialog");
     await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toHaveCount(0);
+    await expect(page.getByTestId(`delete-item-btn-${orderNumber}-lanyard`)).toHaveCount(0);
 
     // Verify Clients list cleanup: quick Rename + confirmed Remove on a temp client via 6-digit PIN, and no stat cards on Client Detail
     await page.goto("/clients");

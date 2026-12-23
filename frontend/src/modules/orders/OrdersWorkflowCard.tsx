@@ -1061,7 +1061,7 @@ export function OrdersWorkflowCard({
                         effectiveItemCategoryFilter === "id_card"
                           ? "bg-sky-600 text-white"
                           : effectiveItemCategoryFilter === "lanyard"
-                            ? "bg-violet-600 text-white"
+                            ? "bg-rose-600 text-white"
                             : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
                       )}
                     >
@@ -1208,16 +1208,14 @@ export function OrdersWorkflowCard({
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
                     const itemToneBg = isLanyard
-                      ? "bg-purple-200/85 text-purple-950"
-                      : "bg-sky-200/75 text-sky-950";
-                    const sharedRowBg = isSingleRow
-                      ? itemToneBg
-                      : isStripedOrder
-                        ? "bg-slate-50"
-                        : "bg-white";
-                    const sharedBorderClass = isSingleRow
+                      ? "bg-rose-200/80 text-rose-950"
+                      : "bg-sky-200/80 text-sky-950";
+                    const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
+                    const orderPrefixBorder = "border-slate-200";
+                    const trailingRowBg = isSingleRow ? itemToneBg : orderPrefixBg;
+                    const trailingBorderClass = isSingleRow
                       ? isLanyard
-                        ? "border-purple-300/80"
+                        ? "border-rose-300/80"
                         : "border-sky-300/80"
                       : "border-slate-200";
                     const isPrintingDone = job?.printing_status === "completed";
@@ -1260,13 +1258,9 @@ export function OrdersWorkflowCard({
                         key={`${order.id}-${item.id}`}
                         className={cn(
                           "transition-colors",
-                          isSingleRow
-                            ? isLanyard
-                              ? "bg-purple-200/85 hover:bg-purple-200"
-                              : "bg-sky-200/75 hover:bg-sky-200"
-                            : isStripedOrder
-                              ? "bg-slate-50 hover:bg-slate-100/80"
-                              : "bg-white hover:bg-slate-50/80",
+                          isStripedOrder
+                            ? "bg-slate-50 hover:bg-slate-100/80"
+                            : "bg-white hover:bg-slate-50/80",
                           orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-600/90",
                           !isFirstRow && "[&>td]:border-t-2 [&>td]:border-t-slate-400/90",
                         )}
@@ -1276,12 +1270,8 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className={cn(
                               "px-1.5 py-1.5 font-semibold text-blue-700 tabular-nums whitespace-nowrap align-middle border-r xl:px-2.5",
-                              sharedRowBg,
-                              sharedBorderClass,
-                              isSingleRow &&
-                                (isLanyard
-                                  ? "border-l-[6px] border-l-purple-700"
-                                  : "border-l-[6px] border-l-sky-700"),
+                              orderPrefixBg,
+                              orderPrefixBorder,
                             )}
                           >
                             <div className="flex flex-col items-start gap-0.5">
@@ -1304,8 +1294,8 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className={cn(
                               "px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r 2xl:px-2",
-                              sharedRowBg,
-                              sharedBorderClass,
+                              orderPrefixBg,
+                              orderPrefixBorder,
                             )}
                           >
                             <Link
@@ -1324,8 +1314,8 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "px-1 py-1.5 text-xs xl:px-1.5 2xl:px-2",
                             item.category === "id_card"
-                              ? "border-l-[5px] border-l-sky-700 bg-sky-200 text-sky-950"
-                              : "border-l-[5px] border-l-purple-700 bg-purple-200 text-purple-950",
+                              ? "border-l-[6px] border-l-sky-700 bg-sky-200 text-sky-950"
+                              : "border-l-[6px] border-l-rose-700 bg-rose-200 text-rose-950",
                           )}
                         >
                           <div className="flex items-center justify-between gap-1">
@@ -1333,7 +1323,7 @@ export function OrdersWorkflowCard({
                               {item.category === "id_card" ? (
                                 <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-700" />
                               ) : (
-                                <Tag className="h-3.5 w-3.5 shrink-0 text-violet-700" />
+                                <Tag className="h-3.5 w-3.5 shrink-0 text-rose-700" />
                               )}
                               <span className="whitespace-normal break-words">{item.item_name}</span>
                             </span>
@@ -1562,8 +1552,8 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className={cn(
                               "border-l px-1.5 py-1 align-middle xl:px-2",
-                              sharedRowBg,
-                              sharedBorderClass,
+                              trailingRowBg,
+                              trailingBorderClass,
                             )}
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -1580,8 +1570,8 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className={cn(
                               "border-l px-1 py-1.5 text-center align-middle xl:px-1.5",
-                              sharedRowBg,
-                              sharedBorderClass,
+                              trailingRowBg,
+                              trailingBorderClass,
                             )}
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -1594,7 +1584,7 @@ export function OrdersWorkflowCard({
                               title={`Delete order ${order.order_number}`}
                               aria-label={`Delete order ${order.order_number}`}
                               data-testid={`delete-order-btn-${order.order_number}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] bg-white/75 text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] bg-white/80 text-slate-700 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-500"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1606,8 +1596,8 @@ export function OrdersWorkflowCard({
                             rowSpan={rowItems.length}
                             className={cn(
                               "border-l px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
-                              sharedRowBg,
-                              sharedBorderClass,
+                              trailingRowBg,
+                              trailingBorderClass,
                             )}
                             onClick={(e) => e.stopPropagation()}
                           >

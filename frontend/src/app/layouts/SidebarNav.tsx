@@ -119,7 +119,7 @@ export function SidebarNav(): React.ReactElement {
 
   return (
     <>
-      <aside className="hidden w-[9.75rem] shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden w-[8.75rem] shrink-0 xl:w-[9.5rem] lg:block">{renderNavContent()}</aside>
 
       {isMobileSidebarOpen ? (
         <div

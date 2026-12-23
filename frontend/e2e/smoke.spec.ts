@@ -456,11 +456,22 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       }
     }
 
-    // 8. Verify viewports below 1000px show SmallScreenNotice guard
-    await page.setViewportSize({ width: 900, height: 700 });
-    await page.goto("/orders");
-    await expect(page.getByTestId("small-screen-notice")).toBeVisible();
-    await expect(page.getByTestId("orders-dashboard-panel")).toBeHidden();
+    // 8. Verify narrow tablet & mobile viewports (768px & 390px) render cleanly with zero doc overflow & working mobile nav
+    for (const vp of [
+      { width: 768, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      for (const route of ["/orders", "/clients", "/labour"]) {
+        await page.goto(route);
+        await page.waitForLoadState("networkidle");
+        const docOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 4,
+        );
+        expect(docOverflow, `Doc horizontal overflow on ${route} at ${vp.width}px`).toBe(false);
+      }
+      await expect(page.getByRole("button", { name: /Open navigation menu/i })).toBeVisible();
+    }
 
     // Restore 1280x800, create Manager & Labour users, verify their auth flows, and sign out
     await page.setViewportSize({ width: 1280, height: 800 });

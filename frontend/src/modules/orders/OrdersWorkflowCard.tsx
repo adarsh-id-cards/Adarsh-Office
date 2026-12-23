@@ -881,15 +881,15 @@ export function OrdersWorkflowCard({
             ) : null}
 
             {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
-              <div className="min-w-[180px] flex-1">
+              <div className="min-w-[140px] flex-1">
                 <SearchInput
                   value={effectiveSearch}
                   onChange={(e) => setSearch(e.target.value)}
                   onClear={handleClearSearch}
                   placeholder={
                     showClientColumn
-                      ? "Search order #, client, item, or remarks..."
-                      : "Search order #, item, or remarks..."
+                      ? "Search order #, client, or remarks..."
+                      : "Search order # or remarks..."
                   }
                 />
               </div>
@@ -898,8 +898,8 @@ export function OrdersWorkflowCard({
             )}
 
             {canViewOrders && (orders.length > 0 || hasActiveFilters) ? (
-              <div className="flex shrink-0 items-center gap-2">
-                <div className="w-32 shrink-0">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <div className="w-[7.375rem] shrink-0">
                   <Select
                     value={effectiveAudienceFilter}
                     onChange={(e) => setAudienceFilterValue(e.target.value as OrderAudience | "all")}
@@ -913,7 +913,7 @@ export function OrdersWorkflowCard({
                     <option value="other">Others</option>
                   </Select>
                 </div>
-                <div className="w-32 shrink-0 sm:w-36">
+                <div className="w-[7.875rem] shrink-0 xl:w-[8.25rem]">
                   <Select
                     value={effectiveStageFilter}
                     onChange={(e) => setStageFilterValue(e.target.value)}
@@ -980,14 +980,14 @@ export function OrdersWorkflowCard({
                     : "No orders placed yet"
                   : "No matching orders"}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 {orders.length === 0 && !hasActiveFilters
                   ? effectiveScope === "active" && scopeCounts.all > 0
-                    ? "All orders are completed. Switch to All Orders to view past history, or create a new order."
-                    : "Create a new order to begin operations."
+                    ? "All orders are done. Open All Orders to view past orders."
+                    : "Create an order to get started."
                   : effectiveOnlyInOffice
-                    ? "No ready/dispatched orders currently have items remaining in office."
-                    : "Try clearing the search or stage filter."}
+                    ? "No orders currently have pieces waiting in office."
+                    : "Try clearing the search or filter."}
               </p>
               {orders.length === 0 && !hasActiveFilters ? (
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -1050,11 +1050,11 @@ export function OrdersWorkflowCard({
                   {showClientColumn ? (
                     <TableHead className="px-1.5 xl:px-2">Client</TableHead>
                   ) : null}
-                  <TableHead className="hidden px-1.5 md:table-cell xl:px-2">
+                  <TableHead className="px-1 xl:px-1.5 2xl:px-2">
                     <button
                       type="button"
                       onClick={cycleItemCategoryFilter}
-                      title="Click to cycle item type: All / Combined -> ID Card Only -> Lanyard Only"
+                      title="Click to switch: Items -> ID Card Only -> Lanyard Only"
                       data-testid="filter-item-category-header"
                       className={cn(
                         "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
@@ -1075,7 +1075,7 @@ export function OrdersWorkflowCard({
                       </span>
                     </button>
                   </TableHead>
-                  <TableHead className="px-1.5 text-right xl:px-2">
+                  <TableHead className="px-1 text-right xl:px-1.5 2xl:px-2">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("qty_desc", "qty_asc")}
@@ -1098,8 +1098,8 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="hidden px-1.5 text-center sm:table-cell xl:px-2">Stage</TableHead>
-                  <TableHead className="px-1.5 text-left xl:px-2">
+                  <TableHead className="px-1 text-center xl:px-1.5 2xl:px-2">Stage</TableHead>
+                  <TableHead className="px-1 text-left xl:px-1.5 2xl:px-2">
                     <button
                       type="button"
                       onClick={toggleOnlyInOffice}
@@ -1164,13 +1164,13 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="px-1.5 text-left 2xl:px-2">Remarks</TableHead>
+                  <TableHead className="px-1 text-left xl:px-1.5 2xl:px-2">Remarks</TableHead>
                   {canManageOrders ? (
                     <TableHead className="w-8 px-1 text-center">
                       <span className="sr-only">Delete</span>
                     </TableHead>
                   ) : null}
-                  <TableHead className="w-9 px-1 text-center 2xl:w-20 2xl:px-2">
+                  <TableHead className="w-12 px-1 text-center xl:w-14 xl:px-1.5 2xl:w-20 2xl:px-2">
                     Details
                   </TableHead>
                 </TableRow>
@@ -1311,7 +1311,7 @@ export function OrdersWorkflowCard({
                             <Link
                               to={`/clients/${order.client}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="block min-w-[5rem] max-w-[9rem] xl:max-w-[10.5rem] 2xl:max-w-[15rem] whitespace-normal break-words text-[12.5px] leading-snug hover:text-blue-700 hover:underline"
+                              className="block min-w-[4.5rem] max-w-[7.5rem] lg:max-w-[8.5rem] 2xl:max-w-[14rem] whitespace-normal break-words text-[12px] xl:text-[12.5px] leading-snug hover:text-blue-700 hover:underline"
                               title={order.client_name}
                             >
                               {order.client_name}
@@ -1322,7 +1322,7 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "hidden px-1.5 py-1.5 text-xs md:table-cell xl:px-2",
+                            "px-1 py-1.5 text-xs xl:px-1.5 2xl:px-2",
                             item.category === "id_card"
                               ? "border-l-[5px] border-l-sky-700 bg-sky-200 text-sky-950"
                               : "border-l-[5px] border-l-purple-700 bg-purple-200 text-purple-950",
@@ -1362,7 +1362,7 @@ export function OrdersWorkflowCard({
 
                         <TableCell
                           className={cn(
-                            "px-1.5 py-1.5 text-right text-[12.5px] font-semibold text-slate-800 tabular-nums whitespace-nowrap xl:px-2",
+                            "px-1 py-1.5 text-right text-[12.5px] font-semibold text-slate-900 tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
                           )}
                         >
@@ -1371,7 +1371,7 @@ export function OrdersWorkflowCard({
 
                         <TableCell
                           className={cn(
-                            "hidden px-1.5 py-1.5 text-center whitespace-nowrap sm:table-cell xl:px-2",
+                            "px-1 py-1.5 text-center whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
                           )}
                           onClick={(e) => e.stopPropagation()}
@@ -1393,16 +1393,16 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className={cn("px-1.5 py-1.5 text-left whitespace-nowrap 2xl:px-2", itemToneBg)}
+                          className={cn("px-1 py-1.5 text-left whitespace-nowrap xl:px-1.5 2xl:px-2", itemToneBg)}
                         >
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center text-xs text-slate-400">
+                            <span className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center text-xs font-semibold text-slate-600">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
                             <span
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-emerald-700 bg-emerald-600 px-1.5 text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-emerald-700 bg-emerald-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                             >
                               0 left
                             </span>
@@ -1418,7 +1418,7 @@ export function OrdersWorkflowCard({
                               }}
                               title={`Click to dispatch remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-amber-700 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white transition-colors hover:bg-amber-700 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
@@ -1426,7 +1426,7 @@ export function OrdersWorkflowCard({
                             <span
                               title={`Remaining ${audienceBadge.label} items in office`}
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[4.25rem] 2xl:w-[5rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-700 bg-amber-600 px-1.5 text-[11px] xl:text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -1434,36 +1434,28 @@ export function OrdersWorkflowCard({
                         </TableCell>
 
                         <TableCell
-                          className={cn("px-1.5 py-1.5 text-center whitespace-nowrap xl:px-2", itemToneBg)}
+                          className={cn("px-1 py-1.5 text-center whitespace-nowrap xl:px-1.5 2xl:px-2", itemToneBg)}
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isLanyard ? (
                             isLanyardInOfficeFitting ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="default"
-                                disabled
-                                className="h-7 gap-1 border border-violet-700 bg-violet-600 px-2 text-[11.5px] text-white opacity-95"
+                              <span
+                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-violet-700 bg-violet-600 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
                                 title="Fitting assigned In Office — mark Ready to Dispatch from Stage when done"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
                                 <Building2 className="h-3 w-3 shrink-0" />
                                 In Office
-                              </Button>
+                              </span>
                             ) : isLanyardInOfficeDone ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="default"
-                                disabled
-                                className="h-7 gap-1 border border-emerald-800 bg-emerald-700 px-2 text-[11.5px] text-white opacity-95"
+                              <span
+                                className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-emerald-800 bg-emerald-700 px-2 text-[11px] xl:text-[11.5px] font-semibold text-white whitespace-nowrap"
                                 title="Office fitting completed"
                                 data-testid={`send-to-labour-btn-${order.order_number}`}
                               >
                                 <CheckCircle2 className="h-3 w-3 shrink-0" />
                                 Office Done
-                              </Button>
+                              </span>
                             ) : isLanyardLabourDone ? (
                               <Button
                                 type="button"
@@ -1514,8 +1506,8 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "h-7 gap-1 border-amber-700 bg-amber-600 px-2 text-[11.5px] text-white hover:bg-amber-700"
-                                    : "h-7 gap-1 px-2 text-[11.5px] text-slate-400"
+                                    ? "h-7 gap-1 border-amber-700 bg-amber-600 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] text-white hover:bg-amber-700"
+                                    : "h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]"
                                 }
                                 onClick={() =>
                                   setSendLabourTargetOrder({
@@ -1535,13 +1527,13 @@ export function OrdersWorkflowCard({
                               </Button>
                             )
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs font-semibold text-slate-600">—</span>
                           )}
                         </TableCell>
 
                         <TableCell
                           className={cn(
-                            "px-1.5 py-1.5 text-right whitespace-nowrap xl:px-2",
+                            "px-1 py-1.5 text-right whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
                           )}
                           onClick={(e) => e.stopPropagation()}
@@ -1551,10 +1543,7 @@ export function OrdersWorkflowCard({
                             size="sm"
                             variant={isDispatchActive ? "default" : "outline"}
                             disabled={!isDispatchActive}
-                            className={cn(
-                              "h-7 gap-1 px-2 text-[11.5px]",
-                              !isDispatchActive && "text-slate-400",
-                            )}
+                            className="h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]"
                             onClick={() =>
                               setDispatchTargetOrder({
                                 id: order.id,
@@ -1692,7 +1681,7 @@ export function OrdersWorkflowCard({
           }
         }}
         title={deleteTargetOrder ? `Delete Order ${deleteTargetOrder.order_number}` : "Delete Order"}
-        description="Are you sure you want to permanently delete this entire order? This action cannot be undone."
+        description="Permanently delete this order?"
         targetName={
           deleteTargetOrder
             ? `${deleteTargetOrder.order_number} — ${deleteTargetOrder.client_name}`
@@ -1715,7 +1704,7 @@ export function OrdersWorkflowCard({
                 ...(deleteTargetOrder.total_dispatched_quantity > 0
                   ? [
                       {
-                        label: "Already Dispatched",
+                        label: "Already Sent",
                         value: `${deleteTargetOrder.total_dispatched_quantity.toLocaleString("en-IN")} pcs`,
                       },
                     ]
@@ -1723,7 +1712,7 @@ export function OrdersWorkflowCard({
               ]
             : undefined
         }
-        warningNote="All items and production progress on this order will be permanently removed. Raw materials already given to labour will stay on the labourer's ledger."
+        warningNote="All items and progress on this order will be deleted. Fitting items already given to labour stay on their ledger."
         confirmLabel="Delete Order"
         pendingLabel="Deleting..."
         isPending={deleteOrderMutation.isPending}
@@ -1749,8 +1738,8 @@ export function OrdersWorkflowCard({
         title="Delete Order Item"
         description={
           deleteTargetItem
-            ? `Are you sure you want to delete "${deleteTargetItem.item.item_name}" from ${deleteTargetItem.order.order_number}?`
-            : "Are you sure you want to delete this item?"
+            ? `Remove "${deleteTargetItem.item.item_name}" from ${deleteTargetItem.order.order_number}?`
+            : "Remove this item?"
         }
         details={
           deleteTargetItem
@@ -1764,7 +1753,7 @@ export function OrdersWorkflowCard({
                 ...(deleteTargetItem.item.dispatched_quantity > 0
                   ? [
                       {
-                        label: "Already Dispatched",
+                        label: "Already Sent",
                         value: `${deleteTargetItem.item.dispatched_quantity.toLocaleString("en-IN")} pcs`,
                       },
                     ]
@@ -1774,8 +1763,8 @@ export function OrdersWorkflowCard({
         }
         warningNote={
           deleteTargetItem?.isLastItem
-            ? `This is the only item in ${deleteTargetItem.order.order_number}. Deleting it will also permanently delete the entire order.`
-            : "Only this item and its production progress will be removed. The remaining items in this order will stay intact."
+            ? `This is the only item in ${deleteTargetItem.order.order_number}, so deleting it removes the whole order.`
+            : "Only this item will be removed. Other items in this order stay saved."
         }
         confirmLabel={deleteTargetItem?.isLastItem ? "Delete Item & Order" : "Delete Item"}
         pendingLabel="Deleting..."

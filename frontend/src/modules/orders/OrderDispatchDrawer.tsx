@@ -226,8 +226,8 @@ export function OrderDispatchDrawer({
         <p className="text-xs text-red-600">Unable to load order items.</p>
       ) : readyItems.length === 0 ? (
         <div className="space-y-3">
-          <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-            No items on this order are currently waiting to dispatch.
+          <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+            Nothing ready to dispatch right now.
           </div>
           {order.items
             .filter((it) => it.dispatched_quantity > 0 || (it.nil_quantity ?? 0) > 0)
@@ -505,7 +505,7 @@ export function OrderDispatchDrawer({
           }
         }}
         title="Undo Dispatch & Restore to Office"
-        description="Reset dispatched and nil quantities back to 0 so all ordered pieces return to Dispatch Ready in office?"
+        description="Return all dispatched pieces back to Dispatch Ready in office?"
         targetName={
           undoDispatchItem && order
             ? `${order.order_number} — ${undoDispatchItem.item_name} (${order.client_name})`
@@ -533,7 +533,7 @@ export function OrderDispatchDrawer({
               ]
             : undefined
         }
-        warningNote="Restoring dispatch puts all ordered pieces back as Dispatch Ready in office and moves completed orders back to Active Orders."
+        warningNote="Moves this order back to Active Orders (Dispatch Ready) with 0 sent."
         requirePin
         icon="undo"
         actionTone="warning"

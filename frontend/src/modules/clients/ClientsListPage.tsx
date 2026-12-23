@@ -231,10 +231,10 @@ export function ClientsListPage(): React.ReactElement {
             <div className="px-4 py-12 text-center">
               <Building2 className="mx-auto h-7 w-7 text-slate-300" />
               <p className="mt-2 text-sm font-medium text-slate-800">No matching clients found</p>
-              <p className="mt-1 text-[13px] text-slate-500">
+              <p className="mt-1 text-[13px] text-slate-600">
                 {searchQuery
                   ? `No client matched "${searchQuery}".`
-                  : "Add a client or create one during order entry."}
+                  : "Add a client or create one when placing an order."}
               </p>
               {canManageClients ? (
                 <div className="mt-4 flex justify-center gap-2">
@@ -262,12 +262,12 @@ export function ClientsListPage(): React.ReactElement {
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2.5 xl:px-3.5 text-left">Client Name</TableHead>
-                  <TableHead className="px-2.5 xl:px-3 text-left">Order #</TableHead>
-                  <TableHead className="px-2.5 xl:px-3 text-left">Orders</TableHead>
-                  <TableHead className="px-2.5 xl:px-3 text-left">Last Order</TableHead>
-                  <TableHead className="px-2.5 xl:px-3 text-left">Created</TableHead>
-                  <TableHead className="px-2.5 xl:px-3.5 text-right">Actions</TableHead>
+                  <TableHead className="px-2 xl:px-3 text-left">Client Name</TableHead>
+                  <TableHead className="px-2 xl:px-3 text-left">Order #</TableHead>
+                  <TableHead className="px-2 xl:px-3 text-left">Orders</TableHead>
+                  <TableHead className="hidden px-2 sm:table-cell xl:px-3 text-left">Last Order</TableHead>
+                  <TableHead className="hidden px-2 md:table-cell xl:px-3 text-left">Created</TableHead>
+                  <TableHead className="px-2 xl:px-3 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -277,17 +277,17 @@ export function ClientsListPage(): React.ReactElement {
                     onClick={() => navigate(`/clients/${client.id}`)}
                     className="cursor-pointer transition-colors hover:bg-slate-50/90"
                   >
-                    <TableCell className="px-2.5 xl:px-3.5 text-left">
+                    <TableCell className="px-2 xl:px-3 text-left">
                       <Link
                         to={`/clients/${client.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="block max-w-[15rem] xl:max-w-[20rem] whitespace-normal break-words font-semibold leading-snug text-slate-900 hover:text-blue-600 hover:underline"
+                        className="block max-w-[14rem] xl:max-w-[20rem] whitespace-normal break-words font-semibold leading-snug text-slate-900 hover:text-blue-600 hover:underline"
                         title={client.name}
                       >
                         {client.name}
                       </Link>
                     </TableCell>
-                    <TableCell className="px-2.5 xl:px-3 text-left">
+                    <TableCell className="px-2 xl:px-3 text-left">
                       {client.recent_orders && client.recent_orders.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           {client.recent_orders.slice(0, 3).map((ord) => (
@@ -346,17 +346,17 @@ export function ClientsListPage(): React.ReactElement {
                         <span className="text-xs text-slate-400">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="px-2.5 xl:px-3 text-left text-[0.8125rem] tabular-nums whitespace-nowrap">
+                    <TableCell className="px-2 xl:px-3 text-left text-[0.8125rem] tabular-nums whitespace-nowrap">
                       <span className="font-semibold text-slate-900">{client.order_count}</span>
                     </TableCell>
-                    <TableCell className="px-2.5 xl:px-3 text-left text-[0.78125rem] text-slate-600 whitespace-nowrap">
+                    <TableCell className="hidden px-2 sm:table-cell xl:px-3 text-left text-[0.78125rem] text-slate-600 whitespace-nowrap">
                       {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                     </TableCell>
-                    <TableCell className="px-2.5 xl:px-3 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap">
+                    <TableCell className="hidden px-2 md:table-cell xl:px-3 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap">
                       {formatDateTimeIST(client.created_at)}
                     </TableCell>
                     <TableCell
-                      className="px-2.5 xl:px-3.5 text-right whitespace-nowrap"
+                      className="px-2 xl:px-3 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">
@@ -385,7 +385,7 @@ export function ClientsListPage(): React.ReactElement {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-7 px-2 text-xs text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                              className="h-7 px-2 text-xs text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                               title={`Remove ${client.name}`}
                               aria-label={`Remove ${client.name}`}
                               data-testid={`remove-client-btn-${client.id}`}
@@ -471,7 +471,7 @@ export function ClientsListPage(): React.ReactElement {
           }
         }}
         title="Remove Client"
-        description="Are you sure you want to remove this client from the active Clients list?"
+        description="Remove this client from the active Clients list?"
         targetName={removingClient?.name}
         details={
           removingClient
@@ -483,7 +483,7 @@ export function ClientsListPage(): React.ReactElement {
               ]
             : undefined
         }
-        warningNote="The client will be archived and hidden from the directory and new order suggestions. Existing order history will stay safely preserved."
+        warningNote="Past orders stay saved, but this client will be hidden from active lists."
         confirmLabel="Remove Client"
         pendingLabel="Removing..."
         isPending={archiveMutation.isPending}

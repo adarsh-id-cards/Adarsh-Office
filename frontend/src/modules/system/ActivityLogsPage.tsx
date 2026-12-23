@@ -153,7 +153,7 @@ export function ActivityLogsPage(): React.ReactElement {
                 value={actionQuery}
                 onChange={(e) => setActionQuery(e.target.value)}
                 onClear={() => setActionQuery("")}
-                placeholder="Search order #, stage (Printing, Dispatch), summary, or user..."
+                placeholder="Search order #, stage, or user..."
                 aria-label="Search audit logs"
                 className="bg-white"
               />
@@ -242,13 +242,13 @@ export function ActivityLogsPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-3 xl:px-4">Timestamp (IST)</TableHead>
-                      <TableHead className="px-2.5 xl:px-3">Stage / Event</TableHead>
-                      <TableHead className="px-2.5 xl:px-3">Order #</TableHead>
-                      <TableHead className="px-2.5 xl:px-3">Module</TableHead>
-                      <TableHead className="px-3">Actor</TableHead>
-                      <TableHead className="px-3">Summary</TableHead>
-                      <TableHead className="px-4">IP Address</TableHead>
+                      <TableHead className="px-2.5 xl:px-3.5">Timestamp (IST)</TableHead>
+                      <TableHead className="px-2 xl:px-3">Stage / Event</TableHead>
+                      <TableHead className="px-2 xl:px-3">Order #</TableHead>
+                      <TableHead className="px-2 xl:px-3">Module</TableHead>
+                      <TableHead className="px-2 xl:px-3">Actor</TableHead>
+                      <TableHead className="px-2 xl:px-3">Summary</TableHead>
+                      <TableHead className="hidden px-2.5 xl:table-cell xl:px-3.5">IP Address</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
@@ -259,10 +259,10 @@ export function ActivityLogsPage(): React.ReactElement {
                           : "";
                       return (
                         <TableRow key={item.id}>
-                          <TableCell className="px-4 whitespace-nowrap text-xs text-slate-500 tabular-nums">
+                          <TableCell className="px-2.5 xl:px-3.5 whitespace-nowrap text-xs text-slate-500 tabular-nums">
                             {formatDateTimeIST(item.created_at)}
                           </TableCell>
-                          <TableCell className="px-3 whitespace-nowrap">
+                          <TableCell className="px-2 xl:px-3 whitespace-nowrap">
                             <Badge
                               dot
                               variant={getAuditBadgeVariant(item.action)}
@@ -271,7 +271,7 @@ export function ActivityLogsPage(): React.ReactElement {
                               {formatAuditAction(item.action, item.metadata)}
                             </Badge>
                           </TableCell>
-                          <TableCell className="px-3 whitespace-nowrap text-xs">
+                          <TableCell className="px-2 xl:px-3 whitespace-nowrap text-xs">
                             {orderNum ? (
                               <Link
                                 to={`/orders?search=${encodeURIComponent(orderNum)}`}
@@ -280,17 +280,17 @@ export function ActivityLogsPage(): React.ReactElement {
                                 {orderNum}
                               </Link>
                             ) : (
-                              <span className="text-slate-300">—</span>
+                              <span className="font-medium text-slate-600">—</span>
                             )}
                           </TableCell>
-                          <TableCell className="px-3 text-xs capitalize text-slate-600">
+                          <TableCell className="px-2 xl:px-3 text-xs capitalize text-slate-600">
                             {item.module.replace(/_/g, " ")}
                           </TableCell>
-                          <TableCell className="px-3 text-[13px] font-medium text-slate-800">
+                          <TableCell className="px-2 xl:px-3 text-[13px] font-medium text-slate-800">
                             {item.actor_username || "system"}
                           </TableCell>
-                          <TableCell className="px-3 text-[13px] text-slate-700">{item.summary}</TableCell>
-                          <TableCell className="px-4 text-xs text-slate-400 tabular-nums">
+                          <TableCell className="px-2 xl:px-3 text-[13px] text-slate-700">{item.summary}</TableCell>
+                          <TableCell className="hidden px-2.5 xl:table-cell xl:px-3.5 text-xs text-slate-500 tabular-nums">
                             {item.ip_address || "—"}
                           </TableCell>
                         </TableRow>

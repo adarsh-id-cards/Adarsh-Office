@@ -160,7 +160,7 @@ export function GiveFittingDropdownCard({
               "rounded-[3px] px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
               mode === "given"
                 ? "bg-blue-600 text-white shadow-2xs"
-                : "text-slate-600 hover:text-slate-900",
+                : "text-slate-800 hover:bg-white/80 hover:text-slate-950",
             )}
           >
             Give
@@ -173,7 +173,7 @@ export function GiveFittingDropdownCard({
               "rounded-[3px] px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
               mode === "returned"
                 ? "bg-slate-800 text-white shadow-2xs"
-                : "text-slate-600 hover:text-slate-900",
+                : "text-slate-800 hover:bg-white/80 hover:text-slate-950",
             )}
           >
             Return
@@ -358,10 +358,10 @@ export function FittingHistoryPanel({
               onClick={() => setCategoryTab(tab.key)}
               data-testid={`history-filter-${tab.key}`}
               className={cn(
-                "rounded-[4px] px-2 py-0.5 text-[11px] font-medium transition-colors",
+                "rounded-[4px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
                 categoryTab === tab.key
                   ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100",
+                  : "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-100",
               )}
             >
               {tab.label}

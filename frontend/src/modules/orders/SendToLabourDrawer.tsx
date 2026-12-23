@@ -1322,10 +1322,10 @@ export function SendToLabourDrawer({
                         data-testid={`labourer-tab-${t.labourerId}`}
                         onClick={() => setActiveTabId(t.labourerId)}
                         className={cn(
-                          "inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-medium transition-colors",
+                          "inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-semibold transition-colors",
                           isActive
-                            ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200"
-                            : "text-slate-600 hover:bg-white/60 hover:text-slate-900",
+                            ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-300"
+                            : "text-slate-800 hover:bg-white/75 hover:text-slate-950",
                         )}
                       >
                         {isDone ? (
@@ -1379,7 +1379,7 @@ export function SendToLabourDrawer({
         title="Undo Fitting Received?"
         description={
           pendingWorkerUndo
-            ? `Reopen fitting work for ${pendingWorkerUndo.labourerName} and move this item out of Dispatch Ready?`
+            ? `Reopen fitting work for ${pendingWorkerUndo.labourerName}?`
             : "Reopen fitting work?"
         }
         targetName={
@@ -1392,7 +1392,7 @@ export function SendToLabourDrawer({
             ? [{ label: "Labourer", value: pendingWorkerUndo.labourerName }]
             : undefined
         }
-        warningNote="Materials already given on this worker's ledger will remain untouched. You can mark it received again once ready."
+        warningNote="Moves this item back from Ready to Dispatch. Items given stay saved on their record."
         requirePin={false}
         icon="undo"
         actionTone="warning"

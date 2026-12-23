@@ -253,7 +253,7 @@ export function LabourerDetailPage(): React.ReactElement {
                   "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-semibold transition-colors",
                   activeTab === "orders"
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900",
+                    : "text-slate-800 hover:bg-white/60 hover:text-slate-950",
                 )}
                 data-testid="labourer-tab-orders"
               >
@@ -266,11 +266,11 @@ export function LabourerDetailPage(): React.ReactElement {
                   "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-semibold transition-colors",
                   activeTab === "materials"
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900",
+                    : "text-slate-800 hover:bg-white/60 hover:text-slate-950",
                 )}
                 data-testid="labourer-tab-materials"
               >
-                Raw Material Stock &amp; Log ({materialBalances.length})
+                Fitting Stock &amp; History ({materialBalances.length})
               </button>
             </div>
 
@@ -288,10 +288,10 @@ export function LabourerDetailPage(): React.ReactElement {
                     type="button"
                     onClick={() => setJobFilter(f.key)}
                     className={cn(
-                      "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-medium transition-colors",
+                      "inline-flex h-full items-center rounded-[3px] px-3 text-xs font-semibold transition-colors",
                       jobFilter === f.key
                         ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900",
+                        : "text-slate-800 hover:bg-white/60 hover:text-slate-950",
                     )}
                   >
                     {f.label}
@@ -306,7 +306,7 @@ export function LabourerDetailPage(): React.ReactElement {
                 className="h-8 text-xs"
               >
                 <PackagePlus className="h-3.5 w-3.5" />
-                Give / Adjust Material
+                Give / Return Item
               </Button>
             )}
           </div>
@@ -318,9 +318,8 @@ export function LabourerDetailPage(): React.ReactElement {
                 <Spinner label="Loading assigned orders..." />
               </div>
             ) : jobs.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-500">
-                No orders assigned to {labourer.name} yet. Assign them from any order&apos;s{" "}
-                <strong>2. Making</strong> column.
+              <div className="py-12 text-center text-xs text-slate-600">
+                No orders assigned to {labourer.name} yet. Assign from Orders &rarr; Stage &rarr; By Labour.
               </div>
             ) : (
               <Table
@@ -446,12 +445,12 @@ export function LabourerDetailPage(): React.ReactElement {
             <div className="divide-y divide-slate-200 overflow-y-auto lg:min-h-0 lg:flex-1">
               {/* Stock & Requirements Balance Table */}
               <div>
-                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Material Balance (What {labourer.name} Has vs Needs)
+                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Stock With {labourer.name}
                 </div>
                 {materialBalances.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-slate-500">
-                    No raw material balances yet. Click <strong>Give / Record Material</strong> to log materials given to {labourer.name}.
+                  <div className="px-4 py-8 text-center text-xs text-slate-600">
+                    No items recorded yet. Click <strong>Give / Return Item</strong> to log items.
                   </div>
                 ) : (
                   <Table embedded>
@@ -559,12 +558,12 @@ export function LabourerDetailPage(): React.ReactElement {
 
               {/* Material Transaction History */}
               <div>
-                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Material Given &amp; Usage Log ({materialTransactions.length})
+                <div className="bg-slate-50/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  History ({materialTransactions.length})
                 </div>
                 {materialTransactions.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-slate-500">
-                    No material handover records yet.
+                  <div className="px-4 py-8 text-center text-xs text-slate-600">
+                    No history records yet.
                   </div>
                 ) : (
                   <Table embedded>
@@ -677,8 +676,8 @@ export function LabourerDetailPage(): React.ReactElement {
             setDeleteMaterialError(null);
           }
         }}
-        title="Delete Material Entry"
-        description="Are you sure you want to delete this raw material ledger record? This will adjust the labourer's current material balance."
+        title="Delete Entry"
+        description="Delete this record? Stock balance updates automatically."
         details={
           deletingMaterialTx
             ? [

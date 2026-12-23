@@ -57,7 +57,7 @@ function StageCheckboxRow({
       className={cn(
         "flex w-full items-start gap-2.5 rounded-[5px] px-2.5 py-2 text-left transition-colors",
         disabled
-          ? "cursor-not-allowed opacity-50"
+          ? "cursor-not-allowed bg-slate-100/80"
           : "hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
       )}
     >
@@ -65,15 +65,35 @@ function StageCheckboxRow({
         className={cn(
           "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
           checked
-            ? "border-blue-600 bg-blue-600 text-white"
-            : "border-slate-300 bg-white text-transparent",
+            ? disabled
+              ? "border-blue-500 bg-blue-500 text-white"
+              : "border-blue-600 bg-blue-600 text-white"
+            : disabled
+              ? "border-slate-300 bg-slate-200 text-transparent"
+              : "border-slate-300 bg-white text-transparent",
         )}
       >
         <Check className="h-3 w-3 stroke-[2.5]" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium text-slate-900">{label}</span>
-        {hint ? <span className="block text-[11px] text-slate-500">{hint}</span> : null}
+        <span
+          className={cn(
+            "block text-xs font-medium",
+            disabled ? "text-slate-600" : "text-slate-900",
+          )}
+        >
+          {label}
+        </span>
+        {hint ? (
+          <span
+            className={cn(
+              "block text-[11px]",
+              disabled ? "text-slate-600" : "text-slate-500",
+            )}
+          >
+            {hint}
+          </span>
+        ) : null}
       </span>
     </button>
   );
@@ -440,7 +460,7 @@ export function OrderStageDropdown({
         title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-7 w-[8.5rem] 2xl:w-[9.25rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-7 w-[7.75rem] xl:w-[8.625rem] 2xl:w-[9.125rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[10.5px] xl:text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
           stageTone.button,
         )}
       >
@@ -808,14 +828,14 @@ export function OrderStageDropdown({
         }
         description={
           pendingUndo?.kind === "undo_dispatch"
-            ? "Reset dispatched and nil quantities back to 0 so all pieces return to Dispatch Ready in office?"
+            ? "Return all dispatched pieces back to Dispatch Ready in office?"
             : pendingUndo?.kind === "undo_printing"
-              ? "Move this item back 1 step to In Queue?"
+              ? "Move back to In Queue?"
               : pendingUndo?.kind === "undo_making"
-                ? `Move this item back 1 step to 1. Printing${isLanyard ? " and clear its fitting assignment" : ""}?`
+                ? `Move back to 1. Printing${isLanyard ? " and clear fitting assignment" : ""}?`
                 : pendingUndo?.kind === "switch_to_office"
-                  ? "Switch this lanyard item from By Labour to In Office fitting?"
-                  : `Move this item back 1 step to ${isLanyard ? "2. At Fitting" : "2. Making"}?`
+                  ? "Switch fitting from By Labour to In Office?"
+                  : `Move back to ${isLanyard ? "2. At Fitting" : "2. Making"}?`
         }
         targetName={`${order.order_number} — ${item.item_name} (${order.client_name})`}
         details={
@@ -845,12 +865,12 @@ export function OrderStageDropdown({
         }
         warningNote={
           pendingUndo?.kind === "undo_dispatch"
-            ? "Restoring dispatch moves this order back to Active Orders (Dispatch Ready) with 0 dispatched and 0 nil."
+            ? "Moves this order back to Active Orders (Dispatch Ready) with 0 sent."
             : pendingUndo?.kind === "undo_making" && isLanyard
-              ? "Any raw materials already given to labour will stay safely preserved on the labourer's general ledger."
+              ? "Items already given to labour stay saved on their record."
               : pendingUndo?.kind === "switch_to_office"
-                ? "The current By Labour assignment will be cleared. Raw materials already given remain safely on the labourer's general ledger."
-                : "Please confirm you want to revert this production stage step."
+                ? "Clears current labour assignment. Items already given stay on their record."
+                : "Reverts this stage step."
         }
         requirePin={pendingUndo?.kind === "undo_dispatch"}
         icon="undo"

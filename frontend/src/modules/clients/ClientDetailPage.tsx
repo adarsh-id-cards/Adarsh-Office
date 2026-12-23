@@ -302,7 +302,7 @@ export function ClientDetailPage(): React.ReactElement {
           }
         }}
         title="Remove Client"
-        description="Are you sure you want to remove this client from the active Clients list?"
+        description="Remove this client from the active Clients list?"
         targetName={client.name}
         details={[
           { label: "Total Orders", value: `${client.order_count}` },
@@ -310,7 +310,7 @@ export function ClientDetailPage(): React.ReactElement {
             ? [{ label: "Last Order", value: formatShortDate(client.last_order_date) }]
             : []),
         ]}
-        warningNote="The client will be archived and hidden from the active directory. All existing order history will remain preserved."
+        warningNote="Past orders stay saved, but this client will be hidden from active lists."
         confirmLabel="Remove Client"
         pendingLabel="Removing..."
         isPending={updateMutation.isPending}

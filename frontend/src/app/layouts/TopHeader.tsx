@@ -110,20 +110,20 @@ export function TopHeader(): React.ReactElement {
           {user && canViewOrders ? (
             <Link
               to="/orders?inOffice=1"
-              title={`Remaining stock in office — Students: ${officeTotals.students}, Staff: ${officeTotals.staff}, Others: ${officeTotals.others}`}
-              className="inline-flex h-8 max-w-full flex-wrap items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-3 text-xs text-slate-600 tabular-nums transition-colors hover:border-slate-300 hover:bg-slate-100/80"
+              title={`In Office — Students: ${officeTotals.students}, Staff: ${officeTotals.staff}, Others: ${officeTotals.others}`}
+              className="inline-flex h-8 max-w-full items-center gap-1.5 overflow-hidden rounded-[4px] border border-slate-300 bg-slate-50 px-2.5 text-xs text-slate-700 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-100 sm:gap-2 sm:px-3"
               data-testid="navbar-in-office-totals"
             >
-              <span className="font-medium text-slate-500">In Office:</span>
-              <span className="font-semibold text-slate-900">
+              <span className="hidden font-medium text-slate-600 sm:inline">In Office:</span>
+              <span className="whitespace-nowrap font-semibold text-slate-900">
                 {officeTotals.total.toLocaleString("en-IN")} left
               </span>
-              <span className="text-slate-300">&bull;</span>
-              <span className="inline-flex items-center gap-1">
+              <span className="hidden text-slate-300 sm:inline">&bull;</span>
+              <span className="hidden items-center gap-1 whitespace-nowrap sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-[2px] bg-indigo-500" />
                 ID {officeTotals.idCards.toLocaleString("en-IN")}
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="hidden items-center gap-1 whitespace-nowrap sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-[2px] bg-violet-500" />
                 Lanyards {officeTotals.lanyards.toLocaleString("en-IN")}
               </span>
@@ -131,17 +131,17 @@ export function TopHeader(): React.ReactElement {
                 <>
                   <span className="hidden text-slate-300 xl:inline">&bull;</span>
                   {officeTotals.students > 0 ? (
-                    <span className="hidden rounded-[3px] bg-sky-100/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-800 xl:inline">
+                    <span className="hidden rounded-[3px] bg-sky-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-900 xl:inline">
                       Students {officeTotals.students.toLocaleString("en-IN")}
                     </span>
                   ) : null}
                   {officeTotals.staff > 0 ? (
-                    <span className="hidden rounded-[3px] bg-amber-100/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 xl:inline">
+                    <span className="hidden rounded-[3px] bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-900 xl:inline">
                       Staff {officeTotals.staff.toLocaleString("en-IN")}
                     </span>
                   ) : null}
                   {officeTotals.others > 0 ? (
-                    <span className="hidden rounded-[3px] bg-slate-200/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700 xl:inline">
+                    <span className="hidden rounded-[3px] bg-slate-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800 xl:inline">
                       Others {officeTotals.others.toLocaleString("en-IN")}
                     </span>
                   ) : null}

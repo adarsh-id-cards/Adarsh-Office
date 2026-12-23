@@ -2,7 +2,6 @@ import * as React from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ProtectedRoute } from "@/app/router/ProtectedRoute";
 import { AppShellLayout } from "@/app/layouts/AppShellLayout";
-import { SmallScreenNotice } from "@/components/shared/SmallScreenNotice";
 import { LoginPage } from "@/modules/auth/LoginPage";
 import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { ClientsListPage } from "@/modules/clients/ClientsListPage";
@@ -21,10 +20,7 @@ function RedirectToOrdersWithQuery(): React.ReactElement {
 
 export function AppRouter(): React.ReactElement {
   return (
-    <>
-      <SmallScreenNotice />
-      <div className="hidden min-[1000px]:contents">
-        <Routes>
+    <Routes>
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<ProtectedRoute />}>
@@ -61,7 +57,5 @@ export function AppRouter(): React.ReactElement {
         </Route>
       </Route>
     </Routes>
-      </div>
-    </>
   );
 }

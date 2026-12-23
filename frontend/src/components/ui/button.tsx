@@ -4,16 +4,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[4px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[4px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 disabled:pointer-events-none",
   {
     variants: {
       variant: {
-        default: "bg-blue-700 text-white hover:bg-blue-800",
-        secondary: "border border-slate-200 bg-slate-100 text-slate-900 hover:bg-slate-200",
+        default:
+          "bg-blue-700 text-white hover:bg-blue-800 disabled:border disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-700",
+        secondary:
+          "border border-slate-200 bg-slate-100 text-slate-900 hover:bg-slate-200 disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600",
         outline:
-          "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900",
-        ghost: "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
-        destructive: "bg-red-600 text-white hover:bg-red-700",
+          "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 hover:text-slate-900 disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600",
+        ghost: "text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-500",
+        destructive:
+          "bg-red-600 text-white hover:bg-red-700 disabled:border disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-700",
       },
       size: {
         default: "h-9 px-3.5 text-[0.8125rem]",

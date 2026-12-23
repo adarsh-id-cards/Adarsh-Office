@@ -224,8 +224,8 @@ export function LabourPage(): React.ReactElement {
             <div className="py-12 text-center">
               <HardHat className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-2 text-sm font-medium text-slate-700">No labourers added yet</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Add your labourers here so you can assign orders to them from the Orders page.
+              <p className="mt-1 text-xs text-slate-600">
+                Add labourers here so you can assign orders or fitting items to them.
               </p>
               <Button size="sm" className="mt-4" onClick={openCreateDialog}>
                 <Plus className="h-3.5 w-3.5" />
@@ -512,7 +512,7 @@ export function LabourPage(): React.ReactElement {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-2 text-xs text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                            className="h-7 px-2 text-xs text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                             title="Remove Labourer"
                             data-testid={`remove-labourer-btn-${lab.id}`}
                             onClick={() => {
@@ -599,7 +599,7 @@ export function LabourPage(): React.ReactElement {
           }
         }}
         title="Remove Labourer"
-        description="Are you sure you want to remove this labourer from the active Labour directory?"
+        description="Remove this labourer from the active Labour list?"
         targetName={removingLabourer?.name}
         details={
           removingLabourer
@@ -608,17 +608,17 @@ export function LabourPage(): React.ReactElement {
                   ? [{ label: "Phone", value: removingLabourer.contact_number }]
                   : []),
                 {
-                  label: "Active Assigned Orders",
+                  label: "Active Orders",
                   value: `${removingLabourer.active_jobs_count}`,
                 },
                 {
-                  label: "Completed Jobs",
+                  label: "Done",
                   value: `${removingLabourer.completed_jobs_count}`,
                 },
               ]
             : undefined
         }
-        warningNote="The labourer will be archived and hidden from new assignments. Past order and raw material history will be preserved."
+        warningNote="Past orders and fitting history stay saved, but this labourer will be hidden from new assignments."
         confirmLabel="Remove Labourer"
         pendingLabel="Removing..."
         isPending={archiveMutation.isPending}

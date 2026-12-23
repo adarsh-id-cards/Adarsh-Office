@@ -881,8 +881,8 @@ export function OrderCreateForm({
               </CardTitle>
               {lanyardQty > 0 ? (
                 <Badge
-                  variant="neutral"
-                  className="border-purple-200 bg-purple-50 text-purple-800 tabular-nums"
+                  variant="default"
+                  className="bg-purple-700 text-white ring-purple-800 tabular-nums"
                 >
                   {lanyardQty.toLocaleString("en-IN")} pcs
                 </Badge>

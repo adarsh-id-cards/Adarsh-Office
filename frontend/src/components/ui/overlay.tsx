@@ -144,8 +144,8 @@ export function OverlaySurface({
   const overlayNode = (
     <div
       className={cn(
-        "animate-overlay-fade-in fixed inset-0 z-50 m-0 flex max-[999px]:hidden bg-slate-900/45 backdrop-blur-[1px]",
-        isDrawer ? "justify-end" : "items-center justify-center p-4",
+        "animate-overlay-fade-in fixed inset-0 z-50 m-0 flex bg-slate-900/45 backdrop-blur-[1px]",
+        isDrawer ? "justify-end" : "items-center justify-center p-2.5 sm:p-4",
       )}
       role="dialog"
       aria-modal="true"
@@ -168,19 +168,19 @@ export function OverlaySurface({
                 DRAWER_WIDTH[size],
               )
             : cn(
-                "animate-modal-pop-in max-h-[90vh] rounded-[6px] border border-slate-200 shadow-lg",
+                "animate-modal-pop-in max-h-[92dvh] rounded-[6px] border border-slate-200 shadow-lg",
                 MODAL_WIDTH[size],
               ),
           className,
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="min-w-0">
             <h2 id={titleId} className="text-[0.9375rem] font-semibold leading-snug text-slate-900">
               {title}
             </h2>
             {description ? (
-              <p id={descriptionId} className="mt-0.5 text-[12.5px] leading-normal text-slate-500">
+              <p id={descriptionId} className="mt-0.5 text-[12px] leading-normal text-slate-600">
                 {description}
               </p>
             ) : null}
@@ -189,15 +189,15 @@ export function OverlaySurface({
             type="button"
             disabled={preventClose}
             onClick={() => !preventClose && onOpenChange(false)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-200 bg-slate-50 text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-300 bg-slate-100 text-slate-700 shadow-2xs transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:bg-slate-100 disabled:text-slate-400"
             aria-label={closeLabel || (isDrawer ? "Close drawer" : "Close dialog")}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-3.5 sm:p-5">{children}</div>
         {footer ? (
-          <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3">
+          <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/70 px-4 py-2.5 sm:px-5 sm:py-3">
             {footer}
           </div>
         ) : null}

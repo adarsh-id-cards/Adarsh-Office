@@ -333,7 +333,7 @@ export function GiveMaterialDrawer({
             ? `Give Fitting Items — ${effectiveLabourer.name}`
             : "Give Fitting Items"
         }
-        description="Pick a fitting item and quantity to give or return — works with or without an assigned order."
+        description="Give or return any fitting item (with or without an order)."
         size="lg"
         footer={
           <div className="flex items-center justify-end">
@@ -454,8 +454,8 @@ export function GiveMaterialDrawer({
             setDeleteTxError(null);
           }
         }}
-        title="Delete Material Entry"
-        description="Are you sure you want to delete this fitting item record? This will adjust the labourer's current material balance."
+        title="Delete Entry"
+        description="Delete this fitting item record? This updates the labourer's stock."
         details={
           deletingTx
             ? [

@@ -685,6 +685,7 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
 
     items = OrderItemReadSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
+    activity_logs = serializers.SerializerMethodField()
     replacement_orders = LinkedOrderSummarySerializer(many=True, read_only=True)
 
     total_ordered_quantity = serializers.SerializerMethodField()
@@ -726,6 +727,7 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             "items",
             "replacement_orders",
             "status_history",
+            "activity_logs",
             "created_by",
             "created_by_username",
             "updated_by",
@@ -810,6 +812,87 @@ class OrderDetailSerializer(OrderStageFieldsMixin, serializers.ModelSerializer):
             "ready_for_dispatch_items": ready_for_dispatch,
             "summary_label": summary_label,
         }
+
+    def get_activity_logs(self, obj: Order) -> list[dict[str, Any]]:
+        """Return chronological order creation + stage transition log entries from AuditLog."""
+        from django.db.models import Q
+
+        from apps.audit_logs.models import AuditLog
+
+        action_label_map = {
+            "ORDER_CREATED": "Order Created",
+            "ORDER_CONFIRMED": "Order Confirmed",
+            "ORDER_CANCELLED": "Order Cancelled",
+            "ORDER_REMARKS_UPDATED": "Remarks Updated",
+            "ORDER_UPDATED": "Order Updated",
+            "ORDER_ITEM_DISPATCHED": "Dispatched",
+            "ORDER_ITEM_REMAINING_MADE_NIL": "Marked Nil",
+            "ORDER_ITEM_DISPATCH_UNDONE": "Dispatch Undone",
+            "ORDER_ITEM_DELETED": "Item Deleted",
+            "ORDER_DELETED": "Order Deleted",
+            "PRODUCTION_PRINTING_IN_PROGRESS": "1. Printing",
+            "PRODUCTION_PRINTING_COMPLETED": "2. At Fitting / Making",
+            "PRODUCTION_REVERTED_TO_QUEUE": "Reverted to Queue",
+            "PRODUCTION_READY_TO_DISPATCH": "Dispatch Ready",
+            "PRODUCTION_REVERTED_TO_MAKING": "Reverted to Fitting",
+            "PRODUCTION_FITTING_ASSIGNED": "Labour Assigned",
+            "PRODUCTION_LABOUR_ASSIGNED": "Labour Assigned",
+            "PRODUCTION_OFFICE_FITTING": "Office Fitting",
+            "PRODUCTION_WORKER_RECEIVED": "Worker Received",
+            "PRODUCTION_WORKER_REOPENED": "Reopened Fitting",
+        }
+
+        order_id_str = str(obj.id)
+        entries = (
+            AuditLog.objects.filter(
+                Q(target_id=order_id_str)
+                | Q(metadata__order_id=order_id_str)
+                | Q(metadata__order_number=obj.order_number)
+            )
+            .exclude(action__startswith="AUTH_")
+            .order_by("created_at")
+        )
+
+        result: list[dict[str, Any]] = []
+        has_created_event = False
+        for row in entries:
+            meta = row.metadata if isinstance(row.metadata, dict) else {}
+            if row.action == "ORDER_CREATED":
+                has_created_event = True
+            stage_label = str(meta.get("stage_label") or "").strip()
+            if not stage_label:
+                stage_label = action_label_map.get(
+                    row.action,
+                    row.action.replace(":", " ").replace("_", " ").title(),
+                )
+            result.append(
+                {
+                    "id": str(row.id),
+                    "action": row.action,
+                    "stage_label": stage_label,
+                    "module": row.module,
+                    "actor_username": row.actor_username or "system",
+                    "summary": row.summary,
+                    "item_name": str(meta.get("item_name") or ""),
+                    "created_at": row.created_at.isoformat(),
+                }
+            )
+
+        if not has_created_event:
+            result.insert(
+                0,
+                {
+                    "id": f"created-{order_id_str}",
+                    "action": "ORDER_CREATED",
+                    "stage_label": "Order Created",
+                    "module": "orders",
+                    "actor_username": getattr(obj.created_by, "username", "") or "system",
+                    "summary": f"Created order {obj.order_number} for '{obj.client.name}'.",
+                    "item_name": "",
+                    "created_at": obj.created_at.isoformat(),
+                },
+            )
+        return result
 
 
 class OrderCreateSerializer(serializers.Serializer):

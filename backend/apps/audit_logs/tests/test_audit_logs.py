@@ -72,3 +72,15 @@ class TestAuditLogs:
         assert payload["count"] == 1
         assert payload["results"][0]["action"] == "AUTH_LOGIN"
         assert AuditLog.objects.count() == 2
+
+        record_audit_log(
+            action="ORDER_CREATED",
+            module="orders",
+            summary="Created order ORD-9999 for 'Alpha School'",
+            actor=admin,
+            metadata={"order_number": "ORD-9999", "stage_label": "Order Created"},
+        )
+        search_res = client.get(url, {"search": "ORD-9999"})
+        assert search_res.status_code == status.HTTP_200_OK
+        assert search_res.json()["count"] == 1
+        assert search_res.json()["results"][0]["action"] == "ORDER_CREATED"

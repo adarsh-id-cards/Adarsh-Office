@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -24,13 +25,70 @@ import {
 } from "@/components/ui/table";
 import { formatDateTimeIST } from "@/lib/utils";
 
-function formatAuditAction(action: string): string {
+function formatAuditAction(action: string, metadata?: Record<string, unknown>): string {
+  const stageLabel = typeof metadata?.stage_label === "string" ? metadata.stage_label.trim() : "";
+  if (stageLabel) return stageLabel;
+
+  const knownLabels: Record<string, string> = {
+    ORDER_CREATED: "Order Created",
+    ORDER_CONFIRMED: "Order Confirmed",
+    ORDER_CANCELLED: "Order Cancelled",
+    ORDER_REMARKS_UPDATED: "Remarks Updated",
+    ORDER_UPDATED: "Order Updated",
+    ORDER_DELETED: "Order Deleted",
+    ORDER_ITEM_DELETED: "Item Deleted",
+    ORDER_ITEM_DISPATCHED: "Dispatched",
+    ORDER_ITEM_REMAINING_MADE_NIL: "Marked Nil",
+    ORDER_ITEM_DISPATCH_UNDONE: "Dispatch Undone",
+    PRODUCTION_READY_TO_DISPATCH: "Dispatch Ready",
+    PRODUCTION_REVERTED_TO_MAKING: "Reverted to Fitting",
+    PRODUCTION_REVERTED_TO_QUEUE: "Reverted to Queue",
+    PRODUCTION_FITTING_ASSIGNED: "Labour Assigned",
+    PRODUCTION_LABOUR_ASSIGNED: "Labour Assigned",
+    PRODUCTION_OFFICE_FITTING: "Office Fitting",
+    PRODUCTION_WORKER_RECEIVED: "Worker Received",
+    PRODUCTION_WORKER_REOPENED: "Reopened Fitting",
+    PRODUCTION_PRINTING_IN_PROGRESS: "1. Printing",
+    PRODUCTION_PRINTING_COMPLETED: "2. At Fitting / Making",
+  };
+  if (knownLabels[action]) return knownLabels[action];
+
   return action
     .replace(/^(PRODUCTION_|AUTH_|ORDER_|CLIENT_)/, "")
+    .replace(/:/g, "_")
     .split("_")
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(" ");
+}
+
+function getAuditBadgeVariant(
+  action: string,
+): "default" | "neutral" | "success" | "warning" | "destructive" {
+  if (action.includes("FAILED") || action.includes("CANCEL") || action.includes("DELETE")) {
+    return "destructive";
+  }
+  if (action.includes("UNDONE") || action.includes("REVERT") || action.includes("REOPEN") || action.includes("NIL")) {
+    return "warning";
+  }
+  if (
+    action.includes("DISPATCHED") ||
+    action.includes("READY_TO_DISPATCH") ||
+    action.includes("COMPLETED") ||
+    action.includes("RECEIVED") ||
+    action.includes("LOGIN")
+  ) {
+    return "success";
+  }
+  if (
+    action.includes("CREATED") ||
+    action.includes("PRINTING") ||
+    action.includes("ASSIGNED") ||
+    action.includes("FITTING")
+  ) {
+    return "default";
+  }
+  return "neutral";
 }
 
 export function ActivityLogsPage(): React.ReactElement {
@@ -53,12 +111,12 @@ export function ActivityLogsPage(): React.ReactElement {
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["system", "audit-logs", { module: moduleFilter, action: debouncedAction }],
+    queryKey: ["system", "audit-logs", { module: moduleFilter, search: debouncedAction }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       systemService.getAuditLogs({
         module: moduleFilter || undefined,
-        action: debouncedAction.trim() || undefined,
+        search: debouncedAction.trim() || undefined,
         page: pageParam,
         page_size: 25,
       }),
@@ -95,8 +153,8 @@ export function ActivityLogsPage(): React.ReactElement {
                 value={actionQuery}
                 onChange={(e) => setActionQuery(e.target.value)}
                 onClear={() => setActionQuery("")}
-                placeholder="Filter by event code (e.g. LOGIN, CREATED)..."
-                aria-label="Filter audit logs by event"
+                placeholder="Search order #, stage (Printing, Dispatch), summary, or user..."
+                aria-label="Search audit logs"
                 className="bg-white"
               />
             </div>
@@ -184,47 +242,60 @@ export function ActivityLogsPage(): React.ReactElement {
                 >
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-3 xl:px-5">Timestamp (IST)</TableHead>
-                      <TableHead className="px-2.5 xl:px-3">Event</TableHead>
+                      <TableHead className="px-3 xl:px-4">Timestamp (IST)</TableHead>
+                      <TableHead className="px-2.5 xl:px-3">Stage / Event</TableHead>
+                      <TableHead className="px-2.5 xl:px-3">Order #</TableHead>
                       <TableHead className="px-2.5 xl:px-3">Module</TableHead>
                       <TableHead className="px-3">Actor</TableHead>
                       <TableHead className="px-3">Summary</TableHead>
-                      <TableHead className="px-5">IP Address</TableHead>
+                      <TableHead className="px-4">IP Address</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
-                    {logs.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell className="px-5 whitespace-nowrap text-xs text-slate-500 tabular-nums">
-                          {formatDateTimeIST(item.created_at)}
-                        </TableCell>
-                        <TableCell className="px-3 whitespace-nowrap">
-                          <Badge
-                            dot
-                            variant={
-                              item.action.includes("FAILED") || item.action.includes("CANCEL")
-                                ? "destructive"
-                                : item.action.includes("LOGIN") || item.action.includes("COMPLETED")
-                                  ? "success"
-                                  : "neutral"
-                            }
-                            title={item.action}
-                          >
-                            {formatAuditAction(item.action)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="px-3 text-xs capitalize text-slate-600">
-                          {item.module.replace(/_/g, " ")}
-                        </TableCell>
-                        <TableCell className="px-3 text-[13px] font-medium text-slate-800">
-                          {item.actor_username || "system"}
-                        </TableCell>
-                        <TableCell className="px-3 text-[13px] text-slate-700">{item.summary}</TableCell>
-                        <TableCell className="px-5 text-xs text-slate-400 tabular-nums">
-                          {item.ip_address || "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {logs.map((item) => {
+                      const orderNum =
+                        typeof item.metadata?.order_number === "string"
+                          ? item.metadata.order_number
+                          : "";
+                      return (
+                        <TableRow key={item.id}>
+                          <TableCell className="px-4 whitespace-nowrap text-xs text-slate-500 tabular-nums">
+                            {formatDateTimeIST(item.created_at)}
+                          </TableCell>
+                          <TableCell className="px-3 whitespace-nowrap">
+                            <Badge
+                              dot
+                              variant={getAuditBadgeVariant(item.action)}
+                              title={item.action}
+                            >
+                              {formatAuditAction(item.action, item.metadata)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="px-3 whitespace-nowrap text-xs">
+                            {orderNum ? (
+                              <Link
+                                to={`/orders?search=${encodeURIComponent(orderNum)}`}
+                                className="rounded-[4px] border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700 tabular-nums hover:bg-blue-100"
+                              >
+                                {orderNum}
+                              </Link>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="px-3 text-xs capitalize text-slate-600">
+                            {item.module.replace(/_/g, " ")}
+                          </TableCell>
+                          <TableCell className="px-3 text-[13px] font-medium text-slate-800">
+                            {item.actor_username || "system"}
+                          </TableCell>
+                          <TableCell className="px-3 text-[13px] text-slate-700">{item.summary}</TableCell>
+                          <TableCell className="px-4 text-xs text-slate-400 tabular-nums">
+                            {item.ip_address || "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}

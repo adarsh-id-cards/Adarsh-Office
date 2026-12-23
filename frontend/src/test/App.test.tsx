@@ -428,12 +428,13 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
 
-    // Far-right Details button opens Order Details drawer with item specifications
+    // Far-right Details button opens Order Details drawer with item specifications & timeline
     await user.click(screen.getByTestId("view-order-btn-ORD-2001"));
     expect(await screen.findByTestId("order-detail-drawer")).toBeInTheDocument();
     expect(screen.getByText("PVC Glossy Card")).toBeInTheDocument();
     expect(screen.getByText("Double Sided")).toBeInTheDocument();
     expect(screen.getByText("Rigid Clear Holder")).toBeInTheDocument();
+    expect(screen.getByTestId("order-activity-timeline")).toHaveTextContent(/Order Created/i);
     await user.click(screen.getByTestId("order-detail-close-btn"));
 
     // 3-click Items type filter cycles Items -> ID Card Only -> Lanyard Only -> Items

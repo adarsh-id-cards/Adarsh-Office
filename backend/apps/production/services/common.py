@@ -34,6 +34,8 @@ def _log_production_history(
     actor: Any = None,
     notes: str = "",
     metadata: dict[str, Any] | None = None,
+    audit_action: str | None = None,
+    stage_label: str | None = None,
     request: HttpRequest | None = None,
 ) -> ProductionStatusHistory:
     auth_actor = actor if getattr(actor, "is_authenticated", False) else None
@@ -48,23 +50,30 @@ def _log_production_history(
         notes=notes,
         metadata=metadata or {},
     )
+    clean_action = (
+        audit_action
+        or f"PRODUCTION_{stage.upper()}_{new_status.replace(':', '_').upper()}"
+    )
+    audit_meta: dict[str, Any] = {
+        "order_id": str(job.order_item.order_id),
+        "order_number": job.order_item.order.order_number,
+        "order_item_id": str(job.order_item_id),
+        "item_name": job.order_item.item_name,
+        "stage": stage,
+        "previous_status": previous_status,
+        "new_status": new_status,
+        **(metadata or {}),
+    }
+    if stage_label:
+        audit_meta["stage_label"] = stage_label
     record_audit_log(
-        action=f"PRODUCTION_{stage.upper()}_{new_status.upper()}",
+        action=clean_action,
         module="production",
         summary=summary,
         actor=auth_actor,
         target_type="ProductionJob",
         target_id=str(job.id),
-        metadata={
-            "order_id": str(job.order_item.order_id),
-            "order_number": job.order_item.order.order_number,
-            "order_item_id": str(job.order_item_id),
-            "item_name": job.order_item.item_name,
-            "stage": stage,
-            "previous_status": previous_status,
-            "new_status": new_status,
-            **(metadata or {}),
-        },
+        metadata=audit_meta,
         request=request,
     )
     return entry

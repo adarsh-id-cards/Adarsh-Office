@@ -15,6 +15,8 @@ export const systemService = {
   async getAuditLogs(params?: {
     module?: string;
     action?: string;
+    search?: string;
+    order_number?: string;
     page?: number;
     page_size?: number;
   }): Promise<PaginatedResponse<AuditLogItem>> {
@@ -24,6 +26,12 @@ export const systemService = {
     }
     if (params?.action) {
       searchParams.set("action", params.action);
+    }
+    if (params?.search) {
+      searchParams.set("search", params.search);
+    }
+    if (params?.order_number) {
+      searchParams.set("order_number", params.order_number);
     }
     if (params?.page) {
       searchParams.set("page", String(params.page));

@@ -325,6 +325,7 @@ def create_original_order(
             "order_number": order.order_number,
             "order_type": order.order_type,
             "audience_type": order.audience_type,
+            "stage_label": "Order Created",
             "continued_from_order_number": parent_order.order_number if parent_order else None,
             "client_id": str(client.id),
             "client_created_inline": created_inline,

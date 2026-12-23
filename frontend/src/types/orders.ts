@@ -175,6 +175,17 @@ export interface OrderStatusHistoryRecord {
   created_at: string;
 }
 
+export interface OrderActivityLogEntry {
+  id: string;
+  action: string;
+  stage_label: string;
+  module: string;
+  actor_username: string;
+  summary: string;
+  item_name: string;
+  created_at: string;
+}
+
 export interface LinkedOrderSummary {
   id: string;
   order_number: string;
@@ -294,6 +305,7 @@ export interface OrderDetailRecord {
   items: OrderItemRecord[];
   replacement_orders: LinkedOrderSummary[];
   status_history: OrderStatusHistoryRecord[];
+  activity_logs?: OrderActivityLogEntry[];
   created_by: string | null;
   created_by_username: string;
   updated_by: string | null;

@@ -409,15 +409,27 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
         order: Order = self.get_object()
         serializer = OrderUpdateSerializer(order, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        changed_fields = sorted(serializer.validated_data.keys())
         serializer.save(updated_by=request.user)
 
+        summary_text = (
+            f"Updated remarks on order {order.order_number}."
+            if changed_fields == ["notes"]
+            else f"Updated order {order.order_number} details."
+        )
         record_audit_log(
-            action="ORDER_UPDATED",
+            action="ORDER_REMARKS_UPDATED" if changed_fields == ["notes"] else "ORDER_UPDATED",
             module="orders",
-            summary=f"Updated order {order.order_number} details.",
+            summary=summary_text,
             actor=request.user,
             target_type="Order",
             target_id=str(order.id),
+            metadata={
+                "order_id": str(order.id),
+                "order_number": order.order_number,
+                "stage_label": "Remarks Updated" if changed_fields == ["notes"] else "Order Updated",
+                "updated_fields": changed_fields,
+            },
             request=request,
         )
 
@@ -607,20 +619,36 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
 
         made_nil = item.nil_quantity > prev_nil
         undid_dispatch = item.dispatched_quantity < prev_dispatched or item.nil_quantity < prev_nil
+        dispatched_delta = item.dispatched_quantity - prev_dispatched
+        is_fully_closed = (item.dispatched_quantity + item.nil_quantity) >= item.ordered_quantity
         action_code = (
             "ORDER_ITEM_DISPATCH_UNDONE"
             if undid_dispatch
             else "ORDER_ITEM_REMAINING_MADE_NIL"
             if made_nil
+            else "ORDER_ITEM_DISPATCHED"
+            if dispatched_delta > 0
             else "ORDER_ITEM_QUANTITIES_UPDATED"
+        )
+        stage_badge = (
+            "Dispatch Undone"
+            if undid_dispatch
+            else "Dispatched (Nil Cleared)"
+            if made_nil
+            else ("Dispatched" if is_fully_closed else "Partial Dispatch")
+            if dispatched_delta > 0
+            else "Quantities Updated"
         )
         summary_msg = (
             f"Undid dispatch on '{item.item_name}' ({item.order.order_number}): "
             f"restored {prev_dispatched} dispatched and {prev_nil} nil pcs back to office."
             if undid_dispatch
             else f"Marked remaining {item.nil_quantity - prev_nil} pcs nil on '{item.item_name}' "
-            f"({item.order.order_number}): dispatched={item.dispatched_quantity}, nil={item.nil_quantity}."
+            f"({item.order.order_number}): {item.dispatched_quantity} dispatched, {item.nil_quantity} nil."
             if made_nil
+            else f"Dispatched {dispatched_delta} pcs of '{item.item_name}' "
+            f"({item.order.order_number}) — {item.dispatched_quantity}/{item.ordered_quantity} total."
+            if dispatched_delta > 0
             else f"Updated quantities on '{item.item_name}' ({item.order.order_number}): "
             f"prepared={item.prepared_quantity}, dispatched={item.dispatched_quantity}, nil={item.nil_quantity}."
         )
@@ -634,6 +662,8 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
             metadata={
                 "order_id": str(item.order_id),
                 "order_number": item.order.order_number,
+                "item_name": item.item_name,
+                "stage_label": stage_badge,
                 "ordered_quantity": item.ordered_quantity,
                 "prepared_quantity": item.prepared_quantity,
                 "dispatched_quantity": item.dispatched_quantity,

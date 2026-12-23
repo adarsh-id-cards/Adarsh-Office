@@ -431,41 +431,113 @@ export function OrderDetailDrawer({
               ))}
             </div>
 
-            {/* Status History */}
-            {order.status_history && order.status_history.length > 0 ? (
-              <div className="space-y-2 border-t border-slate-200 pt-3">
-                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  <History className="h-3.5 w-3.5" />
-                  Status History
-                </h3>
-                <ul className="space-y-1.5">
-                  {order.status_history.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="flex items-start justify-between gap-2 rounded-[5px] border border-slate-100 bg-slate-50/60 px-2.5 py-1.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-semibold text-slate-800">
-                          {entry.new_status_label}
-                        </span>
-                        {entry.previous_status_label ? (
-                          <span className="text-slate-500">
-                            {" "}
-                            (from {entry.previous_status_label})
-                          </span>
-                        ) : null}
-                        {entry.reason ? (
-                          <p className="text-[11px] text-slate-500 break-words">{entry.reason}</p>
-                        ) : null}
-                      </div>
-                      <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
-                        {formatDateTimeIST(entry.created_at)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            {/* Order Stage & Activity Timeline Log */}
+            {(() => {
+              const timeline =
+                order.activity_logs && order.activity_logs.length > 0
+                  ? order.activity_logs
+                  : [
+                      {
+                        id: `created-${order.id}`,
+                        action: "ORDER_CREATED",
+                        stage_label: "Order Created",
+                        module: "orders",
+                        actor_username: order.created_by_username || "system",
+                        summary: `Created order ${order.order_number} for '${order.client_name}'.`,
+                        item_name: "",
+                        created_at: order.created_at,
+                      },
+                      ...(order.status_history || []).map((entry) => ({
+                        id: entry.id,
+                        action: "ORDER_STATUS_CHANGED",
+                        stage_label: entry.new_status_label,
+                        module: "orders",
+                        actor_username: entry.changed_by_username || "system",
+                        summary:
+                          entry.reason ||
+                          `${entry.previous_status_label ? `From ${entry.previous_status_label} -> ` : ""}${entry.new_status_label}`,
+                        item_name: "",
+                        created_at: entry.created_at,
+                      })),
+                    ];
+
+              const getDotClass = (action: string): string => {
+                if (action.includes("UNDONE") || action.includes("REVERT") || action.includes("REOPEN") || action.includes("NIL")) {
+                  return "bg-amber-600 ring-amber-200";
+                }
+                if (action.includes("CANCEL") || action.includes("DELETE")) {
+                  return "bg-red-600 ring-red-200";
+                }
+                if (action.includes("DISPATCHED") || action.includes("READY_TO_DISPATCH") || action.includes("RECEIVED")) {
+                  return "bg-emerald-600 ring-emerald-200";
+                }
+                if (action.includes("CREATED")) {
+                  return "bg-sky-600 ring-sky-200";
+                }
+                return "bg-blue-600 ring-blue-200";
+              };
+
+              const getBadgeVariant = (
+                action: string,
+              ): "default" | "neutral" | "success" | "warning" | "destructive" => {
+                if (action.includes("UNDONE") || action.includes("REVERT") || action.includes("REOPEN") || action.includes("NIL")) {
+                  return "warning";
+                }
+                if (action.includes("CANCEL") || action.includes("DELETE")) {
+                  return "destructive";
+                }
+                if (action.includes("DISPATCHED") || action.includes("READY_TO_DISPATCH") || action.includes("RECEIVED")) {
+                  return "success";
+                }
+                if (action.includes("CREATED") || action.includes("PRINTING") || action.includes("FITTING") || action.includes("ASSIGNED")) {
+                  return "default";
+                }
+                return "neutral";
+              };
+
+              return (
+                <div className="space-y-2.5 border-t border-slate-200 pt-3" data-testid="order-activity-timeline">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <History className="h-3.5 w-3.5" />
+                    Order Stage &amp; Activity Log ({timeline.length})
+                  </h3>
+                  <ol className="relative ml-2 space-y-2.5 border-l-2 border-slate-200 pl-4">
+                    {timeline.map((entry) => (
+                      <li key={entry.id} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute -left-[1.3125rem] top-1.5 h-2.5 w-2.5 rounded-full ring-4",
+                            getDotClass(entry.action),
+                          )}
+                        />
+                        <div className="rounded-[5px] border border-slate-200/80 bg-slate-50/70 px-2.5 py-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant={getBadgeVariant(entry.action)}>
+                                {entry.stage_label}
+                              </Badge>
+                              {entry.item_name ? (
+                                <span className="text-[11px] font-semibold text-slate-700">
+                                  {entry.item_name}
+                                </span>
+                              ) : null}
+                            </div>
+                            <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                              {formatDateTimeIST(entry.created_at)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-slate-700 break-words">{entry.summary}</p>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500">
+                            By <strong className="font-semibold text-slate-700">{entry.actor_username || "system"}</strong>
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })()}
           </>
         )}
       </div>

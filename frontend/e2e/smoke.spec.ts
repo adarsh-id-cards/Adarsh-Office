@@ -156,11 +156,12 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId(`remarks-input-${orderNumber}`).press("Enter");
     await expect(page.getByTestId(`remarks-btn-${orderNumber}`)).toContainText("Updated E2E remark");
 
-    // Verify far-right Details button opens Order Details drawer with all added specs
+    // Verify far-right Details button opens Order Details drawer with all added specs & timeline
     await page.getByTestId(`view-order-btn-${orderNumber}`).click();
     await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
     await expect(page.getByTestId("order-detail-drawer")).toContainText("16 mm");
     await expect(page.getByTestId("order-detail-drawer")).toContainText("Updated E2E remark");
+    await expect(page.getByTestId("order-activity-timeline")).toContainText(/Order Created/i);
     await page.getByTestId("order-detail-close-btn").click();
     await expect(page.getByTestId("order-detail-drawer")).toBeHidden();
 
@@ -316,7 +317,27 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.getByTestId(`stage-btn-${orderNumber}-lanyard`)).toContainText(/Dispatch Ready/i);
     await expect(page.getByTestId(`in-office-badge-${orderNumber}-lanyard`)).toContainText(/150 left/i);
 
-    // 6b. Verify Order Details works in Client Ledger (/clients/:id) too
+    // 6b. Verify full chronological stage log inside Order Details AND searchable Logs page
+    await page.getByTestId(`view-order-btn-${orderNumber}`).click();
+    const timeline = page.getByTestId("order-activity-timeline");
+    await expect(timeline).toBeVisible();
+    await expect(timeline).toContainText(/Order Created/i);
+    await expect(timeline).toContainText(/1\. Printing/i);
+    await expect(timeline).toContainText(/2\. At Fitting/i);
+    await expect(timeline).toContainText(/Dispatch Ready/i);
+    await expect(timeline).toContainText(/Partial Dispatch/i);
+    await expect(timeline).toContainText(/Dispatch Undone/i);
+    await page.getByTestId("order-detail-close-btn").click();
+
+    await page.goto("/system/activity-logs");
+    await page.getByPlaceholder(/Search order #/i).fill(orderNumber);
+    await expect(page.locator("tbody tr", { hasText: orderNumber }).first()).toBeVisible();
+    await expect(page.locator("main")).toContainText(/Order Created/i);
+    await expect(page.locator("main")).toContainText(/Dispatch Undone/i);
+
+    // 6b-1. Verify Order Details works in Client Ledger (/clients/:id) too
+    await page.goto("/orders");
+    await page.waitForLoadState("networkidle");
     await page.locator("tbody tr", { hasText: orderNumber }).first().getByRole("link", { name: clientName }).click();
     await expect(page.getByTestId("client-orders-history-panel")).toBeVisible();
     await page.getByTestId(`view-order-btn-${orderNumber}`).click();

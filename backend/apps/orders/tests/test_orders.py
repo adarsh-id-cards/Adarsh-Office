@@ -1740,6 +1740,15 @@ class TestOrdersAndReplacements:
         restored_detail = self.api.get(detail_url).json()
         assert restored_detail["status"] != OrderStatus.COMPLETED
         assert restored_detail["stage_key"] == "ready_to_dispatch"
+        # Verify complete chronological stage log timeline on OrderDetailSerializer
+        stage_labels = [entry["stage_label"] for entry in restored_detail["activity_logs"]]
+        assert "Order Created" in stage_labels
+        assert "1. Printing" in stage_labels
+        assert "2. At Fitting" in stage_labels
+        assert "Dispatch Ready" in stage_labels
+        assert "Partial Dispatch" in stage_labels
+        assert "Dispatched (Nil Cleared)" in stage_labels
+        assert "Dispatch Undone" in stage_labels
 
         active_res = self.api.get(order_url, {"status": "active"}).json()["results"]
         assert any(o["id"] == lanyard_only["id"] for o in active_res)

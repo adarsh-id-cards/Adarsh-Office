@@ -250,16 +250,31 @@ def create_printing_run(
 
     locked_job.save()
 
+    history_summary = (
+        f"Moved '{locked_job.order_item.item_name}' ({locked_job.order_item.order.order_number}) to "
+        f"{'2. At Fitting' if is_lanyard else '2. Making'}."
+        if locked_job.printing_status == PrintingStatus.COMPLETED
+        else f"Started 1. Printing on '{locked_job.order_item.item_name}' "
+        f"({locked_job.order_item.order.order_number}) — {run.planned_quantity} pcs."
+        if run.actual_printed_quantity == 0 and not mark_completed
+        else f"Recorded printing run {run.run_identifier} on '{locked_job.order_item.item_name}' "
+        f"({locked_job.order_item.order.order_number}): "
+        f"{run.successful_quantity} good, {run.rejected_quantity} rejected/wasted."
+    )
+    stage_badge = (
+        "2. At Fitting"
+        if locked_job.printing_status == PrintingStatus.COMPLETED and is_lanyard
+        else "2. Making"
+        if locked_job.printing_status == PrintingStatus.COMPLETED
+        else "1. Printing"
+    )
     _log_production_history(
         job=locked_job,
         stage="printing",
         previous_status=prev_print_status,
         new_status=locked_job.printing_status,
-        summary=(
-            f"Recorded printing run {run.run_identifier}: "
-            f"{run.successful_quantity} good, {run.rejected_quantity} rejected/wasted "
-            f"(cumulative good: {locked_job.successful_printed_quantity}/{locked_job.required_quantity})."
-        ),
+        summary=history_summary,
+        stage_label=stage_badge,
         actor=auth_actor,
         notes=run.notes,
         metadata={
@@ -424,6 +439,21 @@ def update_printing_status_quick(
                 locked_job.is_assembly_ready = True
                 locked_job.current_stage = ProductionStage.ASSEMBLY
             locked_job.save()
+            if prev_status != PrintingStatus.COMPLETED:
+                _log_production_history(
+                    job=locked_job,
+                    stage="printing",
+                    previous_status=prev_status,
+                    new_status=PrintingStatus.COMPLETED,
+                    summary=(
+                        f"Moved '{locked_job.order_item.item_name}' "
+                        f"({locked_job.order_item.order.order_number}) to "
+                        f"{'2. At Fitting' if is_lanyard else '2. Making'}."
+                    ),
+                    stage_label="2. At Fitting" if is_lanyard else "2. Making",
+                    actor=auth_actor,
+                    request=request,
+                )
             sync_order_and_item_from_production(locked_job, actor=auth_actor)
         return locked_job
 
@@ -531,7 +561,12 @@ def update_printing_status_quick(
             stage="printing",
             previous_status=prev_status,
             new_status=PrintingStatus.NOT_STARTED,
-            summary=f"Reset printing for '{locked_job.order_item.item_name}' back to Not Started.",
+            summary=(
+                f"Reverted '{locked_job.order_item.item_name}' "
+                f"({locked_job.order_item.order.order_number}) back to In Queue."
+            ),
+            stage_label="In Queue",
+            audit_action="PRODUCTION_REVERTED_TO_QUEUE",
             actor=auth_actor,
             request=request,
         )

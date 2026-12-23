@@ -292,11 +292,25 @@ def update_making_stage(
     loc_label = locked_job.get_making_location_display()
     if locked_job.making_location == MakingLocation.BY_LABOUR and locked_job.making_labourer_id:
         loc_label = f"Labour: {locked_job.making_labourer.name}"
-    status_label = locked_job.get_making_status_display()
-    summary = (
-        f"Updated making for '{locked_job.order_item.item_name}': "
-        f"{loc_label} ({status_label})."
-    )
+    order_num = locked_job.order_item.order.order_number
+    item_name = locked_job.order_item.item_name
+    stage_title = "2. At Fitting" if is_lanyard else "2. Making"
+    if locked_job.making_status == MakingStatus.COMPLETED:
+        summary = f"Marked '{item_name}' ({order_num}) Ready to Dispatch ({loc_label})."
+        stage_badge = "Dispatch Ready"
+        audit_code = "PRODUCTION_READY_TO_DISPATCH"
+    elif prev_status == MakingStatus.COMPLETED:
+        summary = f"Reverted '{item_name}' ({order_num}) from Dispatch Ready back to {stage_title} ({loc_label})."
+        stage_badge = stage_title
+        audit_code = "PRODUCTION_REVERTED_TO_MAKING"
+    else:
+        summary = f"Assigned '{item_name}' ({order_num}) {stage_title}: {loc_label}."
+        stage_badge = stage_title
+        audit_code = (
+            "PRODUCTION_FITTING_ASSIGNED"
+            if locked_job.making_location == MakingLocation.BY_LABOUR
+            else "PRODUCTION_OFFICE_FITTING"
+        )
     if (
         prev_loc != locked_job.making_location
         or prev_status != locked_job.making_status
@@ -308,6 +322,8 @@ def update_making_stage(
             previous_status=f"{prev_loc or 'unassigned'}:{prev_status}",
             new_status=f"{locked_job.making_location or 'unassigned'}:{locked_job.making_status}",
             summary=summary,
+            stage_label=stage_badge,
+            audit_action=audit_code,
             actor=auth_actor,
             notes=locked_job.making_notes,
             request=request,
@@ -609,9 +625,11 @@ def set_making_assignments(
         previous_status="split",
         new_status=f"{locked_job.making_location}:{locked_job.making_status}",
         summary=(
-            f"Assigned making for '{locked_job.order_item.item_name}' "
-            f"({', '.join(summary_parts)})."
+            f"Assigned '{locked_job.order_item.item_name}' "
+            f"({locked_job.order_item.order.order_number}) fitting: {', '.join(summary_parts)}."
         ),
+        stage_label="Labour Assigned",
+        audit_action="PRODUCTION_LABOUR_ASSIGNED",
         actor=auth_actor,
         request=request,
     )
@@ -688,14 +706,27 @@ def update_single_making_assignment_status(
     _sync_job_from_making_assignments(job=locked_job, actor=auth_actor)
 
     who = locked_asg.labourer.name if locked_asg.labourer_id else "In Office"
+    order_num = locked_job.order_item.order.order_number
+    is_done_now = target_status == MakingStatus.COMPLETED
     _log_production_history(
         job=locked_job,
         stage="making",
         previous_status=prev,
         new_status=target_status,
         summary=(
-            f"Updated {who} ({locked_asg.quantity} pcs) for "
-            f"'{locked_job.order_item.item_name}' to {locked_asg.get_status_display()}."
+            f"{'Marked' if is_done_now else 'Reopened'} {who} ({locked_asg.quantity} pcs) for "
+            f"'{locked_job.order_item.item_name}' ({order_num}) — "
+            f"{'Dispatch Ready' if locked_job.is_ready_for_dispatch else ('Received' if is_done_now else 'At Fitting')}."
+        ),
+        stage_label=(
+            "Dispatch Ready"
+            if locked_job.is_ready_for_dispatch
+            else ("Worker Received" if is_done_now else "Reopened Fitting")
+        ),
+        audit_action=(
+            "PRODUCTION_READY_TO_DISPATCH"
+            if locked_job.is_ready_for_dispatch
+            else ("PRODUCTION_WORKER_RECEIVED" if is_done_now else "PRODUCTION_WORKER_REOPENED")
         ),
         actor=auth_actor,
         request=request,

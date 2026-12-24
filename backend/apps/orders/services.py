@@ -1,15 +1,18 @@
 """Transactional business services for Order creation, Replacements, and Lifecycle transitions."""
+import uuid
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import F
 from django.http import HttpRequest
+from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from apps.audit_logs.services import record_audit_log
 from apps.catalog.models import CatalogCategory, CatalogOption
 from apps.clients.models import Client, clean_display_client_name, normalize_client_name
+from apps.common.utils import collapse_whitespace
 
 from .models import (
     AccessoryRequirement,
@@ -83,6 +86,33 @@ def resolve_or_create_client_inline(
     return client, True
 
 
+def _resolve_or_create_card_type_option(custom_name: str) -> CatalogOption | None:
+    """Keep any custom ID card type entered during order create/edit synced as a unique Items option."""
+    clean_name = collapse_whitespace(custom_name)
+    if not clean_name:
+        return None
+    existing = CatalogOption.objects.filter(
+        category=CatalogCategory.CARD_TYPE,
+        name__iexact=clean_name,
+    ).first()
+    if existing is not None:
+        if existing.is_archived:
+            existing.is_archived = False
+            existing.archived_at = None
+            existing.archived_by = None
+            existing.archive_reason = ""
+            existing.save(update_fields=["is_archived", "archived_at", "archived_by", "archive_reason"])
+        return existing
+    base_slug = slugify(clean_name)[:32] or "card"
+    return CatalogOption.objects.create(
+        category=CatalogCategory.CARD_TYPE,
+        code=f"custom_card_type_{base_slug}_{uuid.uuid4().hex[:6]}",
+        name=clean_name,
+        applicable_to="id_card",
+        sort_order=100,
+    )
+
+
 def _create_order_item_from_data(
     *,
     order: Order,
@@ -102,6 +132,10 @@ def _create_order_item_from_data(
         item_data["lanyard_size_option"] = None
         item_data["lanyard_design_requirements"] = ""
         item_data["lanyard_printing_specs"] = ""
+        if not item_data.get("card_type_option") and item_data.get("card_type_custom_name"):
+            item_data["card_type_option"] = _resolve_or_create_card_type_option(
+                item_data["card_type_custom_name"]
+            )
     elif category == ItemCategory.LANYARD:
         item_data["card_orientation"] = ""
         item_data["card_printing"] = ""
@@ -1403,6 +1437,10 @@ def update_order_with_items(
                     target.card_type_option = item_data["card_type_option"]
                 if "card_type_custom_name" in item_data:
                     target.card_type_custom_name = item_data["card_type_custom_name"]
+                if not target.card_type_option and target.card_type_custom_name:
+                    target.card_type_option = _resolve_or_create_card_type_option(
+                        target.card_type_custom_name
+                    )
                 target.holder_requirement = holder_req
                 target.holder_option = (
                     item_data.get("holder_option")

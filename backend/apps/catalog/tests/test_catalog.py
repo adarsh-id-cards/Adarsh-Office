@@ -25,8 +25,11 @@ class TestCatalogEndpoints:
         overview_url = reverse("v1:catalog-overview")
         res = self.api.get(overview_url)
         assert res.status_code == status.HTTP_200_OK
-        assert "card_types" in res.json()
-        assert "lanyard_sizes" in res.json()
+        assert res.json()["card_types"] == []
+        assert res.json()["lanyard_sizes"] == []
+        assert res.json()["holders"] == []
+        assert res.json()["hooks"] == []
+        assert res.json()["accessories"] == []
 
         # Create custom hook option
         create1 = self.api.post(

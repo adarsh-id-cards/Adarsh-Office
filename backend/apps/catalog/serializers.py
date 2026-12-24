@@ -6,6 +6,7 @@ from .models import ApplicableProduct, CatalogCategory, CatalogOption
 
 class CatalogOptionSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
+    usage_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = CatalogOption
@@ -19,6 +20,7 @@ class CatalogOptionSerializer(serializers.ModelSerializer):
             "applicable_to",
             "sort_order",
             "batch_capacity",
+            "usage_count",
             "is_archived",
         ]
         read_only_fields = fields

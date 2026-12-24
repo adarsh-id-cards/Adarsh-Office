@@ -260,14 +260,24 @@ export function ClientsListPage(): React.ReactElement {
                 />
               }
             >
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="px-2 xl:px-3 text-left">Client Name</TableHead>
-                  <TableHead className="px-2 xl:px-3 text-left">Order #</TableHead>
-                  <TableHead className="px-2 xl:px-3 text-left">Orders</TableHead>
-                  <TableHead className="hidden px-2 sm:table-cell xl:px-3 text-left">Last Order</TableHead>
-                  <TableHead className="hidden px-2 md:table-cell xl:px-3 text-left">Created</TableHead>
-                  <TableHead className="px-2 xl:px-3 text-right">Actions</TableHead>
+              <TableHeader className="border-b border-slate-300 bg-slate-100/90">
+                <TableRow className="border-b border-slate-300 hover:bg-transparent">
+                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                    Client Name
+                  </TableHead>
+                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                    Recent Orders
+                  </TableHead>
+                  <TableHead className="w-20 border-r border-slate-200 px-2.5 text-center text-slate-700">
+                    Orders
+                  </TableHead>
+                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 sm:table-cell">
+                    Last Order
+                  </TableHead>
+                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 md:table-cell">
+                    Created
+                  </TableHead>
+                  <TableHead className="px-3 text-right text-slate-700">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -275,19 +285,19 @@ export function ClientsListPage(): React.ReactElement {
                   <TableRow
                     key={client.id}
                     onClick={() => navigate(`/clients/${client.id}`)}
-                    className="cursor-pointer transition-colors hover:bg-slate-50/90"
+                    className="cursor-pointer border-b border-slate-200 bg-white even:bg-slate-50/55 transition-colors hover:bg-blue-50/45"
                   >
-                    <TableCell className="px-2 xl:px-3 text-left">
+                    <TableCell className="border-r border-slate-200/80 px-3 py-2 text-left">
                       <Link
                         to={`/clients/${client.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="block max-w-[14rem] xl:max-w-[20rem] whitespace-normal break-words font-semibold leading-snug text-slate-900 hover:text-blue-600 hover:underline"
+                        className="block max-w-[14rem] xl:max-w-[20rem] whitespace-normal break-words font-semibold leading-snug text-slate-900 hover:text-blue-700 hover:underline"
                         title={client.name}
                       >
                         {client.name}
                       </Link>
                     </TableCell>
-                    <TableCell className="px-2 xl:px-3 text-left">
+                    <TableCell className="border-r border-slate-200/80 px-3 py-2 text-left">
                       {client.recent_orders && client.recent_orders.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           {client.recent_orders.slice(0, 3).map((ord) => (
@@ -295,7 +305,7 @@ export function ClientsListPage(): React.ReactElement {
                               key={ord.id}
                               to={`/orders?search=${encodeURIComponent(ord.order_number)}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[0.71875rem] font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
+                              className="rounded-[4px] border border-slate-300 bg-white px-2 py-0.5 text-[0.71875rem] font-semibold text-blue-700 tabular-nums transition-colors hover:border-blue-400 hover:bg-blue-50"
                             >
                               {ord.order_number}
                             </Link>
@@ -346,23 +356,25 @@ export function ClientsListPage(): React.ReactElement {
                         <span className="text-xs text-slate-400">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="px-2 xl:px-3 text-left text-[0.8125rem] tabular-nums whitespace-nowrap">
-                      <span className="font-semibold text-slate-900">{client.order_count}</span>
+                    <TableCell className="border-r border-slate-200/80 px-2.5 py-2 text-center text-[0.8125rem] tabular-nums whitespace-nowrap">
+                      <span className="inline-flex min-w-[1.75rem] items-center justify-center rounded-[4px] border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 text-xs font-bold text-slate-800">
+                        {client.order_count}
+                      </span>
                     </TableCell>
-                    <TableCell className="hidden px-2 sm:table-cell xl:px-3 text-left text-[0.78125rem] text-slate-600 whitespace-nowrap">
+                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-left text-[0.78125rem] text-slate-700 whitespace-nowrap sm:table-cell">
                       {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                     </TableCell>
-                    <TableCell className="hidden px-2 md:table-cell xl:px-3 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap">
+                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap md:table-cell">
                       {formatDateTimeIST(client.created_at)}
                     </TableCell>
                     <TableCell
-                      className="px-2 xl:px-3 text-right whitespace-nowrap"
+                      className="px-3 py-2 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">
                         <Link
                           to={`/clients/${client.id}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                          className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
                         >
                           <span>Open</span>
                           <ArrowRight className="h-3 w-3" />
@@ -373,19 +385,19 @@ export function ClientsListPage(): React.ReactElement {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-7 px-2 text-xs"
+                              className="h-7 w-7 border-slate-300 !p-0 text-slate-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
                               title={`Rename ${client.name}`}
                               aria-label={`Rename ${client.name}`}
                               data-testid={`rename-client-btn-${client.id}`}
                               onClick={() => openRenameDrawer(client)}
                             >
-                              <Edit3 className="h-3 w-3" />
+                              <Edit3 className="h-3.5 w-3.5 shrink-0" />
                             </Button>
                             <Button
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-7 px-2 text-xs text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                              className="h-7 w-7 border-slate-300 !p-0 text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                               title={`Remove ${client.name}`}
                               aria-label={`Remove ${client.name}`}
                               data-testid={`remove-client-btn-${client.id}`}
@@ -394,7 +406,7 @@ export function ClientsListPage(): React.ReactElement {
                                 setRemovingClient(client);
                               }}
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
                             </Button>
                           </>
                         ) : null}

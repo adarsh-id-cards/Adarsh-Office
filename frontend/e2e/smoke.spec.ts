@@ -94,23 +94,15 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(listbox).toHaveAttribute("data-direction", "up");
     await page.keyboard.press("Escape");
 
-    // Pick a holder on ID Card only -> Lanyard Holder stays empty
-    const firstHolderValue = await page
-      .locator("#card-holder option")
-      .nth(1)
-      .getAttribute("value");
-    if (firstHolderValue) {
-      await page.locator("#card-holder").selectOption(firstHolderValue);
-      await expect(page.locator("#lanyard-holder")).toHaveValue("");
-    }
-
-    // Open Holder Manager drawer, verify existing options shown, add & remove a temporary holder
+    // Open Holder Manager drawer, add a temporary holder -> verify ID Card Holder selects it while Lanyard Holder stays empty -> remove via PIN
     await page.getByTestId("card-add-holder-btn").click();
     await expect(page.getByText(/Existing Holder/i)).toBeVisible();
     const tempHolderName = `Temp Holder ${suffix}`;
     await page.locator("#new-catalog-option-name").fill(tempHolderName);
     await page.getByTestId("save-catalog-option-btn").click();
-    // Reopen Manage Holder, locate the temporary holder & remove it cleanly via PIN confirmation modal
+    await expect(page.locator("#card-holder option:checked")).toContainText(tempHolderName);
+    await expect(page.locator("#lanyard-holder")).toHaveValue("");
+
     await page.getByTestId("card-add-holder-btn").click();
     await page.getByRole("button", { name: `Remove ${tempHolderName}` }).click();
     await confirmModalWithSixDigitPin(page, "delete-catalog-option-confirm-dialog");
@@ -119,6 +111,12 @@ test.describe("Pro Office End-to-End Application Verification", () => {
 
     await page.getByTestId("card-qty-input").fill("50");
     await page.getByTestId("lanyard-qty-input").fill("150");
+    if ((await page.locator("#lanyard-size option", { hasText: "16 mm" }).count()) === 0) {
+      await page.getByTestId("lanyard-form-section").getByRole("button", { name: /^Add$/i }).first().click();
+      await page.locator("#new-catalog-option-name").fill("16 mm");
+      await page.getByTestId("save-catalog-option-btn").click();
+      await expect(page.locator("#lanyard-size option", { hasText: "16 mm" })).toHaveCount(1);
+    }
     await page.locator("#lanyard-size").selectOption({ label: "16 mm" });
     await page.getByTestId("order-remarks-input").fill("Initial E2E remark");
     await page.getByTestId("submit-create-order-btn").click();

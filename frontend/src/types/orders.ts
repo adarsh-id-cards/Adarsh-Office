@@ -21,6 +21,7 @@ export interface CatalogOption {
   applicable_to: "id_card" | "lanyard" | "both";
   sort_order: number;
   batch_capacity?: number | null;
+  usage_count?: number;
   is_archived: boolean;
 }
 

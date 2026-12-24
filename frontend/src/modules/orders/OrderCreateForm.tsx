@@ -965,7 +965,7 @@ export function OrderCreateForm({
                     }
                   >
                     {(catalog?.lanyard_sizes || []).length === 0 ? (
-                      <option value="">Loading sizes...</option>
+                      <option value="">— Add / Select Lanyard Size —</option>
                     ) : null}
                     {(catalog?.lanyard_sizes || []).map((sz) => (
                       <option key={sz.id} value={sz.id}>

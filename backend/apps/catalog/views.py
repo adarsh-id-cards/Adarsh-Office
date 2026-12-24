@@ -2,7 +2,7 @@
 import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
 from rest_framework import generics, permissions, status
@@ -42,7 +42,21 @@ class CatalogOverviewAPIView(APIView):
         return "orders.manage" if self.request.method == "POST" else "orders.view"
 
     def get(self, request: Request, *args, **kwargs) -> Response:
-        options = CatalogOption.objects.active().order_by("category", "sort_order", "name")
+        options = (
+            CatalogOption.objects.active()
+            .annotate(
+                _card_cnt=Count("card_type_order_items", distinct=True),
+                _size_cnt=Count("lanyard_size_order_items", distinct=True),
+                _holder_cnt=Count("holder_order_items", distinct=True),
+                _hook_cnt=Count("hook_order_items", distinct=True),
+                _acc_cnt=Count("accessory_order_items", distinct=True),
+            )
+            .order_by("category", "sort_order", "name")
+        )
+        for opt in options:
+            opt.usage_count = (
+                opt._card_cnt + opt._size_cnt + opt._holder_cnt + opt._hook_cnt + opt._acc_cnt
+            )
         serialized = CatalogOptionSerializer(options, many=True).data
 
         grouped: dict[str, list[dict]] = {

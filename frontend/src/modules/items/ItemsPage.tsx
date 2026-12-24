@@ -7,8 +7,6 @@ import { ApiClientError } from "@/services/apiClient";
 import { catalogService } from "@/services/catalogService";
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { FormField } from "@/components/forms/FormField";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Drawer } from "@/components/ui/drawer";
@@ -33,36 +31,42 @@ const CATEGORY_META: Array<{
   label: string;
   placeholder: string;
   applicableTo: "id_card" | "lanyard" | "both";
+  pillClass: string;
 }> = [
   {
     key: "card_type",
     label: "ID Card Type",
     placeholder: "e.g. PVC Glossy, RFID Mifare",
     applicableTo: "id_card",
+    pillClass: "bg-[#0f2957] text-white",
   },
   {
     key: "lanyard_size",
     label: "Lanyard Size",
     placeholder: "e.g. 12 mm, 16 mm, 20 mm",
     applicableTo: "lanyard",
+    pillClass: "bg-[#7f1d1d] text-white",
   },
   {
     key: "holder",
     label: "Holder",
     placeholder: "e.g. Rigid Clear Holder, DST-H",
     applicableTo: "both",
+    pillClass: "bg-slate-800 text-white",
   },
   {
     key: "hook",
     label: "Hook / Fitting",
     placeholder: "e.g. Dog Hook, England Hook",
     applicableTo: "lanyard",
+    pillClass: "bg-[#7f1d1d]/90 text-white",
   },
   {
     key: "accessory",
     label: "Other / Accessory",
     placeholder: "e.g. Reel, Clip, Pin",
     applicableTo: "both",
+    pillClass: "bg-slate-200 text-slate-900",
   },
 ];
 
@@ -92,6 +96,7 @@ export function ItemsPage(): React.ReactElement {
   const {
     data: catalog,
     isLoading,
+    isFetching,
     isError,
     refetch,
   } = useQuery({
@@ -268,71 +273,75 @@ export function ItemsPage(): React.ReactElement {
       className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden"
       data-testid="items-page"
     >
-      <PageHeader
-        title="Items & Options"
-        subtitle="Manage unique item options used in Order Creation, Order Editing, and Labour."
-        actions={
-          canManageItems ? (
-            <Button
-              size="sm"
-              onClick={openAddDrawer}
-              data-testid="open-add-item-drawer-btn"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Item
-            </Button>
-          ) : undefined
-        }
-      />
-
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 space-y-2.5 border-b border-slate-100 pb-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter("all")}
-                data-testid="items-cat-tab-all"
-                className={cn(
-                  "rounded-[4px] px-2.5 py-1 text-xs font-semibold transition-colors",
-                  categoryFilter === "all"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-800 hover:bg-slate-200",
-                )}
-              >
-                All ({allItems.length})
-              </button>
-              {CATEGORY_META.map((cat) => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat.key)}
-                  data-testid={`items-cat-tab-${cat.key}`}
-                  className={cn(
-                    "rounded-[4px] px-2.5 py-1 text-xs font-semibold transition-colors",
-                    categoryFilter === cat.key
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-800 hover:bg-slate-200",
-                  )}
-                >
-                  {cat.label} ({countsByCategory[cat.key]})
-                </button>
-              ))}
-            </div>
-
-            <div className="w-full sm:w-64">
+        <CardHeader className="shrink-0 space-y-2.5 bg-slate-50/40 px-3.5 py-2.5">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="w-full sm:w-72 lg:w-80">
               <SearchInput
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onClear={() => setSearch("")}
                 placeholder="Search item options..."
-                className="h-9"
+                className="bg-white"
               />
             </div>
+
+            {canManageItems ? (
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  onClick={openAddDrawer}
+                  data-testid="open-add-item-drawer-btn"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Item
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("all")}
+              data-testid="items-cat-tab-all"
+              className={cn(
+                "rounded-[4px] px-2.5 py-1 text-xs font-semibold transition-colors",
+                categoryFilter === "all"
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-100",
+              )}
+            >
+              All ({allItems.length})
+            </button>
+            {CATEGORY_META.map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategoryFilter(cat.key)}
+                data-testid={`items-cat-tab-${cat.key}`}
+                className={cn(
+                  "rounded-[4px] px-2.5 py-1 text-xs font-semibold transition-colors",
+                  categoryFilter === cat.key
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-100",
+                )}
+              >
+                {cat.label} ({countsByCategory[cat.key]})
+              </button>
+            ))}
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+        <CardContent className="relative flex flex-col p-0 lg:min-h-0 lg:flex-1">
+          {isFetching && !isLoading ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-blue-100/80"
+            >
+              <div className="animate-subtle-progress h-full w-1/3 rounded-full bg-blue-600/85" />
+            </div>
+          ) : null}
+
           {isLoading ? (
             <div className="py-12 text-center">
               <Spinner label="Loading item options..." />
@@ -345,10 +354,22 @@ export function ItemsPage(): React.ReactElement {
               </Button>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-600">
-              {allItems.length === 0
-                ? "No item options configured yet."
-                : "No item options match your filter."}
+            <div className="px-4 py-12 text-center">
+              <Package className="mx-auto h-7 w-7 text-slate-300" />
+              <p className="mt-2 text-sm font-medium text-slate-800">
+                {allItems.length === 0 ? "No items added yet" : "No matching item options"}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {allItems.length === 0
+                  ? "Items added here or during order creation appear here and stay unique."
+                  : "Try clearing the search or choosing another category."}
+              </p>
+              {canManageItems && allItems.length === 0 ? (
+                <Button size="sm" className="mt-4" onClick={openAddDrawer}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add First Item
+                </Button>
+              ) : null}
             </div>
           ) : (
             <Table
@@ -356,72 +377,99 @@ export function ItemsPage(): React.ReactElement {
               stickyHeader
               wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
             >
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="px-4">Item Name</TableHead>
-                  <TableHead className="px-3">Category</TableHead>
-                  <TableHead className="px-3">Used In</TableHead>
-                  <TableHead className="px-3 text-right">Batch Size</TableHead>
+              <TableHeader className="border-b border-slate-300 bg-slate-100/90">
+                <TableRow className="border-b border-slate-300 hover:bg-transparent">
+                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                    Item Name
+                  </TableHead>
+                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                    Category
+                  </TableHead>
+                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 sm:table-cell">
+                    Applies To
+                  </TableHead>
+                  <TableHead className="w-24 border-r border-slate-200 px-3 text-center text-slate-700">
+                    Orders
+                  </TableHead>
+                  <TableHead className="hidden w-28 border-r border-slate-200 px-3 text-right text-slate-700 md:table-cell">
+                    Batch Size
+                  </TableHead>
                   {canManageItems ? (
-                    <TableHead className="px-4 text-right">Actions</TableHead>
+                    <TableHead className="px-3 text-right text-slate-700">Actions</TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredItems.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="px-4 font-semibold text-slate-900">
-                      <span className="inline-flex items-center gap-2">
-                        <Package className="h-3.5 w-3.5 text-slate-400" />
-                        <span>{item.name}</span>
-                      </span>
-                    </TableCell>
-                    <TableCell className="px-3">
-                      <Badge variant="neutral">{item.category_label}</Badge>
-                    </TableCell>
-                    <TableCell className="px-3 text-xs text-slate-600">
-                      {item.applicable_to === "id_card"
-                        ? "ID Cards"
-                        : item.applicable_to === "lanyard"
-                          ? "Lanyards"
-                          : "ID Cards & Lanyards"}
-                    </TableCell>
-                    <TableCell className="px-3 text-right text-xs text-slate-700 tabular-nums">
-                      {item.batch_capacity ? `${item.batch_capacity} pcs/batch` : "—"}
-                    </TableCell>
-                    {canManageItems ? (
-                      <TableCell className="px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEditDrawer(item)}
-                            data-testid={`edit-item-opt-${item.id}`}
-                            className="h-7 gap-1 px-2 text-[11px]"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setDeletingItem(item);
-                            }}
-                            data-testid={`remove-item-opt-${item.id}`}
-                            className="h-7 gap-1 px-2 text-[11px] text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Remove
-                          </Button>
-                        </div>
+                {filteredItems.map((item) => {
+                  const catMeta = CATEGORY_META.find((m) => m.key === item.category);
+                  return (
+                    <TableRow
+                      key={item.id}
+                      className="border-b border-slate-200 bg-white even:bg-slate-50/55 transition-colors hover:bg-blue-50/45"
+                    >
+                      <TableCell className="border-r border-slate-200/80 px-3 py-2 font-semibold text-slate-900">
+                        {item.name}
                       </TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
+                      <TableCell className="border-r border-slate-200/80 px-3 py-2 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-[4px] px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+                            catMeta?.pillClass || "bg-slate-200 text-slate-800",
+                          )}
+                        >
+                          {item.category_label}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-xs text-slate-700 sm:table-cell">
+                        {item.applicable_to === "id_card"
+                          ? "ID Cards"
+                          : item.applicable_to === "lanyard"
+                            ? "Lanyards"
+                            : "ID Cards & Lanyards"}
+                      </TableCell>
+                      <TableCell className="border-r border-slate-200/80 px-3 py-2 text-center tabular-nums">
+                        <span className="inline-flex min-w-[1.75rem] items-center justify-center rounded-[4px] border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 text-xs font-bold text-slate-800">
+                          {item.usage_count ?? 0}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-right text-xs text-slate-700 tabular-nums md:table-cell">
+                        {item.batch_capacity ? `${item.batch_capacity} pcs/batch` : "—"}
+                      </TableCell>
+                      {canManageItems ? (
+                        <TableCell className="px-3 py-2 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditDrawer(item)}
+                              data-testid={`edit-item-opt-${item.id}`}
+                              className="h-7 gap-1 border-slate-300 px-2.5 text-xs font-semibold text-slate-800 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              <Pencil className="h-3 w-3 shrink-0" />
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeletingItem(item);
+                              }}
+                              data-testid={`remove-item-opt-${item.id}`}
+                              className="h-7 w-7 border-slate-300 !p-0 text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                              title={`Remove ${item.name}`}
+                              aria-label={`Remove ${item.name}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      ) : null}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

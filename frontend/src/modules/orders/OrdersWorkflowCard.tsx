@@ -1156,9 +1156,9 @@ export function OrdersWorkflowCard({
                     const itemToneBg = isLanyard
                       ? "bg-[#7f1d1d] text-white"
                       : "bg-[#0f2957] text-white";
-                    const itemCellDivider = "border-r border-white/25";
+                    const itemCellDivider = "border-r border-slate-300/60";
                     const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
-                    const orderPrefixBorder = "border-slate-300";
+                    const orderPrefixBorder = "border-r border-slate-300/60";
                     const darkInactiveBtnClass =
                       "disabled:!border-white/40 disabled:!bg-white/15 disabled:!text-white/90";
                     const isPrintingDone = job?.printing_status === "completed";
@@ -1200,17 +1200,16 @@ export function OrdersWorkflowCard({
                       <TableRow
                         key={`${order.id}-${item.id}`}
                         className={cn(
-                          "transition-colors",
+                          "border-b-0 transition-colors",
                           isStripedOrder ? "bg-slate-50" : "bg-white",
-                          orderIdx > 0 && isFirstRow && "[&>td]:border-t-[3px] [&>td]:border-t-slate-950",
-                          !isFirstRow && "[&>td]:border-t-[2px] [&>td]:border-t-white/80",
+                          orderIdx > 0 && "[&>td]:border-t [&>td]:border-t-slate-300/60",
                         )}
                       >
                         {isFirstRow ? (
                           <TableCell
                             rowSpan={rowItems.length}
                             className={cn(
-                              "px-1.5 py-1.5 font-semibold text-blue-700 tabular-nums whitespace-nowrap align-middle border-r xl:px-2.5",
+                              "px-1.5 py-1.5 font-semibold text-blue-700 tabular-nums whitespace-nowrap align-middle xl:px-2.5",
                               orderPrefixBg,
                               orderPrefixBorder,
                             )}
@@ -1223,7 +1222,7 @@ export function OrdersWorkflowCard({
                           <TableCell
                             rowSpan={rowItems.length}
                             className={cn(
-                              "px-1.5 py-1.5 font-medium text-slate-900 align-middle border-r 2xl:px-2",
+                              "px-1.5 py-1.5 font-medium text-slate-900 align-middle 2xl:px-2",
                               orderPrefixBg,
                               orderPrefixBorder,
                             )}
@@ -1242,7 +1241,7 @@ export function OrdersWorkflowCard({
                         <TableCell
                           data-testid={`item-category-cell-${order.order_number}-${item.category}`}
                           className={cn(
-                            "border-l-[3px] border-l-slate-950 px-1.5 py-1.5 text-xs xl:px-2",
+                            "px-1.5 py-1.5 text-xs xl:px-2",
                             itemToneBg,
                             itemCellDivider,
                           )}

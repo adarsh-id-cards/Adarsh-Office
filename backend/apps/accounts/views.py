@@ -175,6 +175,13 @@ class UserListAPIView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         created_user = serializer.save()
 
+        from apps.common.pro_mail import notify_user_created
+
+        try:
+            notify_user_created(created_user)
+        except Exception:
+            pass
+
         record_audit_log(
             action="USER_CREATED",
             module="accounts",

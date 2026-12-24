@@ -12,7 +12,30 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.permissions import HasModulePermission, IsActiveAuthenticated
+
+from .pro_mail import get_pro_mail_status, send_pro_mail
+
 logger = logging.getLogger(__name__)
+
+
+class ProMailIntegrationAPIView(APIView):
+    """Inspect or test the Pro Mail dependency (`GET / POST /api/v1/integrations/pro-mail/`)."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "users.manage"
+
+    def get(self, request: Request, *args, **kwargs) -> Response:
+        return Response({"status": "ok", "pro_mail": get_pro_mail_status()}, status=status.HTTP_200_OK)
+
+    def post(self, request: Request, *args, **kwargs) -> Response:
+        to_email = str(request.data.get("to") or getattr(request.user, "email", "") or "").strip()
+        if not to_email or "@" not in to_email:
+            return Response({"detail": "A valid recipient email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+        subject = str(request.data.get("subject") or "Adarsh Pro Office — Pro Mail Test").strip()[:200]
+        body_text = str(request.data.get("body_text") or "Test message from Adarsh Pro Office via Pro Mail.").strip()
+        result = send_pro_mail(to_emails=[to_email], subject=subject, body_text=body_text)
+        return Response(result, status=status.HTTP_200_OK if result.get("sent") else status.HTTP_502_BAD_GATEWAY)
 
 
 class HealthCheckAPIView(APIView):

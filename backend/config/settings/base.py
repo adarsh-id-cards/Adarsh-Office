@@ -217,3 +217,25 @@ REST_FRAMEWORK = {
     "ALLOWED_VERSIONS": ["v1"],
     "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%S%z",
 }
+
+# =============================================================================
+# ADARSH PRO MAIL INTEGRATION (SMTP + TRANSACTIONAL WEBHOOK)
+# =============================================================================
+_email_host_user = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend"
+    if _email_host_user
+    else "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "mail.adarshbhopal.in").strip()
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_HOST_USER = _email_host_user
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", _email_host_user or "noreply@adarshbhopal.in")
+
+PRO_MAIL_API_URL = os.getenv("PRO_MAIL_API_URL", "http://127.0.0.1:8011").strip().rstrip("/")
+PRO_MAIL_WEBHOOK_SECRET = os.getenv("PRO_MAIL_WEBHOOK_SECRET", "").strip()
+PRO_OFFICE_ALERT_EMAIL = os.getenv("PRO_OFFICE_ALERT_EMAIL", "").strip()

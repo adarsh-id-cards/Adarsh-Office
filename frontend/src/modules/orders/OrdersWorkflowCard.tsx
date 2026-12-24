@@ -1009,9 +1009,9 @@ export function OrdersWorkflowCard({
                       className={cn(
                         "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveItemCategoryFilter === "id_card"
-                          ? "bg-[#0f2957] text-white"
+                          ? "bg-[#1d4ed8] text-white"
                           : effectiveItemCategoryFilter === "lanyard"
-                            ? "bg-[#7f1d1d] text-white"
+                            ? "bg-[#b91c1c] text-white"
                             : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
                       )}
                     >
@@ -1154,8 +1154,8 @@ export function OrdersWorkflowCard({
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
                     const itemToneBg = isLanyard
-                      ? "bg-[#7f1d1d] text-white"
-                      : "bg-[#0f2957] text-white";
+                      ? "bg-[#b91c1c] text-white"
+                      : "bg-[#1d4ed8] text-white";
                     const itemCellDivider = "border-r border-slate-300/60";
                     const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
                     const orderPrefixBorder = "border-r border-slate-300/60";

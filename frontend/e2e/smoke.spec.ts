@@ -141,9 +141,9 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const remarksCellBg = await page
       .getByTestId(`remarks-btn-${orderNumber}`)
       .evaluate((el) => getComputedStyle(el.closest("td")!).backgroundColor);
-    expect(idCardCellBg).toBe("rgb(15, 41, 87)");
-    expect(lanyardCellBg).toBe("rgb(127, 29, 29)");
-    expect(remarksCellBg).toBe("rgb(15, 41, 87)");
+    expect(idCardCellBg).toBe("rgb(29, 78, 216)");
+    expect(lanyardCellBg).toBe("rgb(185, 28, 28)");
+    expect(remarksCellBg).toBe("rgb(29, 78, 216)");
 
     // 3-click Items category filter cycles All -> ID Card Only -> Lanyard Only -> All
     const categoryHeaderBtn = page.getByTestId("filter-item-category-header");
@@ -372,7 +372,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const clientPageRemarkBg = await page
       .getByTestId(`remarks-btn-${orderNumber}`)
       .evaluate((el) => getComputedStyle(el.closest("td")!).backgroundColor);
-    expect(clientPageRemarkBg).toBe("rgb(15, 41, 87)");
+    expect(clientPageRemarkBg).toBe("rgb(29, 78, 216)");
     await page.getByTestId(`view-order-btn-${orderNumber}`).click();
     await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
     await expect(page.getByTestId("detail-lanyard-size").locator("option:checked")).toContainText("16 mm");

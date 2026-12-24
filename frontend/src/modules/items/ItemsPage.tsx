@@ -38,14 +38,14 @@ const CATEGORY_META: Array<{
     label: "ID Card Type",
     placeholder: "e.g. PVC Glossy, RFID Mifare",
     applicableTo: "id_card",
-    pillClass: "bg-[#0f2957] text-white",
+    pillClass: "bg-[#1d4ed8] text-white",
   },
   {
     key: "lanyard_size",
     label: "Lanyard Size",
     placeholder: "e.g. 12 mm, 16 mm, 20 mm",
     applicableTo: "lanyard",
-    pillClass: "bg-[#7f1d1d] text-white",
+    pillClass: "bg-[#b91c1c] text-white",
   },
   {
     key: "holder",
@@ -59,7 +59,7 @@ const CATEGORY_META: Array<{
     label: "Hook / Fitting",
     placeholder: "e.g. Dog Hook, England Hook",
     applicableTo: "lanyard",
-    pillClass: "bg-[#7f1d1d]/90 text-white",
+    pillClass: "bg-[#b91c1c]/90 text-white",
   },
   {
     key: "accessory",

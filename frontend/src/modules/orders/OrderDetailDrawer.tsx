@@ -665,9 +665,9 @@ export function OrderDetailDrawer({
               {/* ID Cards Card */}
               <div
                 data-testid="order-detail-item-id_card"
-                className="overflow-hidden rounded-[6px] border-2 border-[#0f2957] bg-white"
+                className="overflow-hidden rounded-[6px] border-2 border-[#1d4ed8] bg-white"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0f2957] px-3 py-2 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1d4ed8] px-3 py-2 text-white">
                   <div className="flex items-center gap-2">
                     <CreditCard className="h-4 w-4 text-sky-200" />
                     <h4 className="text-xs font-bold tracking-wide uppercase">ID Cards</h4>
@@ -889,9 +889,9 @@ export function OrderDetailDrawer({
               {/* Lanyards Card */}
               <div
                 data-testid="order-detail-item-lanyard"
-                className="overflow-hidden rounded-[6px] border-2 border-[#7f1d1d] bg-white"
+                className="overflow-hidden rounded-[6px] border-2 border-[#b91c1c] bg-white"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#7f1d1d] px-3 py-2 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] px-3 py-2 text-white">
                   <div className="flex items-center gap-2">
                     <Tag className="h-4 w-4 text-rose-200" />
                     <h4 className="text-xs font-bold tracking-wide uppercase">Lanyards</h4>

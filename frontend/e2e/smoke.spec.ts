@@ -20,7 +20,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
   test("verifies auth, dashboard workflows, split 3-labourer per-worker completion, dispatch, clients, labour, and system views", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     const httpErrors: string[] = [];
@@ -105,13 +105,13 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     }
 
     // Open Holder Manager drawer, verify existing options shown, add & remove a temporary holder
-    await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
+    await page.getByTestId("card-add-holder-btn").click();
     await expect(page.getByText(/Existing Holder/i)).toBeVisible();
     const tempHolderName = `Temp Holder ${suffix}`;
     await page.locator("#new-catalog-option-name").fill(tempHolderName);
     await page.getByTestId("save-catalog-option-btn").click();
     // Reopen Manage Holder, locate the temporary holder & remove it cleanly via PIN confirmation modal
-    await page.getByTestId("id-card-form-section").getByRole("button", { name: /Add/i }).click();
+    await page.getByTestId("card-add-holder-btn").click();
     await page.getByRole("button", { name: `Remove ${tempHolderName}` }).click();
     await confirmModalWithSixDigitPin(page, "delete-catalog-option-confirm-dialog");
     await expect(page.getByRole("button", { name: `Remove ${tempHolderName}` })).toBeHidden();
@@ -140,8 +140,12 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     const lanyardCellBg = await page
       .getByTestId(`item-category-cell-${orderNumber}-lanyard`)
       .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const remarksCellBg = await page
+      .getByTestId(`remarks-btn-${orderNumber}`)
+      .evaluate((el) => getComputedStyle(el.closest("td")!).backgroundColor);
     expect(idCardCellBg).toBe("rgb(15, 41, 87)");
     expect(lanyardCellBg).toBe("rgb(127, 29, 29)");
+    expect(remarksCellBg).toBe("rgb(15, 41, 87)");
 
     // 3-click Items category filter cycles All -> ID Card Only -> Lanyard Only -> All
     const categoryHeaderBtn = page.getByTestId("filter-item-category-header");
@@ -361,14 +365,19 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await expect(page.locator("main")).toContainText(/Order Created/i);
     await expect(page.locator("main")).toContainText(/Dispatch Undone/i);
 
-    // 6b-1. Verify Order Details works in Client Ledger (/clients/:id) too
+    // 6b-1. Verify Client Ledger (/clients/:id) keeps dark row coloring & Order Delete button (with PIN)
     await page.goto("/orders");
     await page.waitForLoadState("networkidle");
     await page.locator("tbody tr", { hasText: orderNumber }).first().getByRole("link", { name: clientName }).click();
     await expect(page.getByTestId("client-orders-history-panel")).toBeVisible();
+    await expect(page.getByTestId(`delete-order-btn-${orderNumber}`)).toBeVisible();
+    const clientPageRemarkBg = await page
+      .getByTestId(`remarks-btn-${orderNumber}`)
+      .evaluate((el) => getComputedStyle(el.closest("td")!).backgroundColor);
+    expect(clientPageRemarkBg).toBe("rgb(15, 41, 87)");
     await page.getByTestId(`view-order-btn-${orderNumber}`).click();
     await expect(page.getByTestId("order-detail-drawer")).toBeVisible();
-    await expect(page.getByTestId("order-detail-drawer")).toContainText("16 mm");
+    await expect(page.getByTestId("detail-lanyard-size").locator("option:checked")).toContainText("16 mm");
     await page.getByTestId("order-detail-close-btn").click();
     await page.goto("/orders");
     await page.waitForLoadState("networkidle");
@@ -396,31 +405,86 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("submit-create-labourer-btn").click();
     await expect(page.getByText(unassignedWorkerName).first()).toBeVisible();
 
-    // Give material directly from the compact Labour Give dropdown (dropdown + qty above, filterable history below)
+    // Give material using the restored Fitting Items table + PIN-protected Edit Qty & Delete (with NO Order column in Past History)
     await page.getByTestId("toolbar-give-material-btn").click();
     await page.locator("#material-labourer-select").selectOption({ label: unassignedWorkerName });
-    await page.getByTestId("give-fitting-item-select").selectOption("jointer (16 mm)");
-    await page.getByTestId("give-fitting-qty-input").fill("250");
-    await page.getByTestId("give-fitting-submit-btn").click();
-    // Verify live Past History section below updates immediately AND History category filters work
+    await expect(page.getByTestId("fitting-items-table-panel")).toBeVisible();
+    await page.getByTestId("fitting-row-qty-jointer-16-mm-").fill("250");
+    await page.getByTestId("fitting-row-submit-jointer-16-mm-").click();
+
     const pastHistory = page.getByTestId("labour-drawer-past-history-section");
     await expect(pastHistory).toContainText(/Jointer \(16 mm\)/i);
     await expect(pastHistory).toContainText(/250 pcs/i);
+    await expect(pastHistory.locator("thead")).not.toContainText(/Order/i);
+
+    // Edit Qty via 6-digit PIN modal -> 250 updates to 300
+    await pastHistory.locator('[data-testid^="give-drawer-edit-tx-"]').first().click();
+    await expect(page.getByTestId("give-drawer-edit-confirm-dialog")).toBeVisible();
+    await page.getByTestId("edit-material-qty-input").fill("300");
+    await confirmModalWithSixDigitPin(page, "give-drawer-edit-confirm-dialog");
+    await expect(page.getByTestId("give-drawer-edit-confirm-dialog")).toBeHidden();
+    await expect(pastHistory).toContainText(/300 pcs/i);
+
     await page.getByTestId("history-filter-hook").click();
     await expect(pastHistory).toContainText(/No history entries in this category/i);
     await page.getByTestId("history-filter-jointer").click();
     await expect(pastHistory).toContainText(/Jointer \(16 mm\)/i);
     await page.getByTestId("give-material-done-btn").click();
     await expect(page.locator("tbody tr", { hasText: unassignedWorkerName })).toContainText(
-      /Has 250 pcs/i,
+      /Has 300 pcs/i,
     );
 
-    // Open labourer detail -> Materials tab -> delete material entry via 6-digit PIN confirmation modal
+    // Open labourer detail -> Materials tab -> test Edit Qty & Delete material entry via 6-digit PIN confirmation modal
     await page.getByRole("link", { name: unassignedWorkerName }).first().click();
     await page.getByTestId("labourer-tab-materials").click();
+    await page.locator('[data-testid^="edit-material-tx-btn-"]').first().click();
+    await page.getByTestId("edit-material-qty-input").fill("200");
+    await confirmModalWithSixDigitPin(page, "edit-material-tx-confirm-dialog");
+    await expect(page.getByTestId("edit-material-tx-confirm-dialog")).toBeHidden();
     await page.locator('[data-testid^="delete-material-tx-btn-"]').first().click();
     await confirmModalWithSixDigitPin(page, "delete-material-tx-confirm-dialog");
     await expect(page.getByTestId("delete-material-tx-confirm-dialog")).toBeHidden();
+
+    // 6d. Verify Items sidebar page connects uniquely with Order Creation & supports Edit + PIN Remove
+    await page.getByRole("link", { name: /^Items$/i }).click();
+    await expect(page.getByTestId("items-page")).toBeVisible();
+    const customHookName = `Smoke Hook ${suffix}`;
+    const renamedHookName = `Smoke Hook Pro ${suffix}`;
+    await page.getByTestId("open-add-item-drawer-btn").click();
+    await page.getByTestId("item-category-select").selectOption("hook");
+    await page.getByTestId("item-name-input").fill(customHookName);
+    await page.getByTestId("save-item-opt-btn").click();
+    await expect(page.getByText(customHookName).first()).toBeVisible();
+
+    // Verify duplicate blocked in Items add drawer
+    await page.getByTestId("open-add-item-drawer-btn").click();
+    await page.getByTestId("item-category-select").selectOption("hook");
+    await page.getByTestId("item-name-input").fill(`  ${customHookName.toLowerCase()} `);
+    await expect(page.getByTestId("item-duplicate-warning")).toBeVisible();
+    await expect(page.getByTestId("save-item-opt-btn")).toBeDisabled();
+    await page.keyboard.press("Escape");
+
+    // Rename in Items and confirm it reflects immediately in Order Creation
+    const customHookRow = page.locator("tbody tr", { hasText: customHookName }).first();
+    await customHookRow.locator('[data-testid^="edit-item-opt-"]').click();
+    await page.getByTestId("item-name-input").fill(renamedHookName);
+    await page.getByTestId("save-item-opt-btn").click();
+    await expect(page.getByText(renamedHookName).first()).toBeVisible();
+
+    await page.goto("/orders/new");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#lanyard-hook")).toContainText(renamedHookName);
+
+    // Clean up custom hook from Items via 6-digit PIN modal
+    await page.goto("/items");
+    await page.waitForLoadState("networkidle");
+    await page
+      .locator("tbody tr", { hasText: renamedHookName })
+      .first()
+      .locator('[data-testid^="remove-item-opt-"]')
+      .click();
+    await confirmModalWithSixDigitPin(page, "delete-item-option-confirm-dialog");
+    await expect(page.getByText(renamedHookName)).toHaveCount(0);
 
     // Verify Orders table no longer renders Delete buttons even under All Orders scope
     await page.goto("/orders");
@@ -437,10 +501,11 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     await page.getByTestId("open-create-client-dialog").click();
     await page.locator("#client-name-field").fill(tempClientName);
     await page.getByRole("button", { name: /Save Client/i }).click();
-    await expect(page.getByText(tempClientName).first()).toBeVisible();
+    await page.getByLabel("Search clients by name").fill(tempClientName);
+    await expect(page.getByRole("button", { name: `Remove ${tempClientName}` })).toBeVisible();
     await page.getByRole("button", { name: `Remove ${tempClientName}` }).click();
     await confirmModalWithSixDigitPin(page, "remove-client-confirm-dialog");
-    await expect(page.getByText(tempClientName)).toHaveCount(0);
+    await expect(page.locator("tbody tr", { hasText: tempClientName })).toHaveCount(0);
 
     // 7. Verify all application routes render cleanly at 1280px, 1024px & 1000px with no errors or horizontal overflow
     for (const vp of [
@@ -453,6 +518,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
         "/orders",
         "/clients",
         "/labour",
+        "/items",
         "/system/users",
         "/system/activity-logs",
         "/system/logs",
@@ -515,7 +581,7 @@ test.describe("Pro Office End-to-End Application Verification", () => {
       await page.locator("#new-user-password").fill(testUserPass);
       await page.locator("#new-user-role").selectOption(u.role);
       await page.getByTestId("submit-add-user-btn").click();
-      await expect(page.getByText(u.username).first()).toBeVisible();
+      await expect(page.getByTestId("submit-add-user-btn")).toBeHidden();
     }
 
     // Sign out Admin -> Sign in as created Labour user

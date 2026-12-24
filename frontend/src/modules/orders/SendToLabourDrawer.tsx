@@ -24,7 +24,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import {
   FittingHistoryPanel,
-  GiveFittingDropdownCard,
+  FittingItemsTablePanel,
+  MaterialTxActionModals,
   inferFittingCategory,
   normalizeFittingKey,
   type FittingCategoryGroup,
@@ -132,12 +133,28 @@ function LabourerWorkspacePanel({
   const queryClient = useQueryClient();
   const addToast = useUiShellStore((state) => state.addToast);
   const [mode, setMode] = React.useState<"given" | "returned">("given");
-  const [selectedItemKey, setSelectedItemKey] = React.useState("");
-  const [qtyText, setQtyText] = React.useState("");
-  const [customName, setCustomName] = React.useState("");
+  const [editingTx, setEditingTx] = React.useState<LabourMaterialTransactionRecord | null>(null);
+  const [editQtyText, setEditQtyText] = React.useState("");
+  const [editTxError, setEditTxError] = React.useState<string | null>(null);
   const [deletingTx, setDeletingTx] = React.useState<LabourMaterialTransactionRecord | null>(null);
   const [deleteTxError, setDeleteTxError] = React.useState<string | null>(null);
-  const autoPickedKeyRef = React.useRef("");
+
+  const updateTxMutation = useMutation({
+    mutationFn: ({ txId, quantity }: { txId: string; quantity: number }) =>
+      labourService.updateLabourerMaterial(labourerId, txId, { quantity }),
+    onSuccess: () => {
+      setEditingTx(null);
+      setEditTxError(null);
+      void queryClient.invalidateQueries({ queryKey: ["labourers", labourerId, "materials"] });
+      onInvalidate();
+      addToast({ title: "Quantity Updated", variant: "success" });
+    },
+    onError: (err) => {
+      setEditTxError(
+        err instanceof ApiClientError ? err.message : "Could not update quantity.",
+      );
+    },
+  });
 
   const deleteTxMutation = useMutation({
     mutationFn: (txId: string) => labourService.deleteLabourerMaterial(labourerId, txId),
@@ -168,10 +185,6 @@ function LabourerWorkspacePanel({
 
   React.useEffect(() => {
     setMode("given");
-    setSelectedItemKey("");
-    setQtyText("");
-    setCustomName("");
-    autoPickedKeyRef.current = "";
   }, [labourerId, assignedQty]);
 
   const materialMutation = useMutation({
@@ -190,11 +203,6 @@ function LabourerWorkspacePanel({
       }),
     onSuccess: (res) => {
       onError(null);
-      setCustomName("");
-      setQtyText("");
-      if (selectedItemKey === "__other__") {
-        setSelectedItemKey("");
-      }
       void queryClient.invalidateQueries({ queryKey: ["labourers", labourerId, "materials"] });
       onInvalidate();
       addToast({
@@ -310,81 +318,11 @@ function LabourerWorkspacePanel({
     return rows;
   }, [templates, catalog, materialsData?.balances, assignedQty]);
 
-  const selectItem = React.useCallback(
-    (nextKey: string, targetMode = mode) => {
-      onError(null);
-      setSelectedItemKey(nextKey);
-      if (!nextKey || nextKey === "__other__") {
-        setQtyText("");
-        return;
-      }
-      const match = fittingOptions.find((opt) => opt.normName === nextKey);
-      if (!match) {
-        setQtyText("");
-        return;
-      }
-      if (targetMode === "given") {
-        setQtyText(match.needToGiveNow > 0 ? String(match.needToGiveNow) : "");
-      } else {
-        setQtyText(match.withLabour > 0 ? String(match.withLabour) : "");
-      }
-    },
-    [fittingOptions, mode, onError],
-  );
-
-  // Default to the first order item that still needs to be given when loaded
-  React.useEffect(() => {
-    if (isLoading || fittingOptions.length === 0) return;
-    const scopeKey = `${labourerId}:${assignedQty}`;
-    if (autoPickedKeyRef.current === scopeKey) return;
-    autoPickedKeyRef.current = scopeKey;
-    const firstNeeded =
-      fittingOptions.find((opt) => opt.needToGiveNow > 0) ||
-      fittingOptions.find((opt) => opt.isOrderItem);
-    if (firstNeeded) {
-      setSelectedItemKey(firstNeeded.normName);
-      setQtyText(firstNeeded.needToGiveNow > 0 ? String(firstNeeded.needToGiveNow) : "");
-    }
-  }, [isLoading, fittingOptions, labourerId, assignedQty]);
-
   const transactions = (materialsData?.transactions || []).filter(
     (tx) =>
       tx.transaction_type !== "used" &&
       !normalizeFittingKey(tx.material_name).startsWith("printed lanyards"),
   );
-
-  const handleSubmit = () => {
-    const qty = Number(qtyText.trim());
-    if (!Number.isFinite(qty) || qty <= 0) {
-      onError("Enter a quantity greater than 0.");
-      return;
-    }
-    if (selectedItemKey === "__other__") {
-      const name = customName.trim();
-      if (!name) {
-        onError("Enter item name and quantity.");
-        return;
-      }
-      materialMutation.mutate({
-        material_name: name,
-        unit: "pcs",
-        quantity: qty,
-        transaction_type: mode,
-      });
-      return;
-    }
-    const item = fittingOptions.find((opt) => opt.normName === selectedItemKey);
-    if (!item) {
-      onError("Select a fitting item first.");
-      return;
-    }
-    materialMutation.mutate({
-      material_name: item.name,
-      unit: item.unit,
-      quantity: qty,
-      transaction_type: mode,
-    });
-  };
 
   if (isLoading) {
     return (
@@ -396,30 +334,29 @@ function LabourerWorkspacePanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <GiveFittingDropdownCard
+      <FittingItemsTablePanel
         options={fittingOptions}
-        selectedKey={selectedItemKey}
-        onSelectKey={(k) => selectItem(k)}
-        qtyText={qtyText}
-        onQtyChange={(val) => {
-          onError(null);
-          setQtyText(val);
-        }}
         mode={mode}
-        onModeChange={(nextMode) => {
-          setMode(nextMode);
-          onError(null);
-          if (selectedItemKey && selectedItemKey !== "__other__") {
-            selectItem(selectedItemKey, nextMode);
-          }
-        }}
-        customName={customName}
-        onCustomNameChange={(val) => {
-          onError(null);
-          setCustomName(val);
-        }}
+        onModeChange={setMode}
+        showOrderTab
         isSubmitting={materialMutation.isPending}
-        onSubmit={handleSubmit}
+        onValidationError={onError}
+        onSubmitRow={(item, qty) => {
+          materialMutation.mutate({
+            material_name: item.name,
+            unit: item.unit,
+            quantity: qty,
+            transaction_type: mode,
+          });
+        }}
+        onSubmitCustom={(name, qty) => {
+          materialMutation.mutate({
+            material_name: name,
+            unit: "pcs",
+            quantity: qty,
+            transaction_type: mode,
+          });
+        }}
         headerBadge={
           showWorkerStatusBadge ? (
             <Badge variant={workerStatus === "completed" ? "success" : "default"}>
@@ -436,7 +373,11 @@ function LabourerWorkspacePanel({
         transactions={transactions}
         options={fittingOptions}
         catalog={catalog}
-        onSelectItemFromSummary={(normName) => selectItem(normName)}
+        onRequestEditTx={(tx) => {
+          setEditTxError(null);
+          setEditQtyText(String(tx.quantity));
+          setEditingTx(tx);
+        }}
         onRequestDeleteTx={(tx) => {
           setDeleteTxError(null);
           setDeletingTx(tx);
@@ -444,40 +385,36 @@ function LabourerWorkspacePanel({
         testId="labourer-past-history-section"
       />
 
-      <ConfirmDeleteDialog
-        open={Boolean(deletingTx)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeletingTx(null);
-            setDeleteTxError(null);
+      <MaterialTxActionModals
+        labourerName={labourerName}
+        editingTx={editingTx}
+        editQtyText={editQtyText}
+        onEditQtyChange={setEditQtyText}
+        onCloseEdit={() => {
+          setEditingTx(null);
+          setEditTxError(null);
+        }}
+        isEditPending={updateTxMutation.isPending}
+        editError={editTxError}
+        onConfirmEdit={(newQty) => {
+          if (editingTx) {
+            setEditTxError(null);
+            updateTxMutation.mutate({ txId: editingTx.id, quantity: newQty });
           }
         }}
-        title="Delete Material Entry"
-        description="Are you sure you want to delete this fitting item handover record?"
-        details={
-          deletingTx
-            ? [
-                { label: "Labourer", value: labourerName },
-                { label: "Item", value: deletingTx.material_name },
-                {
-                  label: "Quantity",
-                  value: `${deletingTx.quantity.toLocaleString("en-IN")} ${deletingTx.unit}`,
-                },
-                { label: "Order", value: deletingTx.order_number || "General Stock" },
-              ]
-            : undefined
-        }
-        confirmLabel="Delete Entry"
-        pendingLabel="Deleting..."
-        isPending={deleteTxMutation.isPending}
-        errorMessage={deleteTxError}
-        onConfirm={() => {
-          if (deletingTx) {
-            setDeleteTxError(null);
-            deleteTxMutation.mutate(deletingTx.id);
-          }
+        deletingTx={deletingTx}
+        onCloseDelete={() => {
+          setDeletingTx(null);
+          setDeleteTxError(null);
         }}
-        testId="drawer-delete-material-confirm-dialog"
+        isDeletePending={deleteTxMutation.isPending}
+        deleteError={deleteTxError}
+        onConfirmDelete={(txId) => {
+          setDeleteTxError(null);
+          deleteTxMutation.mutate(txId);
+        }}
+        editTestId="drawer-edit-material-confirm-dialog"
+        deleteTestId="drawer-delete-material-confirm-dialog"
       />
     </div>
   );

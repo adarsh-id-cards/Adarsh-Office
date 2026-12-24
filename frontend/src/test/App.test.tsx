@@ -9,6 +9,7 @@ import { authService } from "@/services/authService";
 import { systemService } from "@/services/systemService";
 import { clientService } from "@/services/clientService";
 import { orderService } from "@/services/orderService";
+import { catalogService } from "@/services/catalogService";
 import { ApiClientError } from "@/services/apiClient";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -84,7 +85,23 @@ vi.mock("@/services/labourService", () => ({
     getLabourerJobs: vi.fn(),
     getLabourerMaterials: vi.fn().mockResolvedValue({ balances: [], transactions: [], suggested_units: [] }),
     recordLabourerMaterial: vi.fn(),
+    updateLabourerMaterial: vi.fn(),
     deleteLabourerMaterial: vi.fn(),
+  },
+}));
+
+vi.mock("@/services/catalogService", () => ({
+  catalogService: {
+    getCatalogOverview: vi.fn().mockResolvedValue({
+      card_types: [],
+      lanyard_sizes: [],
+      holders: [],
+      hooks: [],
+      accessories: [],
+    }),
+    createOption: vi.fn(),
+    updateOption: vi.fn(),
+    deleteOption: vi.fn(),
   },
 }));
 
@@ -437,6 +454,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.queryByRole("link", { name: /^Settings$/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Clients$/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /^Labour$/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^Items$/i }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: /^Stock$/i })).not.toBeInTheDocument();
     expect(screen.getAllByText("Administration").length).toBeGreaterThan(0);
 
@@ -649,5 +667,95 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     await user.keyboard("{Escape}");
     expect(onChildChange).toHaveBeenCalledWith(false);
     expect(onParentChange).not.toHaveBeenCalled();
+  });
+
+  it("renders /items catalog workspace with unique option enforcement, editing, and PIN-protected removal", async () => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
+    vi.mocked(catalogService.getCatalogOverview).mockResolvedValue({
+      card_types: [],
+      lanyard_sizes: [],
+      holders: [],
+      hooks: [
+        {
+          id: "hk-1",
+          category: "hook",
+          category_label: "Lanyard Hook / Fitting",
+          code: "dog_hook",
+          name: "Dog Hook",
+          description: "",
+          applicable_to: "lanyard",
+          sort_order: 1,
+          is_archived: false,
+        },
+      ],
+      accessories: [],
+    });
+    vi.mocked(catalogService.createOption).mockResolvedValue({
+      id: "hk-2",
+      category: "hook",
+      category_label: "Lanyard Hook / Fitting",
+      code: "england_hook",
+      name: "England Hook",
+      description: "",
+      applicable_to: "lanyard",
+      sort_order: 2,
+      is_archived: false,
+    });
+    vi.mocked(catalogService.updateOption).mockResolvedValue({
+      id: "hk-1",
+      category: "hook",
+      category_label: "Lanyard Hook / Fitting",
+      code: "dog_hook",
+      name: "Heavy Dog Hook",
+      description: "",
+      applicable_to: "lanyard",
+      sort_order: 1,
+      is_archived: false,
+    });
+    vi.mocked(catalogService.deleteOption).mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderWithRouter(["/items"]);
+
+    expect(await screen.findByTestId("items-page")).toBeInTheDocument();
+    expect(await screen.findByText("Dog Hook")).toBeInTheDocument();
+
+    // Duplicate name inside same category shows uniqueness warning and disables Save
+    await user.click(screen.getByTestId("open-add-item-drawer-btn"));
+    await user.type(screen.getByTestId("item-name-input"), "  dog hook ");
+    expect(screen.getByTestId("item-duplicate-warning")).toBeInTheDocument();
+    expect(screen.getByTestId("save-item-opt-btn")).toBeDisabled();
+
+    // Valid unique name creates item with strict flag
+    await user.clear(screen.getByTestId("item-name-input"));
+    await user.type(screen.getByTestId("item-name-input"), "England Hook");
+    await user.click(screen.getByTestId("save-item-opt-btn"));
+    await waitFor(() => {
+      expect(catalogService.createOption).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "hook", name: "England Hook", strict: true }),
+      );
+    });
+
+    // Edit existing item option
+    await user.click(screen.getByTestId("edit-item-opt-hk-1"));
+    const editInput = screen.getByTestId("item-name-input");
+    await user.clear(editInput);
+    await user.type(editInput, "Heavy Dog Hook");
+    await user.click(screen.getByTestId("save-item-opt-btn"));
+    await waitFor(() => {
+      expect(catalogService.updateOption).toHaveBeenCalledWith(
+        "hk-1",
+        expect.objectContaining({ name: "Heavy Dog Hook" }),
+      );
+    });
+
+    // Remove requires 6-digit PIN confirmation
+    await user.click(screen.getByTestId("remove-item-opt-hk-1"));
+    expect(await screen.findByTestId("delete-item-option-confirm-dialog")).toBeInTheDocument();
+    await enterConfirmationPin(user);
+    await user.click(screen.getByTestId("confirm-delete-submit-btn"));
+    await waitFor(() => {
+      expect(catalogService.deleteOption).toHaveBeenCalledWith("hk-1");
+    });
   });
 });

@@ -102,6 +102,23 @@ export const labourService = {
     );
   },
 
+  async updateLabourerMaterial(
+    id: string,
+    txId: string,
+    payload: {
+      quantity: number;
+      notes?: string;
+    },
+  ): Promise<{ transaction: LabourMaterialTransactionRecord; labourer: LabourerRecord }> {
+    return apiRequest<{ transaction: LabourMaterialTransactionRecord; labourer: LabourerRecord }>(
+      `/labourers/${id}/materials/${txId}/`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    );
+  },
+
   async deleteLabourerMaterial(id: string, txId: string): Promise<void> {
     await apiRequest<void>(`/labourers/${id}/materials/${txId}/`, {
       method: "DELETE",

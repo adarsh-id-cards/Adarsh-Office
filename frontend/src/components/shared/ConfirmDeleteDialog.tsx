@@ -23,7 +23,9 @@ export interface ConfirmDeleteDialogProps {
   icon?: "delete" | "undo" | "save";
   actionTone?: "destructive" | "warning" | "primary";
   isPending?: boolean;
+  confirmDisabled?: boolean;
   errorMessage?: string | null;
+  children?: React.ReactNode;
   onConfirm: () => void;
   testId?: string;
 }
@@ -44,7 +46,9 @@ function ConfirmDeleteBody({
   icon = "delete",
   actionTone = "destructive",
   isPending = false,
+  confirmDisabled = false,
   errorMessage = null,
+  children,
   onConfirm,
   testId = "confirm-delete-dialog",
 }: Omit<ConfirmDeleteDialogProps, "open" | "title">): React.ReactElement {
@@ -196,6 +200,8 @@ function ConfirmDeleteBody({
         <span className="leading-relaxed">{effectiveWarning}</span>
       </div>
 
+      {children}
+
       {requirePin ? (
         <div className="rounded-[6px] border border-slate-200 bg-slate-50/70 px-3 py-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -297,7 +303,7 @@ function ConfirmDeleteBody({
           variant={actionTone === "destructive" ? "destructive" : "default"}
           size="sm"
           onClick={onConfirm}
-          disabled={isPending || !isPinMatched}
+          disabled={isPending || !isPinMatched || confirmDisabled}
           data-testid="confirm-delete-submit-btn"
           className={cn(
             actionTone === "warning" &&

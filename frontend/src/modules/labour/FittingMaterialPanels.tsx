@@ -1,14 +1,15 @@
 import * as React from "react";
-import { Check, History, Trash2 } from "lucide-react";
+import { Check, History, Pencil, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import type { CatalogOverviewResponse } from "@/types/orders";
 import type { LabourMaterialTransactionRecord } from "@/types/labour";
 
 export type FittingCategoryGroup = "jointer" | "hook" | "holder" | "other";
+export type ItemCategoryTab = "all" | "order" | FittingCategoryGroup;
 export type HistoryCategoryTab = "all" | FittingCategoryGroup;
 
 export interface FittingOptionItem {
@@ -81,208 +82,315 @@ export function inferFittingCategory(
   return "other";
 }
 
-interface GiveFittingDropdownCardProps {
+interface FittingItemsTablePanelProps {
   options: FittingOptionItem[];
-  selectedKey: string;
-  onSelectKey: (nextKey: string) => void;
-  qtyText: string;
-  onQtyChange: (val: string) => void;
   mode: "given" | "returned";
   onModeChange: (mode: "given" | "returned") => void;
-  customName: string;
-  onCustomNameChange: (val: string) => void;
+  showOrderTab?: boolean;
   isSubmitting: boolean;
-  onSubmit: () => void;
+  onSubmitRow: (item: FittingOptionItem, qty: number) => void;
+  onSubmitCustom: (name: string, qty: number) => void;
+  onValidationError: (msg: string | null) => void;
   headerBadge?: React.ReactNode;
 }
 
-/** Compact single-row Give/Return fitting item form with item dropdown & quantity (no category filters). */
-export function GiveFittingDropdownCard({
+/** Restored Fitting Items table layout with category filter pills, Give/Return toggle, + Add Other, & row inputs. */
+export function FittingItemsTablePanel({
   options,
-  selectedKey,
-  onSelectKey,
-  qtyText,
-  onQtyChange,
   mode,
   onModeChange,
-  customName,
-  onCustomNameChange,
+  showOrderTab = false,
   isSubmitting,
-  onSubmit,
+  onSubmitRow,
+  onSubmitCustom,
+  onValidationError,
   headerBadge,
-}: GiveFittingDropdownCardProps): React.ReactElement {
-  const isOtherSelected = selectedKey === "__other__";
-  const selectedItem = isOtherSelected
-    ? null
-    : options.find((opt) => opt.normName === selectedKey) || null;
+}: FittingItemsTablePanelProps): React.ReactElement {
+  const [categoryTab, setCategoryTab] = React.useState<ItemCategoryTab>("all");
+  const [qtyMap, setQtyMap] = React.useState<Record<string, string>>({});
+  const [showOtherInput, setShowOtherInput] = React.useState(false);
+  const [customName, setCustomName] = React.useState("");
+  const [customQty, setCustomQty] = React.useState("");
 
-  const orderItems = options.filter((opt) => opt.isOrderItem);
-  const catalogItems = options.filter((opt) => !opt.isOrderItem);
-  const parsedQty = Number(qtyText.trim());
-  const canSubmit =
-    !isSubmitting &&
-    Number.isFinite(parsedQty) &&
-    parsedQty > 0 &&
-    (isOtherSelected ? customName.trim().length > 0 : Boolean(selectedItem));
+  const tabs = React.useMemo(() => {
+    const base: Array<{ key: ItemCategoryTab; label: string }> = [
+      { key: "all", label: "All" },
+    ];
+    if (showOrderTab) {
+      base.push({ key: "order", label: "Order" });
+    }
+    base.push(
+      { key: "jointer", label: "Jointers" },
+      { key: "hook", label: "Hooks" },
+      { key: "holder", label: "Holders" },
+      { key: "other", label: "Other" },
+    );
+    return base;
+  }, [showOrderTab]);
 
-  const formatOptionLabel = (item: FittingOptionItem): string => {
-    if (item.needToGiveNow > 0) {
-      return `${item.name} (Need ${item.needToGiveNow.toLocaleString("en-IN")} · Has ${item.withLabour.toLocaleString("en-IN")})`;
+  const visibleRows = React.useMemo(() => {
+    if (categoryTab === "all") return options;
+    if (categoryTab === "order") return options.filter((o) => o.isOrderItem);
+    return options.filter((o) => o.group === categoryTab);
+  }, [options, categoryTab]);
+
+  const handleRowSubmit = (row: FittingOptionItem) => {
+    const raw = qtyMap[row.normName] ?? "";
+    const qty = Number(raw.trim());
+    if (!Number.isFinite(qty) || qty <= 0) {
+      onValidationError(`Enter a quantity greater than 0 for ${row.name}.`);
+      return;
     }
-    if (item.withLabour > 0) {
-      return `${item.name} (Has ${item.withLabour.toLocaleString("en-IN")})`;
-    }
-    return item.name;
+    onValidationError(null);
+    onSubmitRow(row, qty);
+    setQtyMap((prev) => ({ ...prev, [row.normName]: "" }));
   };
 
   return (
     <div
-      className="shrink-0 rounded-[6px] border border-slate-200 bg-white p-3 space-y-2"
-      data-testid="give-fitting-dropdown-card"
+      className="flex max-h-[54%] min-h-[195px] shrink-0 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+      data-testid="fitting-items-table-panel"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            htmlFor="fitting-item-dropdown"
-            className="text-xs font-semibold text-slate-800"
-          >
-            {mode === "returned" ? "Return Fitting Item" : "Give Fitting Item"}
-          </label>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-xs font-semibold text-slate-800">Fitting Items</span>
           {headerBadge}
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setCategoryTab(tab.key)}
+              data-testid={`fitting-filter-${tab.key}`}
+              className={cn(
+                "rounded-[4px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                categoryTab === tab.key
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-100",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="inline-flex rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
+        <div className="flex items-center gap-1.5">
+          <div className="inline-flex rounded-[4px] border border-slate-200 bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                onModeChange("given");
+                onValidationError(null);
+              }}
+              data-testid="material-type-given-btn"
+              className={cn(
+                "rounded-[3px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                mode === "given"
+                  ? "bg-blue-600 text-white shadow-2xs"
+                  : "text-slate-800 hover:text-slate-950",
+              )}
+            >
+              Give
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onModeChange("returned");
+                onValidationError(null);
+              }}
+              data-testid="material-type-returned-btn"
+              className={cn(
+                "rounded-[3px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                mode === "returned"
+                  ? "bg-slate-800 text-white shadow-2xs"
+                  : "text-slate-800 hover:text-slate-950",
+              )}
+            >
+              Return
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => onModeChange("given")}
-            data-testid="material-type-given-btn"
-            className={cn(
-              "rounded-[3px] px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
-              mode === "given"
-                ? "bg-blue-600 text-white shadow-2xs"
-                : "text-slate-800 hover:bg-white/80 hover:text-slate-950",
-            )}
+            onClick={() => {
+              onValidationError(null);
+              setShowOtherInput((prev) => !prev);
+            }}
+            data-testid="toggle-other-fitting-item-btn"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
           >
-            Give
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange("returned")}
-            data-testid="material-type-returned-btn"
-            className={cn(
-              "rounded-[3px] px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
-              mode === "returned"
-                ? "bg-slate-800 text-white shadow-2xs"
-                : "text-slate-800 hover:bg-white/80 hover:text-slate-950",
-            )}
-          >
-            Return
+            <Plus className="h-3 w-3" />
+            {showOtherInput ? "Hide Other" : "Add Other"}
           </button>
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <Select
-            id="fitting-item-dropdown"
-            value={selectedKey}
-            onChange={(e) => onSelectKey(e.target.value)}
-            data-testid="give-fitting-item-select"
-            className="h-9 bg-white text-xs font-medium"
-          >
-            <option value="">Choose fitting item...</option>
-            {orderItems.length > 0 ? (
-              <optgroup label="Needed for This Order">
-                {orderItems.map((item) => (
-                  <option key={item.key} value={item.normName}>
-                    {formatOptionLabel(item)}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {catalogItems.length > 0 ? (
-              <optgroup label={orderItems.length > 0 ? "All Other Fitting Items" : "Fitting Items"}>
-                {catalogItems.map((item) => (
-                  <option key={item.key} value={item.normName}>
-                    {formatOptionLabel(item)}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            <option value="__other__">+ Other (Custom Item)...</option>
-          </Select>
-        </div>
-
-        <div className="flex items-center gap-2">
+      {showOtherInput ? (
+        <div
+          className="grid shrink-0 gap-2 border-b border-slate-200 bg-blue-50/40 p-2.5 sm:grid-cols-[1fr_6rem_auto_auto]"
+          data-testid="other-fitting-item-row"
+        >
+          <Input
+            value={customName}
+            onChange={(e) => {
+              onValidationError(null);
+              setCustomName(e.target.value);
+            }}
+            placeholder="Other item name (e.g. Reel, Clip, Roll)..."
+            className="h-8 bg-white text-xs"
+            data-testid="material-name-input"
+          />
           <Input
             type="number"
             min={1}
-            placeholder="Qty"
-            value={qtyText}
-            onChange={(e) => onQtyChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && canSubmit) {
-                e.preventDefault();
-                onSubmit();
-              }
+            value={customQty}
+            onChange={(e) => {
+              onValidationError(null);
+              setCustomQty(e.target.value);
             }}
-            data-testid="give-fitting-qty-input"
-            aria-label={mode === "returned" ? "Return quantity" : "Give quantity"}
-            className="h-9 w-24 text-right font-mono text-xs font-semibold tabular-nums sm:w-28"
+            placeholder="Qty"
+            className="h-8 w-full bg-white text-right font-mono text-xs tabular-nums"
+            data-testid="material-qty-input"
           />
           <Button
             type="button"
             size="sm"
-            disabled={!canSubmit}
-            onClick={onSubmit}
-            data-testid="give-fitting-submit-btn"
-            className="h-9 px-4 text-xs font-semibold"
+            className="h-8 px-3"
+            disabled={isSubmitting}
+            data-testid="submit-material-tx-btn"
+            onClick={() => {
+              const name = customName.trim();
+              const qty = Number(customQty.trim());
+              if (!name || !Number.isFinite(qty) || qty <= 0) {
+                onValidationError("Enter item name and quantity.");
+                return;
+              }
+              onValidationError(null);
+              onSubmitCustom(name, qty);
+              setCustomName("");
+              setCustomQty("");
+            }}
           >
-            {isSubmitting ? "Saving..." : mode === "returned" ? "Return" : "Give"}
+            {mode === "returned" ? "Return" : "Give"}
           </Button>
+          <button
+            type="button"
+            onClick={() => setShowOtherInput(false)}
+            className="rounded-[4px] p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+            aria-label="Close other item input"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {visibleRows.length === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-slate-500">
+            No items in this category. Click <strong>Add Other</strong> to give a custom item.
+          </div>
+        ) : (
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Fitting Item</th>
+                <th className="px-2 py-2 text-right">Needs</th>
+                <th className="px-2 py-2 text-right">Has Now</th>
+                <th className="px-2 py-2 text-center">Status</th>
+                <th className="px-2 py-2 text-right">
+                  {mode === "returned" ? "Return Qty" : "Give Now"}
+                </th>
+                <th className="px-3 py-2 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleRows.map((row) => {
+                const rawVal = qtyMap[row.normName] ?? "";
+                const parsed = Number(rawVal.trim());
+                const canRowSubmit = !isSubmitting && Number.isFinite(parsed) && parsed > 0;
+                const slug = row.normName.replace(/[^a-z0-9]+/g, "-");
+
+                return (
+                  <tr key={row.key} className="hover:bg-slate-50/70">
+                    <td className="px-3 py-1.5 font-medium text-slate-900">
+                      <span>{row.name}</span>
+                      {row.isOrderItem ? (
+                        <Badge variant="default" className="ml-1.5 text-[9.5px]">
+                          Order
+                        </Badge>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 text-right text-slate-700 tabular-nums">
+                      {row.needed > 0 ? row.needed.toLocaleString("en-IN") : "—"}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-2 py-1.5 text-right font-semibold tabular-nums",
+                        row.withLabour > 0 ? "text-blue-700" : "text-slate-500",
+                      )}
+                    >
+                      {row.withLabour.toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                      {row.needToGiveNow > 0 ? (
+                        <Badge variant="warning">
+                          Need {row.needToGiveNow.toLocaleString("en-IN")}
+                        </Badge>
+                      ) : row.needed > 0 ? (
+                        <Badge variant="success">Covered</Badge>
+                      ) : row.withLabour > 0 ? (
+                        <Badge variant="success">In Stock</Badge>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      <Input
+                        type="number"
+                        min={1}
+                        placeholder={
+                          mode === "given" && row.needToGiveNow > 0
+                            ? String(row.needToGiveNow)
+                            : "0"
+                        }
+                        value={rawVal}
+                        onChange={(e) => {
+                          onValidationError(null);
+                          setQtyMap((prev) => ({
+                            ...prev,
+                            [row.normName]: e.target.value,
+                          }));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && canRowSubmit) {
+                            e.preventDefault();
+                            handleRowSubmit(row);
+                          }
+                        }}
+                        data-testid={`fitting-row-qty-${slug}`}
+                        aria-label={`${mode === "returned" ? "Return" : "Give"} ${row.name}`}
+                        className="ml-auto h-7 w-20 text-right font-mono text-xs tabular-nums"
+                      />
+                    </td>
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={canRowSubmit ? "default" : "outline"}
+                        disabled={!canRowSubmit}
+                        onClick={() => handleRowSubmit(row)}
+                        data-testid={`fitting-row-submit-${slug}`}
+                        className="h-7 px-2.5 text-[11px] font-semibold"
+                      >
+                        {mode === "returned" ? "Return" : "Give"}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
-
-      {isOtherSelected ? (
-        <Input
-          value={customName}
-          onChange={(e) => onCustomNameChange(e.target.value)}
-          placeholder="Type custom fitting item name (e.g. Reel, Clip, Roll)..."
-          data-testid="material-name-input"
-          className="h-8 bg-slate-50/60 text-xs"
-        />
-      ) : null}
-
-      {selectedItem ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
-          {selectedItem.needed > 0 ? (
-            <span>
-              Needs:{" "}
-              <strong className="text-slate-900 tabular-nums">
-                {selectedItem.needed.toLocaleString("en-IN")} {selectedItem.unit}
-              </strong>
-            </span>
-          ) : null}
-          <span>
-            Has now:{" "}
-            <strong
-              className={cn(
-                "tabular-nums",
-                selectedItem.withLabour > 0 ? "text-blue-700" : "text-slate-700",
-              )}
-            >
-              {selectedItem.withLabour.toLocaleString("en-IN")} {selectedItem.unit}
-            </strong>
-          </span>
-          {selectedItem.needToGiveNow > 0 ? (
-            <span className="font-semibold text-amber-700 tabular-nums">
-              Short: {selectedItem.needToGiveNow.toLocaleString("en-IN")} {selectedItem.unit}
-            </span>
-          ) : selectedItem.needed > 0 ? (
-            <span className="font-semibold text-emerald-700">Already enough with worker</span>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -292,7 +400,7 @@ interface FittingHistoryPanelProps {
   transactions: LabourMaterialTransactionRecord[];
   options: FittingOptionItem[];
   catalog?: CatalogOverviewResponse;
-  onSelectItemFromSummary?: (normName: string) => void;
+  onRequestEditTx: (tx: LabourMaterialTransactionRecord) => void;
   onRequestDeleteTx: (tx: LabourMaterialTransactionRecord) => void;
   testId?: string;
 }
@@ -305,13 +413,13 @@ const HISTORY_TABS: ReadonlyArray<{ key: HistoryCategoryTab; label: string }> = 
   { key: "other", label: "Other" },
 ];
 
-/** Spacious bottom History + live what-went / held-now panel with category filters. */
+/** Bottom History + live balance summary without Order column, with PIN-protected Edit Qty & Delete. */
 export function FittingHistoryPanel({
   labourerName,
   transactions,
   options,
   catalog,
-  onSelectItemFromSummary,
+  onRequestEditTx,
   onRequestDeleteTx,
   testId = "labour-drawer-past-history-section",
 }: FittingHistoryPanelProps): React.ReactElement {
@@ -324,7 +432,6 @@ export function FittingHistoryPanel({
     );
   }, [transactions, categoryTab, catalog]);
 
-  // Show order requirements (what went vs what didn't go) or held stock summary matching active filter
   const summaryItems = React.useMemo(() => {
     const orderReqs = options.filter((o) => o.isOrderItem || o.needed > 0);
     const source =
@@ -337,7 +444,7 @@ export function FittingHistoryPanel({
 
   return (
     <div
-      className="flex min-h-[210px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+      className="flex min-h-[200px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
       data-testid={testId}
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2">
@@ -370,7 +477,6 @@ export function FittingHistoryPanel({
         </div>
       </div>
 
-      {/* Compact "What Went / Balance" status bar inside History */}
       {summaryItems.length > 0 ? (
         <div
           className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/40 px-3 py-2 text-[11px]"
@@ -383,22 +489,15 @@ export function FittingHistoryPanel({
             const isComplete = item.needed > 0 && item.needToGiveNow === 0;
             const isMissing = item.needed > 0 && item.needToGiveNow > 0;
             return (
-              <button
+              <span
                 key={item.key}
-                type="button"
-                onClick={() => onSelectItemFromSummary?.(item.normName)}
-                title={
-                  isMissing
-                    ? `Click to give ${item.needToGiveNow.toLocaleString("en-IN")} ${item.name}`
-                    : `Click to select ${item.name}`
-                }
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-medium transition-colors tabular-nums",
+                  "inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-medium tabular-nums",
                   isComplete
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : isMissing
-                      ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                      : "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100",
+                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                      : "border-blue-200 bg-blue-50 text-blue-800",
                 )}
               >
                 {isComplete ? <Check className="h-3 w-3 shrink-0" /> : null}
@@ -410,7 +509,7 @@ export function FittingHistoryPanel({
                 ) : (
                   <strong>{item.withLabour.toLocaleString("en-IN")} {item.unit}</strong>
                 )}
-              </button>
+              </span>
             );
           })}
         </div>
@@ -429,12 +528,9 @@ export function FittingHistoryPanel({
               <tr>
                 <th className="w-[122px] px-3 py-2">When</th>
                 <th className="px-2.5 py-2">Item</th>
-                <th className="w-[78px] px-2 py-2">Type</th>
-                <th className="w-[88px] px-2 py-2 text-right">Qty</th>
-                <th className="w-[88px] px-2.5 py-2 text-right">Order</th>
-                <th className="w-9 px-2 py-2 text-center">
-                  <span className="sr-only">Delete</span>
-                </th>
+                <th className="w-[80px] px-2 py-2">Type</th>
+                <th className="w-[92px] px-2 py-2 text-right">Qty</th>
+                <th className="w-[74px] px-2 py-2 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -455,20 +551,29 @@ export function FittingHistoryPanel({
                     {tx.transaction_type === "given" ? "+" : "−"}
                     {tx.quantity.toLocaleString("en-IN")} {tx.unit}
                   </td>
-                  <td className="px-2.5 py-1.5 text-right font-mono text-[11.5px] text-slate-500 whitespace-nowrap">
-                    {tx.order_number || "General"}
-                  </td>
-                  <td className="px-2 py-1.5 text-center">
-                    <button
-                      type="button"
-                      onClick={() => onRequestDeleteTx(tx)}
-                      title="Delete entry"
-                      aria-label={`Delete ${tx.material_name} entry`}
-                      data-testid={`give-drawer-delete-tx-${tx.id}`}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                  <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onRequestEditTx(tx)}
+                        title="Edit quantity"
+                        aria-label={`Edit ${tx.material_name} quantity`}
+                        data-testid={`give-drawer-edit-tx-${tx.id}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-slate-500 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRequestDeleteTx(tx)}
+                        title="Delete entry"
+                        aria-label={`Delete ${tx.material_name} entry`}
+                        data-testid={`give-drawer-delete-tx-${tx.id}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -477,5 +582,139 @@ export function FittingHistoryPanel({
         </div>
       )}
     </div>
+  );
+}
+
+interface MaterialTxActionModalsProps {
+  labourerName: string;
+  editingTx: LabourMaterialTransactionRecord | null;
+  editQtyText: string;
+  onEditQtyChange: (val: string) => void;
+  onCloseEdit: () => void;
+  isEditPending: boolean;
+  editError: string | null;
+  onConfirmEdit: (newQty: number) => void;
+  deletingTx: LabourMaterialTransactionRecord | null;
+  onCloseDelete: () => void;
+  isDeletePending: boolean;
+  deleteError: string | null;
+  onConfirmDelete: (txId: string) => void;
+  editTestId?: string;
+  deleteTestId?: string;
+}
+
+/** Shared PIN-gated Edit Quantity and Delete dialogs for fitting history entries. */
+export function MaterialTxActionModals({
+  labourerName,
+  editingTx,
+  editQtyText,
+  onEditQtyChange,
+  onCloseEdit,
+  isEditPending,
+  editError,
+  onConfirmEdit,
+  deletingTx,
+  onCloseDelete,
+  isDeletePending,
+  deleteError,
+  onConfirmDelete,
+  editTestId = "edit-material-tx-confirm-dialog",
+  deleteTestId = "delete-material-tx-confirm-dialog",
+}: MaterialTxActionModalsProps): React.ReactElement {
+  const parsedEditQty = Number(editQtyText.trim());
+  const isEditValid = Number.isFinite(parsedEditQty) && parsedEditQty > 0;
+
+  return (
+    <>
+      <ConfirmDeleteDialog
+        open={Boolean(editingTx)}
+        onOpenChange={(open) => {
+          if (!open) onCloseEdit();
+        }}
+        title="Edit Entry Quantity"
+        description="Update the recorded quantity for this fitting item entry?"
+        details={
+          editingTx
+            ? [
+                { label: "Labourer", value: labourerName },
+                { label: "Item", value: editingTx.material_name },
+                {
+                  label: "Current Qty",
+                  value: `${editingTx.quantity.toLocaleString("en-IN")} ${editingTx.unit}`,
+                },
+              ]
+            : undefined
+        }
+        warningNote="Enter the new quantity and confirm with the 6-digit PIN."
+        confirmLabel="Update Quantity"
+        pendingLabel="Updating..."
+        requirePin
+        icon="save"
+        actionTone="primary"
+        isPending={isEditPending}
+        confirmDisabled={!isEditValid}
+        errorMessage={editError}
+        onConfirm={() => {
+          if (editingTx && isEditValid) {
+            onConfirmEdit(parsedEditQty);
+          }
+        }}
+        testId={editTestId}
+      >
+        <div className="space-y-1">
+          <label
+            htmlFor="edit-material-qty-input"
+            className="block text-[11.5px] font-semibold text-slate-700"
+          >
+            New Quantity ({editingTx?.unit || "pcs"})
+          </label>
+          <Input
+            id="edit-material-qty-input"
+            type="number"
+            min={1}
+            value={editQtyText}
+            onChange={(e) => onEditQtyChange(e.target.value)}
+            data-testid="edit-material-qty-input"
+            className="h-9 font-mono text-xs font-semibold tabular-nums"
+          />
+        </div>
+      </ConfirmDeleteDialog>
+
+      <ConfirmDeleteDialog
+        open={Boolean(deletingTx)}
+        onOpenChange={(open) => {
+          if (!open) onCloseDelete();
+        }}
+        title="Delete Entry"
+        description="Delete this fitting item record? Stock balance updates automatically."
+        details={
+          deletingTx
+            ? [
+                { label: "Labourer", value: labourerName },
+                { label: "Item", value: deletingTx.material_name },
+                {
+                  label: "Type",
+                  value: deletingTx.transaction_type === "given" ? "Given" : "Returned",
+                },
+                {
+                  label: "Quantity",
+                  value: `${deletingTx.quantity.toLocaleString("en-IN")} ${deletingTx.unit}`,
+                },
+              ]
+            : undefined
+        }
+        confirmLabel="Delete Entry"
+        pendingLabel="Deleting..."
+        requirePin
+        isPending={isDeletePending}
+        errorMessage={deleteError}
+        onConfirm={() => {
+          if (deletingTx) {
+            onConfirmDelete(deletingTx.id);
+          }
+        }}
+        testId={deleteTestId}
+      />
+    </>
   );
 }

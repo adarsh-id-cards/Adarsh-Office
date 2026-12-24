@@ -228,6 +228,7 @@ export function ClientDetailPage(): React.ReactElement {
         onRetry={() => void refetchOrders()}
         showClientColumn={false}
         showInOfficeSummary
+        allowOrderDelete
         preselectedClientId={client.id}
         onFilteredMetaChange={setFilteredMeta}
         testId="client-orders-history-panel"

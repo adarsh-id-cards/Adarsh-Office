@@ -10,11 +10,13 @@ import {
   Edit3,
   HardHat,
   PackagePlus,
+  Pencil,
   Phone,
   RotateCcw,
   Trash2,
 } from "lucide-react";
 import { GiveMaterialDrawer, type MaterialPrefill } from "@/modules/labour/GiveMaterialDrawer";
+import { MaterialTxActionModals } from "@/modules/labour/FittingMaterialPanels";
 import { labourService } from "@/services/labourService";
 import { productionService } from "@/services/productionService";
 import { ApiClientError } from "@/services/apiClient";
@@ -35,7 +37,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
-import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import type { LabourMakingAssignmentRecord, LabourMaterialTransactionRecord } from "@/types/labour";
 
 function getAssignmentStage(a: LabourMakingAssignmentRecord): {
@@ -71,6 +72,10 @@ export function LabourerDetailPage(): React.ReactElement {
   const [name, setName] = React.useState("");
   const [contactNumber, setContactNumber] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [editingMaterialTx, setEditingMaterialTx] =
+    React.useState<LabourMaterialTransactionRecord | null>(null);
+  const [editMaterialQtyText, setEditMaterialQtyText] = React.useState("");
+  const [editMaterialError, setEditMaterialError] = React.useState<string | null>(null);
   const [deletingMaterialTx, setDeletingMaterialTx] =
     React.useState<LabourMaterialTransactionRecord | null>(null);
   const [deleteMaterialError, setDeleteMaterialError] = React.useState<string | null>(null);
@@ -91,6 +96,23 @@ export function LabourerDetailPage(): React.ReactElement {
     queryKey: ["labourers", "materials", labourerId],
     queryFn: () => labourService.getLabourerMaterials(labourerId!),
     enabled: Boolean(labourerId),
+  });
+
+  const updateMaterialTxMutation = useMutation({
+    mutationFn: ({ txId, quantity }: { txId: string; quantity: number }) =>
+      labourService.updateLabourerMaterial(labourerId!, txId, { quantity }),
+    onSuccess: () => {
+      setEditingMaterialTx(null);
+      setEditMaterialError(null);
+      void queryClient.invalidateQueries({ queryKey: ["labourers"] });
+      void queryClient.invalidateQueries({ queryKey: ["labour"] });
+      addToast({ title: "Quantity Updated", variant: "success" });
+    },
+    onError: (err) => {
+      setEditMaterialError(
+        err instanceof ApiClientError ? err.message : "Error updating quantity.",
+      );
+    },
   });
 
   const deleteMaterialTxMutation = useMutation({
@@ -573,8 +595,8 @@ export function LabourerDetailPage(): React.ReactElement {
                         <TableHead className="px-3">Type</TableHead>
                         <TableHead className="px-3">Material</TableHead>
                         <TableHead className="px-3 text-right">Quantity</TableHead>
-                        <TableHead className="px-3">Notes / Order</TableHead>
-                        <TableHead className="px-4 text-right">Action</TableHead>
+                        <TableHead className="px-3">Notes</TableHead>
+                        <TableHead className="px-4 text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -617,36 +639,41 @@ export function LabourerDetailPage(): React.ReactElement {
                             </span>
                           </TableCell>
                           <TableCell className="px-3 text-xs text-slate-600">
-                            {tx.order_number ? (
-                              <span className="font-mono font-semibold text-blue-700">
-                                {tx.order_number}
-                                {tx.item_name ? ` · ${tx.item_name}` : ""}
-                              </span>
-                            ) : null}
-                            {tx.notes ? (
-                              <span className={tx.order_number ? "block text-slate-500" : ""}>
-                                {tx.notes}
-                              </span>
-                            ) : !tx.order_number ? (
-                              "—"
-                            ) : null}
+                            {tx.notes ? tx.notes : "—"}
                           </TableCell>
-                          <TableCell className="px-4 text-right">
+                          <TableCell className="px-4 text-right whitespace-nowrap">
                             {tx.transaction_type !== "used" ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDeleteMaterialError(null);
-                                  setDeletingMaterialTx(tx);
-                                }}
-                                disabled={deleteMaterialTxMutation.isPending}
-                                title="Delete record"
-                                aria-label={`Delete material entry ${tx.material_name}`}
-                                data-testid={`delete-material-tx-btn-${tx.id}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditMaterialError(null);
+                                    setEditMaterialQtyText(String(tx.quantity));
+                                    setEditingMaterialTx(tx);
+                                  }}
+                                  disabled={updateMaterialTxMutation.isPending}
+                                  title="Edit quantity"
+                                  aria-label={`Edit material entry ${tx.material_name}`}
+                                  data-testid={`edit-material-tx-btn-${tx.id}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteMaterialError(null);
+                                    setDeletingMaterialTx(tx);
+                                  }}
+                                  disabled={deleteMaterialTxMutation.isPending}
+                                  title="Delete record"
+                                  aria-label={`Delete material entry ${tx.material_name}`}
+                                  data-testid={`delete-material-tx-btn-${tx.id}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             ) : null}
                           </TableCell>
                         </TableRow>
@@ -667,51 +694,36 @@ export function LabourerDetailPage(): React.ReactElement {
         prefill={materialPrefill}
       />
 
-      {/* Confirm Delete Material Entry Modal */}
-      <ConfirmDeleteDialog
-        open={Boolean(deletingMaterialTx)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeletingMaterialTx(null);
-            setDeleteMaterialError(null);
+      <MaterialTxActionModals
+        labourerName={labourer.name}
+        editingTx={editingMaterialTx}
+        editQtyText={editMaterialQtyText}
+        onEditQtyChange={setEditMaterialQtyText}
+        onCloseEdit={() => {
+          setEditingMaterialTx(null);
+          setEditMaterialError(null);
+        }}
+        isEditPending={updateMaterialTxMutation.isPending}
+        editError={editMaterialError}
+        onConfirmEdit={(newQty) => {
+          if (editingMaterialTx) {
+            setEditMaterialError(null);
+            updateMaterialTxMutation.mutate({ txId: editingMaterialTx.id, quantity: newQty });
           }
         }}
-        title="Delete Entry"
-        description="Delete this record? Stock balance updates automatically."
-        details={
-          deletingMaterialTx
-            ? [
-                { label: "Labourer", value: labourer.name },
-                { label: "Material", value: deletingMaterialTx.material_name },
-                {
-                  label: "Entry Type",
-                  value: deletingMaterialTx.transaction_type_label,
-                },
-                {
-                  label: "Quantity",
-                  value: `${deletingMaterialTx.quantity.toLocaleString("en-IN")} ${deletingMaterialTx.unit}`,
-                },
-                {
-                  label: "Recorded",
-                  value: formatDateTimeIST(deletingMaterialTx.recorded_at),
-                },
-                ...(deletingMaterialTx.order_number
-                  ? [{ label: "Order", value: deletingMaterialTx.order_number }]
-                  : []),
-              ]
-            : undefined
-        }
-        confirmLabel="Delete Entry"
-        pendingLabel="Deleting..."
-        isPending={deleteMaterialTxMutation.isPending}
-        errorMessage={deleteMaterialError}
-        onConfirm={() => {
-          if (deletingMaterialTx) {
-            setDeleteMaterialError(null);
-            deleteMaterialTxMutation.mutate(deletingMaterialTx.id);
-          }
+        deletingTx={deletingMaterialTx}
+        onCloseDelete={() => {
+          setDeletingMaterialTx(null);
+          setDeleteMaterialError(null);
         }}
-        testId="delete-material-tx-confirm-dialog"
+        isDeletePending={deleteMaterialTxMutation.isPending}
+        deleteError={deleteMaterialError}
+        onConfirmDelete={(txId) => {
+          setDeleteMaterialError(null);
+          deleteMaterialTxMutation.mutate(txId);
+        }}
+        editTestId="edit-material-tx-confirm-dialog"
+        deleteTestId="delete-material-tx-confirm-dialog"
       />
 
       {/* Edit Drawer */}

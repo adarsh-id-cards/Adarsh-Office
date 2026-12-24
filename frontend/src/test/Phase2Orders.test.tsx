@@ -381,8 +381,7 @@ describe("Phase 2 Client & Order Creation and Replacement Workflows", () => {
     expect(lanyardHolderSelect.value).toBe("");
 
     // Open Holder Manage drawer -> shows existing holders & remove button
-    const cardAddHolderBtn = screen.getByTestId("id-card-form-section").querySelector('button[class*="text-blue-700"]') as HTMLButtonElement;
-    await user.click(cardAddHolderBtn);
+    await user.click(screen.getByTestId("card-add-holder-btn"));
     expect(await screen.findByTestId("remove-catalog-opt-cccc3333-0000-0000-0000-000000000001")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Done$/i }));
 

@@ -12,6 +12,7 @@ import {
   Building2,
   FileSpreadsheet,
   HardHat,
+  Package,
   Users,
 } from "lucide-react";
 import type { AuthUser } from "@/types/auth";
@@ -46,6 +47,16 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     section: "OPERATIONS",
     description: "Labour directory and work assigned to labourers.",
     requiredPermission: "labour.view",
+  },
+  {
+    id: "items",
+    label: "Items",
+    path: "/items",
+    matchPaths: ["/items"],
+    icon: Package,
+    section: "OPERATIONS",
+    description: "Unique item options connected with orders and labour fitting.",
+    requiredPermission: "orders.view",
   },
   {
     id: "users",

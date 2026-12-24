@@ -409,8 +409,8 @@ export function OrderCreateForm({
         });
       }
       addToast({
-        title: `${created.name} Added`,
-        description: `Saved to ${CATALOG_CATEGORY_TITLES[created.category]} options and selected.`,
+        title: `${created.name} Saved`,
+        description: `Connected in Items & ${CATALOG_CATEGORY_TITLES[created.category]} choices.`,
         variant: "success",
       });
       setCatalogModal(null);
@@ -793,6 +793,40 @@ export function OrderCreateForm({
                   />
                 </FormField>
 
+                <FormField
+                  id="card-type"
+                  label="Card Type"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => openQuickAddCatalog("card_type", "id_card")}
+                      data-testid="card-add-type-btn"
+                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:underline"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add
+                    </button>
+                  }
+                >
+                  <Select
+                    id="card-type"
+                    value={cardState.card_type_option || ""}
+                    onChange={(e) =>
+                      setCardState((prev) => ({
+                        ...prev,
+                        card_type_option: e.target.value || null,
+                      }))
+                    }
+                  >
+                    <option value="">— Standard Card —</option>
+                    {(catalog?.card_types || []).map((ct) => (
+                      <option key={ct.id} value={ct.id}>
+                        {ct.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+
                 <FormField id="card-orientation" label="Orientation" required>
                   <Select
                     id="card-orientation"
@@ -834,6 +868,7 @@ export function OrderCreateForm({
                     <button
                       type="button"
                       onClick={() => openQuickAddCatalog("holder", "id_card")}
+                      data-testid="card-add-holder-btn"
                       className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:underline"
                     >
                       <Plus className="h-3 w-3" />

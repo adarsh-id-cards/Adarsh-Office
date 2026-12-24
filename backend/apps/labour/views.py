@@ -1,5 +1,6 @@
 """Views for `/api/v1/labourers/*`."""
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -331,10 +332,71 @@ class LabourerMaterialsView(APIView):
 
 
 class LabourerMaterialDetailView(APIView):
-    """DELETE `/api/v1/labourers/{id}/materials/{tx_id}/` — delete a manual material record."""
+    """PATCH / DELETE `/api/v1/labourers/{id}/materials/{tx_id}/` — update or delete a manual material record."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
     required_permission = "labour.manage"
+
+    @transaction.atomic
+    def patch(self, request: Request, labourer_id, tx_id) -> Response:
+        if not isinstance(request.data, dict):
+            raise DRFValidationError({"detail": "Request payload must be a JSON object."})
+
+        labourer = get_object_or_404(Labourer, pk=labourer_id)
+        tx = get_object_or_404(
+            LabourMaterialTransaction.objects.select_for_update(),
+            pk=tx_id,
+            labourer=labourer,
+        )
+        if tx.transaction_type == MaterialTransactionType.USED:
+            raise DRFValidationError(
+                "Auto-consumed job records cannot be edited directly."
+            )
+
+        if "quantity" not in request.data:
+            raise DRFValidationError({"quantity": "Quantity is required."})
+
+        raw_qty = request.data.get("quantity")
+        try:
+            new_qty = Decimal(str(raw_qty))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise DRFValidationError({"quantity": "Enter a valid positive number."}) from exc
+
+        if not new_qty.is_finite() or new_qty <= 0:
+            raise DRFValidationError({"quantity": "Quantity must be greater than zero."})
+
+        old_qty = tx.quantity
+        tx.quantity = new_qty
+        if "notes" in request.data:
+            tx.notes = str(request.data.get("notes") or "").strip()
+
+        try:
+            tx.save()
+        except DjangoValidationError as exc:
+            raise DRFValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            ) from exc
+
+        record_audit_log(
+            action="labour_material_updated",
+            module="labour",
+            summary=(
+                f"Updated material entry ({tx.get_transaction_type_display()}: "
+                f"{old_qty} -> {tx.quantity} {tx.unit} of '{tx.material_name}') for {labourer.name}."
+            ),
+            actor=request.user,
+            target_type="Labourer",
+            target_id=str(labourer.id),
+            request=request,
+        )
+        refreshed = get_object_or_404(_annotated_labourer_queryset(), pk=labourer.pk)
+        return Response(
+            {
+                "transaction": LabourMaterialTransactionSerializer(tx).data,
+                "labourer": LabourerSerializer(refreshed).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     def delete(self, request: Request, labourer_id, tx_id) -> Response:
         labourer = get_object_or_404(Labourer, pk=labourer_id)

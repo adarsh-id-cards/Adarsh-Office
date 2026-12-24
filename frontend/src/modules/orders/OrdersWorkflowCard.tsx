@@ -18,8 +18,10 @@ import {
   PackageCheck,
   Pencil,
   Tag,
+  Trash2,
   UserCheck,
 } from "lucide-react";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
@@ -335,6 +337,7 @@ export interface OrdersWorkflowCardProps {
   onRetry: () => void;
   showClientColumn?: boolean;
   showInOfficeSummary?: boolean;
+  allowOrderDelete?: boolean;
   preselectedClientId?: string | null;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -369,6 +372,7 @@ export function OrdersWorkflowCard({
   onRetry,
   showClientColumn = true,
   showInOfficeSummary = false,
+  allowOrderDelete = false,
   preselectedClientId = null,
   searchValue,
   onSearchChange,
@@ -419,6 +423,8 @@ export function OrdersWorkflowCard({
     id: string;
     order_number: string;
   } | null>(null);
+  const [deleteTargetOrder, setDeleteTargetOrder] = React.useState<OrderListItem | null>(null);
+  const [deleteOrderError, setDeleteOrderError] = React.useState<string | null>(null);
 
   const invalidateOrderQueries = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -427,6 +433,25 @@ export function OrdersWorkflowCard({
     void queryClient.invalidateQueries({ queryKey: ["labourers"] });
     void queryClient.invalidateQueries({ queryKey: ["labour"] });
   }, [queryClient]);
+
+  const deleteOrderMutation = useMutation({
+    mutationFn: (orderId: string) => orderService.deleteOrder(orderId),
+    onSuccess: (_res, deletedId) => {
+      setDeleteTargetOrder(null);
+      setDeleteOrderError(null);
+      useUiShellStore.getState().addToast({
+        title: "Order Deleted",
+        description: `Order removed (${deletedId.slice(0, 8)}).`,
+        variant: "success",
+      });
+      invalidateOrderQueries();
+    },
+    onError: (err) => {
+      setDeleteOrderError(
+        err instanceof ApiClientError ? err.message : "Could not delete order.",
+      );
+    },
+  });
 
   const effectiveSearch = searchValue !== undefined ? searchValue : internalSearch;
   const effectiveScope = orderScope !== undefined ? orderScope : internalScope;
@@ -1093,6 +1118,9 @@ export function OrdersWorkflowCard({
                   <TableHead className="w-14 px-1 text-center xl:w-16 xl:px-1.5 2xl:w-20 2xl:px-2">
                     Details
                   </TableHead>
+                  {allowOrderDelete && canManageOrders ? (
+                    <TableHead className="w-11 px-1 text-center xl:px-1.5">Delete</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody className={cn("transition-opacity duration-150", isFetching && "opacity-70")}>
@@ -1122,7 +1150,6 @@ export function OrdersWorkflowCard({
 
                   return rowItems.map((item, idx) => {
                     const isFirstRow = idx === 0;
-                    const isSingleRow = rowItems.length === 1;
                     const itemOffice = getItemOfficeInfo(order, item);
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
@@ -1132,10 +1159,6 @@ export function OrdersWorkflowCard({
                     const itemCellDivider = "border-r border-white/25";
                     const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
                     const orderPrefixBorder = "border-slate-300";
-                    const trailingRowBg = isSingleRow ? itemToneBg : orderPrefixBg;
-                    const trailingBorderClass = isSingleRow
-                      ? "border-l border-white/30"
-                      : "border-l border-slate-300";
                     const darkInactiveBtnClass =
                       "disabled:!border-white/40 disabled:!bg-white/15 disabled:!text-white/90";
                     const isPrintingDone = job?.printing_status === "completed";
@@ -1422,6 +1445,7 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "px-1 py-1.5 text-right whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
+                            itemCellDivider,
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -1448,58 +1472,79 @@ export function OrdersWorkflowCard({
                           </Button>
                         </TableCell>
 
-                        {isFirstRow ? (
-                          <TableCell
-                            rowSpan={rowItems.length}
-                            className={cn(
-                              "px-1.5 py-1 align-middle xl:px-2",
-                              trailingRowBg,
-                              trailingBorderClass,
-                            )}
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                        <TableCell
+                          className={cn(
+                            "px-1.5 py-1 align-middle xl:px-2",
+                            itemToneBg,
+                            itemCellDivider,
+                          )}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {isFirstRow ? (
                             <OrderRemarksCell
                               order={order}
                               canEdit={canManageOrders}
-                              onDarkSurface={isSingleRow}
+                              onDarkSurface
                               onSaved={invalidateOrderQueries}
                             />
-                          </TableCell>
-                        ) : null}
+                          ) : (
+                            <span className="text-[11px] text-white/60">—</span>
+                          )}
+                        </TableCell>
 
-                        {isFirstRow ? (
+                        <TableCell
+                          className={cn(
+                            "px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
+                            itemToneBg,
+                            allowOrderDelete && canManageOrders ? itemCellDivider : "",
+                          )}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setDetailTargetOrder({
+                                id: order.id,
+                                order_number: order.order_number,
+                              })
+                            }
+                            title={`View full details & specs for ${order.order_number}`}
+                            aria-label={`View order details ${order.order_number}`}
+                            data-testid={isFirstRow ? `view-order-btn-${order.order_number}` : undefined}
+                            className="h-7 gap-1 border-white/70 bg-white px-1.5 text-[11.5px] font-semibold text-slate-950 hover:bg-sky-50 2xl:px-2"
+                          >
+                            <Eye className="h-3.5 w-3.5 shrink-0" />
+                            <span className="hidden 2xl:inline">Details</span>
+                          </Button>
+                        </TableCell>
+
+                        {allowOrderDelete && canManageOrders ? (
                           <TableCell
-                            rowSpan={rowItems.length}
                             className={cn(
-                              "px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
-                              trailingRowBg,
-                              trailingBorderClass,
+                              "px-1 py-1.5 text-center align-middle whitespace-nowrap",
+                              itemToneBg,
                             )}
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setDetailTargetOrder({
-                                  id: order.id,
-                                  order_number: order.order_number,
-                                })
-                              }
-                              title={`View full details & specs for ${order.order_number}`}
-                              aria-label={`View order details ${order.order_number}`}
-                              data-testid={`view-order-btn-${order.order_number}`}
-                              className={cn(
-                                "h-7 gap-1 px-1.5 text-[11.5px] 2xl:px-2",
-                                isSingleRow
-                                  ? "border-white/70 bg-white text-slate-950 font-semibold hover:bg-sky-50"
-                                  : "text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700",
-                              )}
-                            >
-                              <Eye className="h-3.5 w-3.5 shrink-0" />
-                              <span className="hidden 2xl:inline">Details</span>
-                            </Button>
+                            {isFirstRow ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setDeleteOrderError(null);
+                                  setDeleteTargetOrder(order);
+                                }}
+                                title={`Delete order ${order.order_number}`}
+                                aria-label={`Delete order ${order.order_number}`}
+                                data-testid={`delete-order-btn-${order.order_number}`}
+                                className="h-7 w-7 shrink-0 border-white/80 bg-white !p-0 text-red-700 hover:bg-red-50 hover:text-red-800"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              </Button>
+                            ) : null}
                           </TableCell>
                         ) : null}
                       </TableRow>
@@ -1540,6 +1585,51 @@ export function OrdersWorkflowCard({
         onOpenChange={(open) => {
           if (!open) setSendLabourTargetOrder(null);
         }}
+      />
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTargetOrder)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTargetOrder(null);
+            setDeleteOrderError(null);
+          }
+        }}
+        title="Delete Order"
+        description="Are you sure you want to permanently delete this order?"
+        targetName={
+          deleteTargetOrder
+            ? `${deleteTargetOrder.order_number} — ${deleteTargetOrder.client_name}`
+            : undefined
+        }
+        details={
+          deleteTargetOrder
+            ? [
+                { label: "Items", value: `${deleteTargetOrder.item_count}` },
+                {
+                  label: "Total Qty",
+                  value: `${deleteTargetOrder.total_ordered_quantity.toLocaleString("en-IN")} pcs`,
+                },
+                {
+                  label: "Dispatched",
+                  value: `${deleteTargetOrder.total_dispatched_quantity.toLocaleString("en-IN")} pcs`,
+                },
+              ]
+            : undefined
+        }
+        warningNote="Deleting an order removes its items and production records permanently. Enter the 6-digit PIN to confirm."
+        confirmLabel="Delete Order"
+        pendingLabel="Deleting..."
+        requirePin
+        isPending={deleteOrderMutation.isPending}
+        errorMessage={deleteOrderError}
+        onConfirm={() => {
+          if (deleteTargetOrder) {
+            setDeleteOrderError(null);
+            deleteOrderMutation.mutate(deleteTargetOrder.id);
+          }
+        }}
+        testId="delete-order-confirm-dialog"
       />
     </>
   );

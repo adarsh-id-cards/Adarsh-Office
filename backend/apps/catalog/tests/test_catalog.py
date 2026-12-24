@@ -52,11 +52,37 @@ class TestCatalogEndpoints:
 
         # Delete/archive custom hook option removes it from active overview while keeping DB row archived
         created_id = create1.json()["id"]
+        # PATCH rename + duplicate guard
+        patch_res = self.api.patch(
+            reverse("v1:catalog-detail", kwargs={"pk": created_id}),
+            {"name": "Heavy Swivel Hook"},
+            format="json",
+        )
+        assert patch_res.status_code == status.HTTP_200_OK
+        assert patch_res.json()["name"] == "Heavy Swivel Hook"
+
+        strict_dup = self.api.post(
+            overview_url,
+            {"category": CatalogCategory.HOOK, "name": "heavy swivel hook", "strict": True},
+            format="json",
+        )
+        assert strict_dup.status_code == status.HTTP_400_BAD_REQUEST
+
         del_res = self.api.delete(reverse("v1:catalog-detail", kwargs={"pk": created_id}))
         assert del_res.status_code == status.HTTP_204_NO_CONTENT
         overview_after = self.api.get(overview_url).json()
         assert all(h["id"] != created_id for h in overview_after["hooks"])
         assert CatalogOption.objects.get(pk=created_id).is_archived is True
+
+        # Re-adding archived option name restores the unique record instead of creating a duplicate
+        restore_res = self.api.post(
+            overview_url,
+            {"category": CatalogCategory.HOOK, "name": "Heavy Swivel Hook"},
+            format="json",
+        )
+        assert restore_res.status_code == status.HTTP_201_CREATED
+        assert restore_res.json()["id"] == created_id
+        assert CatalogOption.objects.get(pk=created_id).is_archived is False
 
         # Permission enforcement on POST /catalog/
         RolePermission.objects.create(

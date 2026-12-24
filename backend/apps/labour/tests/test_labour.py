@@ -142,9 +142,16 @@ class TestLabourEndpoints:
         assert ledger["balances"][0]["on_hand_quantity"] == 400
         assert ledger["balances"][0]["required_quantity"] == 0
 
-        # Delete manual entry cleanly
-        del_url = reverse(
+        # Edit quantity cleanly via PATCH (updates balance to 250 - 100 = 150) & reject invalid <= 0
+        detail_mat_url = reverse(
             "v1:labour:labourer-material-detail",
             kwargs={"labourer_id": lab.id, "tx_id": tx_id},
         )
-        assert self.api.delete(del_url).status_code == status.HTTP_204_NO_CONTENT
+        assert self.api.patch(detail_mat_url, {"quantity": 0}, format="json").status_code == status.HTTP_400_BAD_REQUEST
+        patch_res = self.api.patch(detail_mat_url, {"quantity": 250}, format="json")
+        assert patch_res.status_code == status.HTTP_200_OK
+        assert patch_res.json()["transaction"]["quantity"] == 250
+        assert patch_res.json()["labourer"]["material_balances"][0]["on_hand_quantity"] == 150
+
+        # Delete manual entry cleanly
+        assert self.api.delete(detail_mat_url).status_code == status.HTTP_204_NO_CONTENT

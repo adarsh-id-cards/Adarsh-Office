@@ -17,9 +17,24 @@ export const catalogService = {
     applicable_to?: "id_card" | "lanyard" | "both";
     batch_capacity?: number | null;
     description?: string;
+    strict?: boolean;
   }): Promise<CatalogOption> {
     return apiRequest<CatalogOption>("/catalog/", {
       method: "POST",
+      body: payload,
+    });
+  },
+
+  async updateOption(
+    optionId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      batch_capacity?: number | null;
+    },
+  ): Promise<CatalogOption> {
+    return apiRequest<CatalogOption>(`/catalog/${optionId}/`, {
+      method: "PATCH",
       body: payload,
     });
   },

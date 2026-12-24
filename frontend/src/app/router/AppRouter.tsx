@@ -9,6 +9,7 @@ import { ClientDetailPage } from "@/modules/clients/ClientDetailPage";
 import { OrderCreatePage } from "@/modules/orders/OrderCreatePage";
 import { LabourPage } from "@/modules/labour/LabourPage";
 import { LabourerDetailPage } from "@/modules/labour/LabourerDetailPage";
+import { ItemsPage } from "@/modules/items/ItemsPage";
 import { UsersPage } from "@/modules/system/UsersPage";
 import { ActivityLogsPage } from "@/modules/system/ActivityLogsPage";
 import { SettingsPage } from "@/modules/system/SettingsPage";
@@ -41,6 +42,9 @@ export function AppRouter(): React.ReactElement {
           {/* Primary Module C: Labour */}
           <Route path="/labour" element={<LabourPage />} />
           <Route path="/labour/:labourerId" element={<LabourerDetailPage />} />
+
+          {/* Primary Module D: Items */}
+          <Route path="/items" element={<ItemsPage />} />
 
           {/* Legacy Production routes redirect cleanly to Orders */}
           <Route path="/production" element={<Navigate to="/orders" replace />} />

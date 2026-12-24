@@ -1,10 +1,12 @@
 """API views for retrieving and creating configurable product specification catalogs."""
 import uuid
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,7 +16,11 @@ from apps.audit_logs.services import record_audit_log
 from apps.common.utils import collapse_whitespace
 
 from .models import ApplicableProduct, CatalogCategory, CatalogOption
-from .serializers import CatalogOptionCreateSerializer, CatalogOptionSerializer
+from .serializers import (
+    CatalogOptionCreateSerializer,
+    CatalogOptionSerializer,
+    CatalogOptionUpdateSerializer,
+)
 
 
 DEFAULT_APPLICABLE_BY_CATEGORY = {
@@ -67,11 +73,18 @@ class CatalogOverviewAPIView(APIView):
 
         category = v["category"]
         name = collapse_whitespace(v["name"])
+        if not name:
+            raise DRFValidationError({"name": "Item option name cannot be blank."})
+
         existing = CatalogOption.objects.active().filter(
             category=category,
             name__iexact=name,
         ).first()
         if existing is not None:
+            if request.data.get("strict"):
+                raise DRFValidationError(
+                    {"name": f"'{existing.name}' already exists in {existing.get_category_display()}."}
+                )
             return Response(CatalogOptionSerializer(existing).data, status=status.HTTP_200_OK)
 
         applicable_to = v.get("applicable_to") or DEFAULT_APPLICABLE_BY_CATEGORY.get(
@@ -80,6 +93,35 @@ class CatalogOverviewAPIView(APIView):
         batch_capacity = v.get("batch_capacity")
         if category == CatalogCategory.LANYARD_SIZE and batch_capacity is None:
             batch_capacity = 30
+
+        archived_match = (
+            CatalogOption.objects.filter(
+                category=category,
+                name__iexact=name,
+                is_archived=True,
+            )
+            .first()
+        )
+        if archived_match is not None:
+            archived_match.name = name
+            archived_match.is_archived = False
+            archived_match.archived_at = None
+            archived_match.archived_by = None
+            archived_match.archive_reason = ""
+            archived_match.description = (v.get("description") or "").strip()
+            archived_match.applicable_to = applicable_to
+            archived_match.batch_capacity = batch_capacity
+            archived_match.save()
+            record_audit_log(
+                action="catalog_option_restored",
+                module="orders",
+                summary=f"Restored {archived_match.get_category_display()} option '{archived_match.name}'.",
+                actor=request.user,
+                target_type="CatalogOption",
+                target_id=str(archived_match.id),
+                request=request,
+            )
+            return Response(CatalogOptionSerializer(archived_match).data, status=status.HTTP_201_CREATED)
 
         base_slug = slugify(name)[:32] or "item"
         code = f"custom_{category}_{base_slug}_{uuid.uuid4().hex[:6]}"
@@ -154,10 +196,57 @@ class AccessoryCatalogListAPIView(generics.ListAPIView):
 
 
 class CatalogOptionDetailAPIView(APIView):
-    """Archive/remove a catalog specification option (`DELETE /api/v1/catalog/{id}/`)."""
+    """Update or archive/remove a catalog specification option (`PATCH/DELETE /api/v1/catalog/{id}/`)."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
     required_permission = "orders.manage"
+
+    def patch(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        option = get_object_or_404(CatalogOption.objects.active(), pk=pk)
+        serializer = CatalogOptionUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        v = serializer.validated_data
+
+        if "name" in v:
+            cleaned_name = collapse_whitespace(v["name"])
+            if not cleaned_name:
+                raise DRFValidationError({"name": "Item option name cannot be blank."})
+            dup = (
+                CatalogOption.objects.active()
+                .filter(category=option.category, name__iexact=cleaned_name)
+                .exclude(pk=option.pk)
+                .first()
+            )
+            if dup is not None:
+                raise DRFValidationError(
+                    {"name": f"'{dup.name}' already exists in {option.get_category_display()}."}
+                )
+            option.name = cleaned_name
+
+        if "description" in v:
+            option.description = (v["description"] or "").strip()
+
+        if "batch_capacity" in v and option.category == CatalogCategory.LANYARD_SIZE:
+            option.batch_capacity = v["batch_capacity"]
+
+        try:
+            option.full_clean()
+        except DjangoValidationError as exc:
+            raise DRFValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            ) from exc
+        option.save()
+
+        record_audit_log(
+            action="catalog_option_updated",
+            module="orders",
+            summary=f"Updated {option.get_category_display()} option '{option.name}'.",
+            actor=request.user,
+            target_type="CatalogOption",
+            target_id=str(option.id),
+            request=request,
+        )
+        return Response(CatalogOptionSerializer(option).data, status=status.HTTP_200_OK)
 
     def delete(self, request: Request, pk: str, *args, **kwargs) -> Response:
         option = get_object_or_404(CatalogOption.objects.active(), pk=pk)

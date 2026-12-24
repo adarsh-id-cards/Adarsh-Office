@@ -37,3 +37,13 @@ class CatalogOptionCreateSerializer(serializers.Serializer):
     batch_capacity = serializers.IntegerField(
         min_value=1, max_value=500, required=False, allow_null=True
     )
+
+
+class CatalogOptionUpdateSerializer(serializers.Serializer):
+    """Input serializer for updating an existing catalog specification option."""
+
+    name = serializers.CharField(max_length=120, trim_whitespace=True, required=False)
+    description = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    batch_capacity = serializers.IntegerField(
+        min_value=1, max_value=500, required=False, allow_null=True
+    )

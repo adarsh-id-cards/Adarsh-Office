@@ -106,67 +106,67 @@ function getStageTriggerButtonClasses(
 ): { button: string; dot: string } {
   if (orderStatus === "cancelled" || stageKey === "cancelled") {
     return {
-      button: "border-red-700 bg-red-600 text-white hover:bg-red-700",
-      dot: "bg-red-100",
+      button: "border-zinc-300 bg-zinc-800 text-white hover:bg-zinc-700",
+      dot: "bg-rose-400",
     };
   }
   if (stageKey === "draft") {
     return {
-      button: "border-slate-500 bg-slate-600 text-white hover:bg-slate-700",
-      dot: "bg-slate-200",
+      button: "border-slate-300 bg-slate-500 text-white hover:bg-slate-600",
+      dot: "bg-slate-100",
     };
   }
   if (stageKey === "completed") {
     return {
-      button: "border-emerald-700 bg-emerald-600 text-white hover:bg-emerald-700",
-      dot: "bg-emerald-100",
+      button: "border-green-200 bg-green-700 text-white hover:bg-green-600",
+      dot: "bg-green-200",
     };
   }
   if (stageKey === "ready_to_dispatch") {
     return {
-      button: "border-teal-700 bg-teal-600 text-white hover:bg-teal-700",
-      dot: "bg-teal-100",
+      button: "border-emerald-200 bg-emerald-500 text-white hover:bg-emerald-400",
+      dot: "bg-emerald-50",
     };
   }
   if (stageKey === "partial_dispatch") {
     return {
-      button: "border-amber-700 bg-amber-600 text-white hover:bg-amber-700",
-      dot: "bg-amber-100",
+      button: "border-orange-200 bg-orange-500 text-white hover:bg-orange-400",
+      dot: "bg-orange-50",
     };
   }
   if (stageKey === "in_making") {
     if (stageLabel === "At Making") {
       return {
-        button: "border-indigo-700 bg-indigo-600 text-white hover:bg-indigo-700",
-        dot: "bg-indigo-100",
+        button: "border-fuchsia-200 bg-fuchsia-600 text-white hover:bg-fuchsia-500",
+        dot: "bg-fuchsia-100",
       };
     }
     if (stageLabel === "Needs Labour" || stageLabel === "Labour Fitting") {
       return {
-        button: "border-orange-700 bg-orange-600 text-white hover:bg-orange-700",
-        dot: "bg-orange-100",
+        button: "border-amber-200 bg-amber-400 text-slate-950 hover:bg-amber-300",
+        dot: "bg-amber-900",
       };
     }
     if (stageLabel && (stageLabel.startsWith("With ") || stageLabel.startsWith("Split"))) {
       return {
-        button: "border-teal-800 bg-teal-700 text-white hover:bg-teal-800",
+        button: "border-teal-200 bg-teal-600 text-white hover:bg-teal-500",
         dot: "bg-teal-100",
       };
     }
     return {
-      button: "border-violet-700 bg-violet-600 text-white hover:bg-violet-700",
+      button: "border-violet-200 bg-violet-600 text-white hover:bg-violet-500",
       dot: "bg-violet-100",
     };
   }
   if (stageKey === "in_printing") {
     return {
-      button: "border-blue-700 bg-blue-600 text-white hover:bg-blue-700",
-      dot: "bg-blue-100",
+      button: "border-cyan-200 bg-cyan-400 text-slate-950 hover:bg-cyan-300",
+      dot: "bg-cyan-950",
     };
   }
   return {
-    button: "border-slate-700 bg-slate-700 text-white hover:bg-slate-800",
-    dot: "bg-slate-200",
+    button: "border-slate-300 bg-slate-900 text-white hover:bg-slate-800",
+    dot: "bg-slate-300",
   };
 }
 

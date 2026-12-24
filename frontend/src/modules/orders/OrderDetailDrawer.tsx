@@ -169,7 +169,7 @@ function getSimpleItemStatus(item: OrderItemRecord | undefined): {
   if (!item) {
     return {
       text: "Not Added Yet",
-      toneClass: "border-white/30 bg-white/15 text-white",
+      toneClass: "border-slate-300 bg-white text-slate-700",
     };
   }
   const ordered = item.ordered_quantity;
@@ -181,19 +181,19 @@ function getSimpleItemStatus(item: OrderItemRecord | undefined): {
   if (ordered > 0 && left === 0) {
     return {
       text: nilQty > 0 ? `Closed (${dispatched} sent, ${nilQty} nil)` : "Dispatched",
-      toneClass: "border-emerald-300 bg-emerald-500 text-white",
+      toneClass: "border-emerald-600 bg-emerald-600 text-white",
     };
   }
   if (dispatched > 0) {
     return {
       text: `${dispatched} sent · ${left} left`,
-      toneClass: "border-amber-300 bg-amber-500 text-white",
+      toneClass: "border-amber-500 bg-amber-500 text-white",
     };
   }
   if (job?.is_ready_for_dispatch) {
     return {
       text: `Ready in office`,
-      toneClass: "border-emerald-300 bg-emerald-500 text-white",
+      toneClass: "border-emerald-600 bg-emerald-600 text-white",
     };
   }
   if (job?.printing_status === "completed") {
@@ -201,23 +201,23 @@ function getSimpleItemStatus(item: OrderItemRecord | undefined): {
       .filter((a) => a.location === "by_labour" && a.labourer_name)
       .map((a) => a.labourer_name);
     if (job.making_location === "in_office") {
-      return { text: "At fitting (Office)", toneClass: "border-white/35 bg-white/20 text-white" };
+      return { text: "At fitting (Office)", toneClass: "border-slate-400 bg-white text-slate-900" };
     }
     if (splitWorkers.length > 0) {
-      return { text: `Fitting: ${splitWorkers.join(", ")}`, toneClass: "border-white/35 bg-white/20 text-white" };
+      return { text: `Fitting: ${splitWorkers.join(", ")}`, toneClass: "border-slate-400 bg-white text-slate-900" };
     }
     if (job.making_labourer_name) {
-      return { text: `Fitting: ${job.making_labourer_name}`, toneClass: "border-white/35 bg-white/20 text-white" };
+      return { text: `Fitting: ${job.making_labourer_name}`, toneClass: "border-slate-400 bg-white text-slate-900" };
     }
     if (job.making_location === "by_labour") {
-      return { text: "Needs fitting assignment", toneClass: "border-amber-300 bg-amber-500 text-white" };
+      return { text: "Needs fitting assignment", toneClass: "border-amber-500 bg-amber-500 text-white" };
     }
-    return { text: "Printed · waiting fitting", toneClass: "border-white/35 bg-white/20 text-white" };
+    return { text: "Printed · waiting fitting", toneClass: "border-slate-400 bg-white text-slate-900" };
   }
   if (job?.printing_status === "in_progress" || job?.printing_status === "partially_printed") {
-    return { text: "In printing", toneClass: "border-white/35 bg-white/20 text-white" };
+    return { text: "In printing", toneClass: "border-slate-400 bg-white text-slate-900" };
   }
-  return { text: "In queue", toneClass: "border-white/30 bg-white/15 text-white" };
+  return { text: "In queue", toneClass: "border-slate-400 bg-white text-slate-800" };
 }
 
 function simplifyTimelineText(summary: string, orderNumber: string): string {
@@ -665,16 +665,16 @@ export function OrderDetailDrawer({
               {/* ID Cards Card */}
               <div
                 data-testid="order-detail-item-id_card"
-                className="overflow-hidden rounded-[6px] border-2 border-[#1d4ed8] bg-white"
+                className="overflow-hidden rounded-[6px] border border-slate-500 bg-white"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1d4ed8] px-3 py-2 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-400 bg-[#dbeafe] px-3 py-2 text-slate-900">
                   <div className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4 text-sky-200" />
+                    <CreditCard className="h-4 w-4 text-blue-700" />
                     <h4 className="text-xs font-bold tracking-wide uppercase">ID Cards</h4>
                   </div>
                   <div className="flex items-center gap-2">
                     {idCardItem && (idCardItem.dispatched_quantity > 0 || (idCardItem.nil_quantity ?? 0) > 0) ? (
-                      <span className="text-[11px] font-medium text-sky-100 tabular-nums">
+                      <span className="text-[11px] font-medium text-slate-700 tabular-nums">
                         Sent {idCardItem.dispatched_quantity} &middot; Left {idCardItem.remaining_quantity}
                       </span>
                     ) : null}
@@ -889,16 +889,16 @@ export function OrderDetailDrawer({
               {/* Lanyards Card */}
               <div
                 data-testid="order-detail-item-lanyard"
-                className="overflow-hidden rounded-[6px] border-2 border-[#b91c1c] bg-white"
+                className="overflow-hidden rounded-[6px] border border-slate-500 bg-white"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#b91c1c] px-3 py-2 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-400 bg-[#fee2e2] px-3 py-2 text-slate-900">
                   <div className="flex items-center gap-2">
-                    <Tag className="h-4 w-4 text-rose-200" />
+                    <Tag className="h-4 w-4 text-red-700" />
                     <h4 className="text-xs font-bold tracking-wide uppercase">Lanyards</h4>
                   </div>
                   <div className="flex items-center gap-2">
                     {lanyardItem && (lanyardItem.dispatched_quantity > 0 || (lanyardItem.nil_quantity ?? 0) > 0) ? (
-                      <span className="text-[11px] font-medium text-rose-100 tabular-nums">
+                      <span className="text-[11px] font-medium text-slate-700 tabular-nums">
                         Sent {lanyardItem.dispatched_quantity} &middot; Left {lanyardItem.remaining_quantity}
                       </span>
                     ) : null}

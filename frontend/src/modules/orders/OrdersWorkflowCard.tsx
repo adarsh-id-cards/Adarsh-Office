@@ -1009,9 +1009,9 @@ export function OrdersWorkflowCard({
                       className={cn(
                         "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
                         effectiveItemCategoryFilter === "id_card"
-                          ? "bg-[#1d4ed8] text-white"
+                          ? "border border-blue-400 bg-[#dbeafe] text-blue-950"
                           : effectiveItemCategoryFilter === "lanyard"
-                            ? "bg-[#b91c1c] text-white"
+                            ? "border border-red-400 bg-[#fee2e2] text-red-950"
                             : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
                       )}
                     >
@@ -1154,13 +1154,13 @@ export function OrdersWorkflowCard({
                     const job = item.production_job;
                     const isLanyard = item.category === "lanyard";
                     const itemToneBg = isLanyard
-                      ? "bg-[#b91c1c] text-white"
-                      : "bg-[#1d4ed8] text-white";
-                    const itemCellDivider = "border-r border-slate-300/60";
+                      ? "bg-[#fee2e2] text-slate-900"
+                      : "bg-[#dbeafe] text-slate-900";
+                    const itemCellDivider = "border-r border-slate-400";
                     const orderPrefixBg = isStripedOrder ? "bg-slate-50" : "bg-white";
-                    const orderPrefixBorder = "border-r border-slate-300/60";
-                    const darkInactiveBtnClass =
-                      "disabled:!border-white/40 disabled:!bg-white/15 disabled:!text-white/90";
+                    const orderPrefixBorder = "border-r border-slate-500";
+                    const lightInactiveBtnClass =
+                      "disabled:!border-slate-300 disabled:!bg-white/75 disabled:!text-slate-500";
                     const isPrintingDone = job?.printing_status === "completed";
                     const isMakingDone = Boolean(job?.is_production_completed || job?.making_status === "completed");
                     const makingLoc = job?.making_location || "";
@@ -1200,9 +1200,10 @@ export function OrdersWorkflowCard({
                       <TableRow
                         key={`${order.id}-${item.id}`}
                         className={cn(
-                          "border-b-0 transition-colors",
+                          "border-b border-slate-500 transition-colors",
                           isStripedOrder ? "bg-slate-50" : "bg-white",
-                          orderIdx > 0 && "[&>td]:border-t [&>td]:border-t-slate-300/60",
+                          orderIdx > 0 && isFirstRow && "[&>td]:border-t [&>td]:border-t-slate-500",
+                          !isFirstRow && "[&>td]:border-t [&>td]:border-t-slate-400",
                         )}
                       >
                         {isFirstRow ? (
@@ -1248,11 +1249,11 @@ export function OrdersWorkflowCard({
                         >
                           <div className="flex items-center gap-1.5">
                             {item.category === "id_card" ? (
-                              <CreditCard className="h-3.5 w-3.5 shrink-0 text-sky-200" />
+                              <CreditCard className="h-3.5 w-3.5 shrink-0 text-blue-700" />
                             ) : (
-                              <Tag className="h-3.5 w-3.5 shrink-0 text-rose-200" />
+                              <Tag className="h-3.5 w-3.5 shrink-0 text-red-700" />
                             )}
-                            <span className="font-semibold leading-snug text-white whitespace-normal break-words">
+                            <span className="font-semibold leading-snug text-slate-900 whitespace-normal break-words">
                               {item.item_name}
                             </span>
                           </div>
@@ -1260,7 +1261,7 @@ export function OrdersWorkflowCard({
 
                         <TableCell
                           className={cn(
-                            "px-1 py-1.5 text-right text-[12.5px] font-bold text-white tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
+                            "px-1 py-1.5 text-right text-[12.5px] font-bold text-slate-900 tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
                             itemCellDivider,
                           )}
@@ -1280,7 +1281,6 @@ export function OrdersWorkflowCard({
                             order={order}
                             item={item}
                             canManage={canManageProduction || canManageOrders}
-                            onDarkRow
                             onOpenSendToLabour={
                               isLanyard
                                 ? () =>
@@ -1301,7 +1301,7 @@ export function OrdersWorkflowCard({
                           )}
                         >
                           {!itemOffice.eligible ? (
-                            <span className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center text-xs font-semibold text-white/80">
+                            <span className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center text-xs font-semibold text-slate-500">
                               —
                             </span>
                           ) : itemOffice.left === 0 ? (
@@ -1415,8 +1415,8 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "h-7 gap-1 border-amber-200 bg-amber-400 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-amber-300"
-                                    : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", darkInactiveBtnClass)
+                                    ? "h-7 gap-1 border-amber-500 bg-amber-400 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-amber-300"
+                                    : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", lightInactiveBtnClass)
                                 }
                                 onClick={() =>
                                   setSendLabourTargetOrder({
@@ -1436,7 +1436,7 @@ export function OrdersWorkflowCard({
                               </Button>
                             )
                           ) : (
-                            <span className="text-xs font-semibold text-white/80">—</span>
+                            <span className="text-xs font-semibold text-slate-500">—</span>
                           )}
                         </TableCell>
 
@@ -1455,8 +1455,8 @@ export function OrdersWorkflowCard({
                             disabled={!isDispatchActive}
                             className={
                               isDispatchActive
-                                ? "h-7 gap-1 border border-white bg-white px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-sky-50"
-                                : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", darkInactiveBtnClass)
+                                ? "h-7 gap-1 border border-slate-900 bg-slate-900 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-semibold text-white hover:bg-slate-800"
+                                : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", lightInactiveBtnClass)
                             }
                             onClick={() =>
                               setDispatchTargetOrder({
@@ -1483,11 +1483,10 @@ export function OrdersWorkflowCard({
                             <OrderRemarksCell
                               order={order}
                               canEdit={canManageOrders}
-                              onDarkSurface
                               onSaved={invalidateOrderQueries}
                             />
                           ) : (
-                            <span className="text-[11px] text-white/60">—</span>
+                            <span className="text-[11px] text-slate-500">—</span>
                           )}
                         </TableCell>
 
@@ -1512,7 +1511,7 @@ export function OrdersWorkflowCard({
                             title={`View full details & specs for ${order.order_number}`}
                             aria-label={`View order details ${order.order_number}`}
                             data-testid={isFirstRow ? `view-order-btn-${order.order_number}` : undefined}
-                            className="h-7 gap-1 border-white/70 bg-white px-1.5 text-[11.5px] font-semibold text-slate-950 hover:bg-sky-50 2xl:px-2"
+                            className="h-7 gap-1 border-slate-400 bg-white px-1.5 text-[11.5px] font-semibold text-slate-900 hover:border-slate-500 hover:bg-slate-100 2xl:px-2"
                           >
                             <Eye className="h-3.5 w-3.5 shrink-0" />
                             <span className="hidden 2xl:inline">Details</span>
@@ -1539,7 +1538,7 @@ export function OrdersWorkflowCard({
                                 title={`Delete order ${order.order_number}`}
                                 aria-label={`Delete order ${order.order_number}`}
                                 data-testid={`delete-order-btn-${order.order_number}`}
-                                className="h-7 w-7 shrink-0 border-white/80 bg-white !p-0 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                className="h-7 w-7 shrink-0 border-red-300 bg-white !p-0 text-red-700 hover:border-red-400 hover:bg-red-50 hover:text-red-800"
                               >
                                 <Trash2 className="h-3.5 w-3.5 shrink-0" />
                               </Button>

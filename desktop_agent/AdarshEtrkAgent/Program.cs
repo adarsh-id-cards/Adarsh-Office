@@ -507,6 +507,38 @@ internal static class Program
                     lastLoopWallClock = DateTimeOffset.UtcNow;
                 }
 
+                // Respect Employee Tracking Hours (do not capture window titles or apps outside shift)
+                if (!IsWithinTrackingWindow(config, DateTime.Now))
+                {
+                    if ((DateTimeOffset.UtcNow - lastUpload).TotalSeconds >= 60)
+                    {
+                        var offPayload = new HeartbeatPayload
+                        {
+                            OsVersion = Environment.OSVersion.VersionString,
+                            AgentVersion = AgentVersion,
+                            MachineGuid = ReadMachineGuid(),
+                            IsOffShift = true,
+                            CurrentApp = "",
+                            CurrentWindowTitle = "",
+                            IsIdle = false,
+                            Samples = buffer.Count > 0 ? buffer.GetRange(0, Math.Min(buffer.Count, 400)) : [],
+                        };
+                        var (offResp, _) = await PostHeartbeatAsync(config, offPayload, ct);
+                        if (offResp is not null)
+                        {
+                            if (offPayload.Samples.Count > 0)
+                            {
+                                buffer.RemoveRange(0, offPayload.Samples.Count);
+                                SaveQueuedSamples(buffer);
+                            }
+                            ApplyServerSchedule(config, offResp);
+                        }
+                        lastUpload = DateTimeOffset.UtcNow;
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(10), ct);
+                    continue;
+                }
+
                 var sample = CaptureSample(config.PollIntervalSeconds, config.IdleThresholdSeconds);
                 buffer.Add(sample);
                 if (buffer.Count > 2500)
@@ -533,6 +565,7 @@ internal static class Program
                         OsVersion = Environment.OSVersion.VersionString,
                         AgentVersion = AgentVersion,
                         MachineGuid = ReadMachineGuid(),
+                        IsOffShift = false,
                         CurrentApp = latest.ProcessName,
                         CurrentWindowTitle = latest.WindowTitle,
                         IsIdle = latest.IsIdle,
@@ -546,19 +579,7 @@ internal static class Program
                         buffer.RemoveRange(0, batchCount);
                         SaveQueuedSamples(buffer);
                         lastUpload = now;
-
-                        if (response.IdleThresholdSeconds >= 30)
-                        {
-                            config.IdleThresholdSeconds = response.IdleThresholdSeconds;
-                        }
-                        if (response.PollIntervalSeconds >= 3)
-                        {
-                            config.PollIntervalSeconds = response.PollIntervalSeconds;
-                        }
-                        if (response.UploadIntervalSeconds >= 10)
-                        {
-                            config.UploadIntervalSeconds = response.UploadIntervalSeconds;
-                        }
+                        ApplyServerSchedule(config, response);
                     }
                     else
                     {
@@ -829,6 +850,53 @@ internal static class Program
             // never crash background loop on logging errors
         }
     }
+
+    private static bool IsWithinTrackingWindow(AgentConfig config, DateTime localNow)
+    {
+        if (!config.TrackOnlyShiftHours)
+        {
+            return true;
+        }
+        if (!TimeOnly.TryParse(config.ShiftStartTime, out var start))
+        {
+            start = new TimeOnly(10, 0);
+        }
+        if (!TimeOnly.TryParse(config.ShiftEndTime, out var end))
+        {
+            end = new TimeOnly(19, 0);
+        }
+        var cur = TimeOnly.FromDateTime(localNow);
+        if (start <= end)
+        {
+            return cur >= start && cur <= end;
+        }
+        return cur >= start || cur <= end;
+    }
+
+    private static void ApplyServerSchedule(AgentConfig config, HeartbeatResponse response)
+    {
+        if (response.IdleThresholdSeconds >= 30)
+        {
+            config.IdleThresholdSeconds = response.IdleThresholdSeconds;
+        }
+        if (response.PollIntervalSeconds >= 3)
+        {
+            config.PollIntervalSeconds = response.PollIntervalSeconds;
+        }
+        if (response.UploadIntervalSeconds >= 10)
+        {
+            config.UploadIntervalSeconds = response.UploadIntervalSeconds;
+        }
+        config.TrackOnlyShiftHours = response.TrackOnlyShiftHours;
+        if (!string.IsNullOrWhiteSpace(response.ShiftStartTime))
+        {
+            config.ShiftStartTime = response.ShiftStartTime.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(response.ShiftEndTime))
+        {
+            config.ShiftEndTime = response.ShiftEndTime.Trim();
+        }
+    }
 }
 
 internal sealed class AgentConfig
@@ -857,6 +925,15 @@ internal sealed class AgentConfig
     [JsonPropertyName("idle_threshold_seconds")]
     public int IdleThresholdSeconds { get; set; } = 300;
 
+    [JsonPropertyName("track_only_shift_hours")]
+    public bool TrackOnlyShiftHours { get; set; }
+
+    [JsonPropertyName("shift_start_time")]
+    public string ShiftStartTime { get; set; } = "10:00";
+
+    [JsonPropertyName("shift_end_time")]
+    public string ShiftEndTime { get; set; } = "19:00";
+
     [JsonPropertyName("software_scan_minutes")]
     public int SoftwareScanMinutes { get; set; } = 30;
 }
@@ -880,6 +957,9 @@ internal sealed class ActivitySamplePayload
 
     [JsonPropertyName("is_idle")]
     public bool IsIdle { get; set; }
+
+    [JsonPropertyName("is_off_shift")]
+    public bool IsOffShift { get; set; }
 
     [JsonPropertyName("idle_seconds")]
     public int IdleSeconds { get; set; }
@@ -905,6 +985,9 @@ internal sealed class HeartbeatPayload
     [JsonPropertyName("is_idle")]
     public bool IsIdle { get; set; }
 
+    [JsonPropertyName("is_off_shift")]
+    public bool IsOffShift { get; set; }
+
     [JsonPropertyName("installed_software")]
     public List<string>? InstalledSoftware { get; set; }
 
@@ -928,6 +1011,15 @@ internal sealed class HeartbeatResponse
 
     [JsonPropertyName("idle_threshold_seconds")]
     public int IdleThresholdSeconds { get; set; }
+
+    [JsonPropertyName("track_only_shift_hours")]
+    public bool TrackOnlyShiftHours { get; set; }
+
+    [JsonPropertyName("shift_start_time")]
+    public string ShiftStartTime { get; set; } = "10:00";
+
+    [JsonPropertyName("shift_end_time")]
+    public string ShiftEndTime { get; set; } = "19:00";
 
     [JsonPropertyName("poll_interval_seconds")]
     public int PollIntervalSeconds { get; set; }

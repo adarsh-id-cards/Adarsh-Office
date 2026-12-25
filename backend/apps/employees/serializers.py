@@ -51,6 +51,8 @@ class EmployeeDeviceSerializer(serializers.ModelSerializer):
 
 class EmployeeSerializer(serializers.ModelSerializer):
     user_username = serializers.CharField(source="user.username", read_only=True, default=None)
+    shift_start_time = serializers.TimeField(format="%H:%M", read_only=True)
+    shift_end_time = serializers.TimeField(format="%H:%M", read_only=True)
     devices_count = serializers.SerializerMethodField()
     live_status = serializers.SerializerMethodField()
     current_app = serializers.SerializerMethodField()
@@ -71,6 +73,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "work_shift_hours",
+            "track_only_shift_hours",
+            "shift_start_time",
+            "shift_end_time",
             "idle_threshold_seconds",
             "is_active",
             "is_archived",
@@ -170,6 +175,8 @@ class EmployeeWriteSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     employee_code = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    shift_start_time = serializers.TimeField(format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"], required=False)
+    shift_end_time = serializers.TimeField(format="%H:%M", input_formats=["%H:%M", "%H:%M:%S"], required=False)
 
     class Meta:
         model = Employee
@@ -182,6 +189,9 @@ class EmployeeWriteSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "work_shift_hours",
+            "track_only_shift_hours",
+            "shift_start_time",
+            "shift_end_time",
             "idle_threshold_seconds",
             "is_active",
             "is_archived",

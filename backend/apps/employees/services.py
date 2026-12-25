@@ -255,6 +255,8 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             rec_dt = timezone.make_aware(rec_dt, timezone.get_current_timezone())
 
         local_dt = timezone.localtime(rec_dt)
+        if not employee.is_within_tracking_window(local_dt):
+            continue
         w_date = local_dt.date()
         try:
             dur = int(raw.get("duration_seconds") or 5)
@@ -322,7 +324,17 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         device.installed_software = clean_sw
         update_fields.append("installed_software")
 
-    if latest_sample_dt is not None:
+    local_now = timezone.localtime(now)
+    is_off_shift_now = bool(payload.get("is_off_shift")) or (not employee.is_within_tracking_window(local_now))
+
+    if is_off_shift_now:
+        start_s = employee.shift_start_time.strftime("%H:%M") if employee.shift_start_time else "10:00"
+        end_s = employee.shift_end_time.strftime("%H:%M") if employee.shift_end_time else "19:00"
+        device.current_app = ""
+        device.current_window_title = f"Tracking paused outside shift ({start_s}–{end_s})"
+        device.current_status = EmployeeDevice.LiveStatus.OFF_SHIFT
+        update_fields.extend(["current_app", "current_window_title"])
+    elif latest_sample_dt is not None:
         device.current_app = latest_app[:150]
         device.current_window_title = latest_title[:255]
         device.current_status = EmployeeDevice.LiveStatus.IDLE if latest_idle else EmployeeDevice.LiveStatus.ACTIVE
@@ -343,6 +355,9 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         "employee_code": employee.employee_code,
         "employee_name": employee.full_name,
         "idle_threshold_seconds": int(employee.idle_threshold_seconds or 300),
+        "track_only_shift_hours": bool(employee.track_only_shift_hours),
+        "shift_start_time": employee.shift_start_time.strftime("%H:%M") if employee.shift_start_time else "10:00",
+        "shift_end_time": employee.shift_end_time.strftime("%H:%M") if employee.shift_end_time else "19:00",
         "poll_interval_seconds": 5,
         "upload_interval_seconds": 30,
         "server_time": now.isoformat(),
@@ -404,6 +419,9 @@ def build_windows_installer_zip(
         "poll_interval_seconds": 5,
         "upload_interval_seconds": 30,
         "idle_threshold_seconds": int(device.employee.idle_threshold_seconds or 300),
+        "track_only_shift_hours": bool(device.employee.track_only_shift_hours),
+        "shift_start_time": device.employee.shift_start_time.strftime("%H:%M") if device.employee.shift_start_time else "10:00",
+        "shift_end_time": device.employee.shift_end_time.strftime("%H:%M") if device.employee.shift_end_time else "19:00",
         "software_scan_minutes": 30,
     }
     install_bat = "\r\n".join([

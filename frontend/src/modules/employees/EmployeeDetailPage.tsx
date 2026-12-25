@@ -74,6 +74,11 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [enrolledBundleInfo, setEnrolledBundleInfo] = React.useState<DeviceEnrollmentResponse | null>(null);
   const [downloadingDeviceId, setDownloadingDeviceId] = React.useState<string | null>(null);
   const [softwareModalDevice, setSoftwareModalDevice] = React.useState<EmployeeDeviceDto | null>(null);
+  const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  const [schedOnlyShift, setSchedOnlyShift] = React.useState(false);
+  const [schedStart, setSchedStart] = React.useState("10:00");
+  const [schedEnd, setSchedEnd] = React.useState("19:00");
+  const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
 
   const reportQuery = useQuery({
     queryKey: ["employees", "report", employeeId, selectedDate],
@@ -84,6 +89,34 @@ export function EmployeeDetailPage(): React.ReactElement {
       }),
     enabled: Boolean(employeeId),
     refetchInterval: 20_000,
+  });
+
+  const scheduleMutation = useMutation({
+    mutationFn: () =>
+      employeeService.updateEmployee(employeeId!, {
+        track_only_shift_hours: schedOnlyShift,
+        shift_start_time: schedStart || "10:00",
+        shift_end_time: schedEnd || "19:00",
+        work_shift_hours: schedGoalHours || "8.00",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      setScheduleOpen(false);
+      addToast({
+        title: "Tracking Hours Updated",
+        description: schedOnlyShift
+          ? `Agent will only track between ${schedStart} and ${schedEnd} (syncs within 60s).`
+          : "Employee tracking enabled for all active hours.",
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      addToast({
+        title: "Update Failed",
+        description: err instanceof ApiClientError ? err.message : "Could not save schedule.",
+        variant: "error",
+      });
+    },
   });
 
   const enrollMutation = useMutation({
@@ -188,7 +221,7 @@ export function EmployeeDetailPage(): React.ReactElement {
       <PageHeader
         backLink={{ to: "/employees", label: "Back to Employees" }}
         title={`${employee.full_name} (${employee.employee_code})`}
-        subtitle={`${employee.department} · ${employee.designation} · Shift Goal: ${employee.work_shift_hours}h · Idle Cutoff: ${Math.round(employee.idle_threshold_seconds / 60)}m`}
+        subtitle={`${employee.department} · ${employee.designation} · ${employee.track_only_shift_hours ? `Tracking Window: ${employee.shift_start_time}–${employee.shift_end_time}` : "Tracking: All Hours"} · Goal: ${employee.work_shift_hours}h`}
         badge={
           <Badge
             variant={
@@ -196,7 +229,9 @@ export function EmployeeDetailPage(): React.ReactElement {
                 ? "success"
                 : employee.live_status === "idle"
                   ? "warning"
-                  : "neutral"
+                  : employee.live_status === "off_shift"
+                    ? "default"
+                    : "neutral"
             }
             dot
           >
@@ -204,7 +239,9 @@ export function EmployeeDetailPage(): React.ReactElement {
               ? "Active Now"
               : employee.live_status === "idle"
                 ? "Idle"
-                : "Offline"}
+                : employee.live_status === "off_shift"
+                  ? "Off Shift"
+                  : "Offline"}
           </Badge>
         }
         actions={
@@ -230,17 +267,34 @@ export function EmployeeDetailPage(): React.ReactElement {
               Refresh
             </Button>
             {canManage ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setEnrolledBundleInfo(null);
-                  setEnrollOpen(true);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Enroll Windows PC
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSchedOnlyShift(Boolean(employee.track_only_shift_hours));
+                    setSchedStart(employee.shift_start_time || "10:00");
+                    setSchedEnd(employee.shift_end_time || "19:00");
+                    setSchedGoalHours(employee.work_shift_hours || "8.00");
+                    setScheduleOpen(true);
+                  }}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Tracking Hours
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setEnrolledBundleInfo(null);
+                    setEnrollOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Enroll Windows PC
+                </Button>
+              </>
             ) : null}
           </div>
         }
@@ -361,11 +415,13 @@ export function EmployeeDetailPage(): React.ReactElement {
                             ? "success"
                             : dev.live_status === "idle"
                               ? "warning"
-                              : "neutral"
+                              : dev.live_status === "off_shift"
+                                ? "default"
+                                : "neutral"
                         }
                         dot
                       >
-                        {dev.live_status}
+                        {dev.live_status === "off_shift" ? "off shift" : dev.live_status}
                       </Badge>
                     </TableCell>
                     <TableCell className="max-w-[200px] truncate text-xs text-slate-700">
@@ -678,6 +734,76 @@ export function EmployeeDetailPage(): React.ReactElement {
             </div>
           </div>
         )}
+      </Dialog>
+
+      {/* Tracking Hours Dialog */}
+      <Dialog
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        title="Tracking Hours Schedule"
+        description="When enabled, the background Windows agent stops capturing activity outside these hours."
+        size="md"
+      >
+        <div className="space-y-3.5">
+          <label className="flex cursor-pointer items-center justify-between rounded-[3px] border border-slate-300 bg-slate-50 px-3 py-2.5">
+            <div>
+              <div className="text-xs font-medium text-slate-900">Track Only During Work Hours</div>
+              <div className="text-[11px] text-slate-500">Automatically pauses capture outside shift times.</div>
+            </div>
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded-[2px] border-slate-300 accent-red-600"
+              checked={schedOnlyShift}
+              onChange={(e) => setSchedOnlyShift(e.target.checked)}
+            />
+          </label>
+
+          {schedOnlyShift ? (
+            <div className="grid grid-cols-2 gap-3">
+              <FormField id="sched-start" label="Shift Start Time">
+                <Input
+                  id="sched-start"
+                  type="time"
+                  value={schedStart}
+                  onChange={(e) => setSchedStart(e.target.value)}
+                />
+              </FormField>
+              <FormField id="sched-end" label="Shift End Time">
+                <Input
+                  id="sched-end"
+                  type="time"
+                  value={schedEnd}
+                  onChange={(e) => setSchedEnd(e.target.value)}
+                />
+              </FormField>
+            </div>
+          ) : null}
+
+          <FormField id="sched-goal" label="Daily Productive Goal (Hours)">
+            <Input
+              id="sched-goal"
+              type="number"
+              step="0.5"
+              min="1"
+              max="16"
+              value={schedGoalHours}
+              onChange={(e) => setSchedGoalHours(e.target.value)}
+            />
+          </FormField>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" onClick={() => setScheduleOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => scheduleMutation.mutate()}
+              disabled={scheduleMutation.isPending}
+            >
+              {scheduleMutation.isPending ? "Saving..." : "Save Schedule"}
+            </Button>
+          </div>
+        </div>
       </Dialog>
 
       {/* Installed Software Dialog */}

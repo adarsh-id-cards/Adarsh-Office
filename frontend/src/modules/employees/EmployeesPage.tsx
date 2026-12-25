@@ -56,15 +56,17 @@ export function formatDurationSeconds(seconds: number): string {
   return `${mins}m`;
 }
 
-function statusBadgeVariant(status: EmployeeDto["live_status"]): "success" | "warning" | "neutral" {
+function statusBadgeVariant(status: EmployeeDto["live_status"]): "success" | "warning" | "neutral" | "default" {
   if (status === "active") return "success";
   if (status === "idle") return "warning";
+  if (status === "off_shift") return "default";
   return "neutral";
 }
 
 function statusLabel(status: EmployeeDto["live_status"]): string {
   if (status === "active") return "Active Now";
   if (status === "idle") return "Idle";
+  if (status === "off_shift") return "Off Shift";
   return "Offline";
 }
 
@@ -93,6 +95,9 @@ export function EmployeesPage(): React.ReactElement {
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [workShiftHours, setWorkShiftHours] = React.useState("8.00");
+  const [trackOnlyShiftHours, setTrackOnlyShiftHours] = React.useState(false);
+  const [shiftStartTime, setShiftStartTime] = React.useState("10:00");
+  const [shiftEndTime, setShiftEndTime] = React.useState("19:00");
   const [idleThresholdMin, setIdleThresholdMin] = React.useState("5");
   const [initialDeviceName, setInitialDeviceName] = React.useState("");
   const [empFormError, setEmpFormError] = React.useState<string | null>(null);
@@ -153,6 +158,9 @@ export function EmployeesPage(): React.ReactElement {
     setEmail("");
     setPhone("");
     setWorkShiftHours("8.00");
+    setTrackOnlyShiftHours(false);
+    setShiftStartTime("10:00");
+    setShiftEndTime("19:00");
     setIdleThresholdMin("5");
     setInitialDeviceName("");
     setEmpFormError(null);
@@ -172,6 +180,9 @@ export function EmployeesPage(): React.ReactElement {
     setEmail(emp.email || "");
     setPhone(emp.phone || "");
     setWorkShiftHours(emp.work_shift_hours || "8.00");
+    setTrackOnlyShiftHours(Boolean(emp.track_only_shift_hours));
+    setShiftStartTime(emp.shift_start_time || "10:00");
+    setShiftEndTime(emp.shift_end_time || "19:00");
     setIdleThresholdMin(String(Math.max(1, Math.round((emp.idle_threshold_seconds || 300) / 60))));
     setInitialDeviceName("");
     setEmpFormError(null);
@@ -190,6 +201,9 @@ export function EmployeesPage(): React.ReactElement {
           email: email.trim(),
           phone: phone.trim(),
           work_shift_hours: workShiftHours,
+          track_only_shift_hours: trackOnlyShiftHours,
+          shift_start_time: shiftStartTime || "10:00",
+          shift_end_time: shiftEndTime || "19:00",
           idle_threshold_seconds: idleSeconds,
         });
       }
@@ -201,6 +215,9 @@ export function EmployeesPage(): React.ReactElement {
         email: email.trim(),
         phone: phone.trim(),
         work_shift_hours: workShiftHours,
+        track_only_shift_hours: trackOnlyShiftHours,
+        shift_start_time: shiftStartTime || "10:00",
+        shift_end_time: shiftEndTime || "19:00",
         idle_threshold_seconds: idleSeconds,
         initial_device_name: initialDeviceName.trim() || undefined,
       });
@@ -517,7 +534,7 @@ export function EmployeesPage(): React.ReactElement {
                         <TableCell>
                           <div className="text-sm font-medium text-slate-900">{emp.full_name}</div>
                           <div className="text-[11px] text-slate-500">
-                            {emp.department} · {emp.designation}
+                            {emp.department} · {emp.track_only_shift_hours ? `${emp.shift_start_time}–${emp.shift_end_time}` : "All hours"}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -711,6 +728,44 @@ export function EmployeesPage(): React.ReactElement {
                 onChange={(e) => setIdleThresholdMin(e.target.value)}
               />
             </FormField>
+          </div>
+
+          <div className="rounded-[3px] border border-slate-300 bg-slate-50 p-3 space-y-2.5">
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-medium text-slate-800">Track Only During Work Hours</div>
+                <div className="text-[11px] text-slate-500">
+                  Pause tracking &amp; window capture outside this employee&apos;s shift schedule.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded-[2px] border-slate-300 accent-red-600"
+                checked={trackOnlyShiftHours}
+                onChange={(e) => setTrackOnlyShiftHours(e.target.checked)}
+              />
+            </label>
+
+            {trackOnlyShiftHours ? (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <FormField id="emp-start-time" label="Start Time">
+                  <Input
+                    id="emp-start-time"
+                    type="time"
+                    value={shiftStartTime}
+                    onChange={(e) => setShiftStartTime(e.target.value)}
+                  />
+                </FormField>
+                <FormField id="emp-end-time" label="End Time">
+                  <Input
+                    id="emp-end-time"
+                    type="time"
+                    value={shiftEndTime}
+                    onChange={(e) => setShiftEndTime(e.target.value)}
+                  />
+                </FormField>
+              </div>
+            ) : null}
           </div>
 
           {!editingEmployee ? (

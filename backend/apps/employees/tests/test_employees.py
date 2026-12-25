@@ -219,3 +219,56 @@ class EmployeeEtrkTests(APITestCase):
             HTTP_X_ETRK_TOKEN=new_raw,
         )
         self.assertEqual(good_hb.status_code, status.HTTP_200_OK)
+
+    def test_shift_window_filters_out_of_hours_samples(self):
+        from datetime import time
+
+        emp = Employee.objects.create(
+            employee_code="EMP-03",
+            full_name="Kamal Verma",
+            track_only_shift_hours=True,
+            shift_start_time=time(10, 0),
+            shift_end_time=time(18, 0),
+        )
+        raw, prefix, tok_hash = generate_device_token()
+        dev = EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="Office-PC-3",
+            token_hash=tok_hash,
+            token_prefix=prefix,
+        )
+        now = timezone.localtime(timezone.now())
+        in_shift = now.replace(hour=12, minute=0, second=0, microsecond=0)
+        off_shift = now.replace(hour=22, minute=30, second=0, microsecond=0)
+
+        self.client.force_authenticate(None)
+        resp = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {
+                "is_off_shift": True,
+                "samples": [
+                    {
+                        "recorded_at": in_shift.isoformat(),
+                        "duration_seconds": 180,
+                        "process_name": "coreldrw.exe",
+                        "window_title": "Design.cdr",
+                    },
+                    {
+                        "recorded_at": off_shift.isoformat(),
+                        "duration_seconds": 180,
+                        "process_name": "chrome.exe",
+                        "window_title": "After hours browsing",
+                    },
+                ],
+            },
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["ingested_samples"], 1)
+        self.assertTrue(resp.data["track_only_shift_hours"])
+        self.assertEqual(resp.data["shift_start_time"], "10:00")
+        self.assertEqual(resp.data["shift_end_time"], "18:00")
+
+        dev.refresh_from_db()
+        self.assertEqual(dev.current_status, EmployeeDevice.LiveStatus.OFF_SHIFT)

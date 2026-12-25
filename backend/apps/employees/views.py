@@ -113,6 +113,7 @@ class EmployeeListCreateView(APIView):
 
         active_count = sum(1 for r in rows if r["live_status"] == "active")
         idle_count = sum(1 for r in rows if r["live_status"] == "idle")
+        off_shift_count = sum(1 for r in rows if r["live_status"] == "off_shift")
         offline_count = sum(1 for r in rows if r["live_status"] == "offline")
         total_prod_s = sum(r["today_summary"]["productive_seconds"] for r in rows)
         total_active_s = sum(r["today_summary"]["total_active_seconds"] for r in rows)
@@ -125,6 +126,7 @@ class EmployeeListCreateView(APIView):
                 "team_stats": {
                     "active_count": active_count,
                     "idle_count": idle_count,
+                    "off_shift_count": off_shift_count,
                     "offline_count": offline_count,
                     "total_productive_hours": round(total_prod_s / 3600.0, 2),
                     "avg_productive_hours": round((total_prod_s / 3600.0) / max(len(rows), 1), 2),
@@ -370,6 +372,9 @@ class EmployeeDeviceCreateView(APIView):
                     "poll_interval_seconds": 5,
                     "upload_interval_seconds": 30,
                     "idle_threshold_seconds": int(employee.idle_threshold_seconds or 300),
+                    "track_only_shift_hours": bool(employee.track_only_shift_hours),
+                    "shift_start_time": employee.shift_start_time.strftime("%H:%M") if employee.shift_start_time else "10:00",
+                    "shift_end_time": employee.shift_end_time.strftime("%H:%M") if employee.shift_end_time else "19:00",
                 },
             },
             status=status.HTTP_201_CREATED,

@@ -1,4 +1,4 @@
-export type EmployeeLiveStatus = "active" | "idle" | "offline";
+export type EmployeeLiveStatus = "active" | "idle" | "off_shift" | "offline";
 
 export type ActivityCategory = "productive" | "neutral" | "unproductive" | "idle";
 
@@ -45,6 +45,9 @@ export interface EmployeeDto {
   email: string;
   phone: string;
   work_shift_hours: string;
+  track_only_shift_hours: boolean;
+  shift_start_time: string;
+  shift_end_time: string;
   idle_threshold_seconds: number;
   is_active: boolean;
   is_archived: boolean;
@@ -63,6 +66,7 @@ export interface EmployeeDto {
 export interface EmployeeTeamStats {
   active_count: number;
   idle_count: number;
+  off_shift_count?: number;
   offline_count: number;
   total_productive_hours: number;
   avg_productive_hours: number;
@@ -147,6 +151,9 @@ export interface EmployeeWritePayload {
   email?: string;
   phone?: string;
   work_shift_hours?: string;
+  track_only_shift_hours?: boolean;
+  shift_start_time?: string;
+  shift_end_time?: string;
   idle_threshold_seconds?: number;
   is_active?: boolean;
   notes?: string;

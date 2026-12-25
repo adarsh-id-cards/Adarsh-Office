@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import secrets
+from datetime import datetime, time
 from decimal import Decimal
 
 from django.conf import settings
@@ -122,6 +123,18 @@ class Employee(TimeStampedUUIDModel, ArchivableModel):
         default=Decimal("8.00"),
         help_text="Expected daily productive target hours.",
     )
+    track_only_shift_hours = models.BooleanField(
+        default=False,
+        help_text="When enabled, only capture & track employee activity between shift_start_time and shift_end_time.",
+    )
+    shift_start_time = models.TimeField(
+        default=time(10, 0),
+        help_text="Daily tracking start time (local time).",
+    )
+    shift_end_time = models.TimeField(
+        default=time(19, 0),
+        help_text="Daily tracking end time (local time).",
+    )
     idle_threshold_seconds = models.PositiveIntegerField(
         default=300,
         help_text="Seconds without keyboard/mouse input before marking time as idle (default 300s / 5m).",
@@ -151,6 +164,18 @@ class Employee(TimeStampedUUIDModel, ArchivableModel):
     def __str__(self) -> str:
         return f"{self.full_name} ({self.employee_code})"
 
+    def is_within_tracking_window(self, local_dt: datetime) -> bool:
+        """Return True if employee tracking is allowed at the given local datetime."""
+        if not self.track_only_shift_hours:
+            return True
+        start = self.shift_start_time or time(10, 0)
+        end = self.shift_end_time or time(19, 0)
+        cur = local_dt.time().replace(tzinfo=None)
+        if start <= end:
+            return start <= cur <= end
+        # Support overnight shift window (e.g. 22:00 -> 06:00)
+        return cur >= start or cur <= end
+
     def clean(self) -> None:
         super().clean()
         self.full_name = collapse_whitespace(self.full_name)
@@ -178,6 +203,7 @@ class EmployeeDevice(TimeStampedUUIDModel):
     class LiveStatus(models.TextChoices):
         ACTIVE = "active", "Active"
         IDLE = "idle", "Idle"
+        OFF_SHIFT = "off_shift", "Off Shift"
         OFFLINE = "offline", "Offline"
 
     employee = models.ForeignKey(

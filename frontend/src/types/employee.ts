@@ -1,0 +1,161 @@
+export type EmployeeLiveStatus = "active" | "idle" | "offline";
+
+export type ActivityCategory = "productive" | "neutral" | "unproductive" | "idle";
+
+export interface EmployeeDailySummaryDto {
+  productive_seconds: number;
+  neutral_seconds: number;
+  unproductive_seconds: number;
+  idle_seconds: number;
+  total_active_seconds: number;
+  total_tracked_seconds: number;
+  productive_hours: number;
+  total_hours: number;
+  productivity_score: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+}
+
+export interface EmployeeDeviceDto {
+  id: string;
+  device_name: string;
+  machine_guid: string;
+  os_version: string;
+  agent_version: string;
+  token_prefix: string;
+  is_active: boolean;
+  last_seen_at: string | null;
+  last_ip: string | null;
+  current_app: string;
+  current_window_title: string;
+  current_status: EmployeeLiveStatus;
+  live_status: EmployeeLiveStatus;
+  installed_software: string[];
+  created_at: string;
+}
+
+export interface EmployeeDto {
+  id: string;
+  user: string | null;
+  user_username: string | null;
+  employee_code: string;
+  full_name: string;
+  department: string;
+  designation: string;
+  email: string;
+  phone: string;
+  work_shift_hours: string;
+  idle_threshold_seconds: number;
+  is_active: boolean;
+  is_archived: boolean;
+  notes: string;
+  devices_count: number;
+  live_status: EmployeeLiveStatus;
+  current_app: string;
+  current_window_title: string;
+  last_seen_at: string | null;
+  today_summary: EmployeeDailySummaryDto;
+  devices?: EmployeeDeviceDto[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmployeeTeamStats {
+  active_count: number;
+  idle_count: number;
+  offline_count: number;
+  total_productive_hours: number;
+  avg_productive_hours: number;
+  team_productivity_score: number;
+}
+
+export interface EmployeeListResponse {
+  date: string;
+  count: number;
+  agent_exe_available: boolean;
+  team_stats: EmployeeTeamStats;
+  results: EmployeeDto[];
+}
+
+export interface EmployeeHourlyBucket {
+  hour: number;
+  productive_seconds: number;
+  neutral_seconds: number;
+  unproductive_seconds: number;
+  idle_seconds: number;
+}
+
+export interface EmployeeTopApp {
+  app: string;
+  category: ActivityCategory;
+  seconds: number;
+  minutes: number;
+  share_percent: number;
+}
+
+export interface EmployeeTrendPoint {
+  date: string;
+  productive_hours: number;
+  neutral_hours: number;
+  unproductive_hours: number;
+  idle_hours: number;
+  productivity_score: number;
+}
+
+export interface ActivitySampleDto {
+  id: string;
+  recorded_at: string;
+  work_date: string;
+  duration_seconds: number;
+  process_name: string;
+  window_title: string;
+  app_or_domain: string;
+  category: ActivityCategory;
+  matched_rule_label: string;
+  is_idle: boolean;
+  idle_seconds: number;
+  device_name: string;
+}
+
+export interface EmployeeReportResponse {
+  date: string;
+  employee: EmployeeDto;
+  devices: EmployeeDeviceDto[];
+  hourly_breakdown: EmployeeHourlyBucket[];
+  top_apps: EmployeeTopApp[];
+  trend: EmployeeTrendPoint[];
+  recent_samples: ActivitySampleDto[];
+}
+
+export interface ProductivityRuleDto {
+  id: string;
+  label: string;
+  pattern: string;
+  match_field: "both" | "process_name" | "window_title";
+  category: "productive" | "neutral" | "unproductive";
+  priority: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface EmployeeWritePayload {
+  user?: string | null;
+  employee_code?: string;
+  full_name: string;
+  department?: string;
+  designation?: string;
+  email?: string;
+  phone?: string;
+  work_shift_hours?: string;
+  idle_threshold_seconds?: number;
+  is_active?: boolean;
+  notes?: string;
+  initial_device_name?: string;
+}
+
+export interface DeviceEnrollmentResponse {
+  device: EmployeeDeviceDto;
+  raw_token: string;
+  server_url: string;
+  config_json: Record<string, unknown>;
+}

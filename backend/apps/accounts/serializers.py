@@ -34,6 +34,7 @@ class UserSerializer(serializers.ModelSerializer):
             "can_manage_labour",
             "can_manage_clients",
             "can_manage_items",
+            "can_manage_employees",
             "allowed_item_categories",
             "permissions",
             "last_login",
@@ -89,6 +90,12 @@ class UserSerializer(serializers.ModelSerializer):
                     effective.add("catalog.manage")
                 else:
                     effective.discard("catalog.manage")
+                if obj.can_manage_employees:
+                    effective.add("employees.view")
+                    effective.add("employees.manage")
+                else:
+                    effective.discard("employees.view")
+                    effective.discard("employees.manage")
             return sorted(effective)
         return obj.get_effective_permissions()
 
@@ -114,6 +121,7 @@ class CreateUserSerializer(serializers.Serializer):
     can_manage_labour = serializers.BooleanField(required=False, default=True)
     can_manage_clients = serializers.BooleanField(required=False, default=True)
     can_manage_items = serializers.BooleanField(required=False, default=True)
+    can_manage_employees = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict) -> dict:
         role = attrs.get("role", UserRole.OFFICE_WORKER)
@@ -127,6 +135,7 @@ class CreateUserSerializer(serializers.Serializer):
                 "can_manage_labour",
                 "can_manage_clients",
                 "can_manage_items",
+                "can_manage_employees",
             ):
                 attrs[field] = True
         elif role == UserRole.OFFICE_WORKER:
@@ -172,6 +181,7 @@ class CreateUserSerializer(serializers.Serializer):
             can_manage_labour=bool(validated_data.get("can_manage_labour", True)),
             can_manage_clients=bool(validated_data.get("can_manage_clients", True)),
             can_manage_items=bool(validated_data.get("can_manage_items", True)),
+            can_manage_employees=bool(validated_data.get("can_manage_employees", False)),
         )
 
 
@@ -190,6 +200,7 @@ class UpdateUserSerializer(serializers.Serializer):
     can_manage_labour = serializers.BooleanField(required=False)
     can_manage_clients = serializers.BooleanField(required=False)
     can_manage_items = serializers.BooleanField(required=False)
+    can_manage_employees = serializers.BooleanField(required=False)
 
     PERM_FIELDS = (
         "can_access_id_card",
@@ -200,6 +211,7 @@ class UpdateUserSerializer(serializers.Serializer):
         "can_manage_labour",
         "can_manage_clients",
         "can_manage_items",
+        "can_manage_employees",
     )
 
     def validate_email(self, value: str) -> str:

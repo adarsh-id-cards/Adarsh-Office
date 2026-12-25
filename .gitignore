@@ -48,3 +48,7 @@ frontend/.env
 *.swo
 .DS_Store
 Thumbs.db
+
+# .NET desktop agent intermediate build folders
+desktop_agent/AdarshEtrkAgent/bin/
+desktop_agent/AdarshEtrkAgent/obj/

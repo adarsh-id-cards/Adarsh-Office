@@ -44,7 +44,8 @@ type PermKey =
   | "can_dispatch_orders"
   | "can_manage_labour"
   | "can_manage_clients"
-  | "can_manage_items";
+  | "can_manage_items"
+  | "can_manage_employees";
 
 type PermState = Record<PermKey, boolean>;
 
@@ -57,6 +58,7 @@ const DEFAULT_MANAGER_PERMS: PermState = {
   can_manage_labour: true,
   can_manage_clients: true,
   can_manage_items: true,
+  can_manage_employees: false,
 };
 
 const ALL_TRUE_PERMS: PermState = {
@@ -68,6 +70,7 @@ const ALL_TRUE_PERMS: PermState = {
   can_manage_labour: true,
   can_manage_clients: true,
   can_manage_items: true,
+  can_manage_employees: true,
 };
 
 const PERMISSION_CATEGORIES: Array<{
@@ -103,6 +106,7 @@ const PERMISSION_CATEGORIES: Array<{
       { key: "can_manage_labour", label: "Labour Access" },
       { key: "can_manage_clients", label: "Manage Clients" },
       { key: "can_manage_items", label: "Manage Items Catalog" },
+      { key: "can_manage_employees", label: "Employee eTRK Tracking" },
     ],
   },
 ];
@@ -213,6 +217,7 @@ export function UsersPage(): React.ReactElement {
       can_manage_labour: account.can_manage_labour ?? true,
       can_manage_clients: account.can_manage_clients ?? true,
       can_manage_items: account.can_manage_items ?? true,
+      can_manage_employees: account.can_manage_employees ?? false,
     });
     setFormError(null);
     setIsDrawerOpen(true);

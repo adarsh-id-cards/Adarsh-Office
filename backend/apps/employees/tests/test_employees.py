@@ -1,0 +1,221 @@
+"""Unit & API tests for Pro Office Employee eTRK integration."""
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from apps.employees.models import (
+    ActivitySample,
+    Employee,
+    EmployeeDailySummary,
+    EmployeeDevice,
+    ProductivityRule,
+    generate_device_token,
+    hash_device_token,
+)
+
+User = get_user_model()
+
+
+class EmployeeEtrkTests(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="owner1",
+            email="owner1@adarshbhopal.in",
+            password="Password@123",
+            role="owner_admin",
+            full_name="Owner Admin",
+            is_active=True,
+        )
+        self.manager_no_emp = User.objects.create_user(
+            username="mgr_no_emp",
+            email="mgr1@adarshbhopal.in",
+            password="Password@123",
+            role="office_worker",
+            full_name="Restricted Manager",
+            can_manage_employees=False,
+            is_active=True,
+        )
+        self.manager_emp = User.objects.create_user(
+            username="mgr_emp",
+            email="mgr2@adarshbhopal.in",
+            password="Password@123",
+            role="office_worker",
+            full_name="HR Manager",
+            can_manage_employees=True,
+            is_active=True,
+        )
+
+    def test_permissions_enforce_employee_access(self):
+        self.client.force_authenticate(self.manager_no_emp)
+        resp = self.client.get("/api/v1/employees/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(self.manager_emp)
+        resp = self.client.get("/api/v1/employees/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_create_employee_enroll_device_and_ingest_heartbeat(self):
+        self.client.force_authenticate(self.admin)
+
+        create_resp = self.client.post(
+            "/api/v1/employees/",
+            {
+                "employee_code": "EMP-01",
+                "full_name": "Rohan Sharma",
+                "department": "Design",
+                "designation": "CorelDRAW Designer",
+                "email": "rohan@adarshbhopal.in",
+                "phone": "9999988888",
+                "work_shift_hours": "8.00",
+                "idle_threshold_seconds": 300,
+                "initial_device_name": "Design-PC-1",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        employee_id = create_resp.data["employee"]["id"]
+        raw_token = create_resp.data["enrollment"]["raw_token"]
+        device_id = create_resp.data["enrollment"]["device"]["id"]
+        self.assertTrue(raw_token.startswith("etrk_"))
+
+        # Test installer bundle ZIP contains config + bat scripts (+ EXE when built)
+        zip_resp = self.client.post(f"/api/v1/employees/devices/{device_id}/installer-bundle/")
+        self.assertEqual(zip_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(zip_resp["Content-Type"], "application/zip")
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+            names = zf.namelist()
+            self.assertIn("AdarshEtrkAgent.exe", names)
+            self.assertIn("etrk-config.json", names)
+            self.assertIn("Install-Adarsh-Tracker.bat", names)
+            self.assertIn("Uninstall-Adarsh-Tracker.bat", names)
+            self.assertIn("README.txt", names)
+            zip_cfg = json.loads(zf.read("etrk-config.json").decode("utf-8"))
+            bundle_token = zip_cfg["device_token"]
+            self.assertTrue(bundle_token.startswith("etrk_"))
+
+        # Agent heartbeat upload without session auth — uses X-Etrk-Token from etrk-config.json
+        self.client.force_authenticate(None)
+        now = timezone.now()
+        hb_resp = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {
+                "os_version": "Windows 11",
+                "agent_version": "1.0.0-etrk",
+                "machine_guid": "MACHINE-GUID-001",
+                "installed_software": ["CorelDRAW Graphics Suite 2024", "Google Chrome"],
+                "samples": [
+                    {
+                        "recorded_at": (now - timedelta(seconds=20)).isoformat(),
+                        "duration_seconds": 300,
+                        "process_name": "coreldrw.exe",
+                        "window_title": "ID-Card-Batch.cdr - CorelDRAW",
+                        "is_idle": False,
+                        "idle_seconds": 0,
+                    },
+                    {
+                        "recorded_at": (now - timedelta(seconds=10)).isoformat(),
+                        "duration_seconds": 120,
+                        "process_name": "chrome.exe",
+                        "window_title": "YouTube - Music Video - Google Chrome",
+                        "is_idle": False,
+                        "idle_seconds": 0,
+                    },
+                    {
+                        "recorded_at": now.isoformat(),
+                        "duration_seconds": 60,
+                        "process_name": "idle",
+                        "window_title": "Idle / Away from keyboard",
+                        "is_idle": True,
+                        "idle_seconds": 350,
+                    },
+                ],
+            },
+            format="json",
+            HTTP_X_ETRK_TOKEN=bundle_token,
+        )
+        self.assertEqual(hb_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(hb_resp.data["ingested_samples"], 3)
+
+        emp = Employee.objects.get(id=employee_id)
+        dev = EmployeeDevice.objects.get(id=device_id)
+        self.assertEqual(dev.machine_guid, "MACHINE-GUID-001")
+        self.assertEqual(dev.installed_software, ["CorelDRAW Graphics Suite 2024", "Google Chrome"])
+
+        local_day = timezone.localdate(now)
+        summary = EmployeeDailySummary.objects.get(employee=emp, work_date=local_day)
+        self.assertEqual(summary.productive_seconds, 300)
+        self.assertEqual(summary.unproductive_seconds, 120)
+        self.assertEqual(summary.idle_seconds, 60)
+        self.assertEqual(summary.total_tracked_seconds, 480)
+        self.assertEqual(summary.total_active_seconds, 420)
+        # 300 / 420 = 71.4%
+        self.assertAlmostEqual(summary.productivity_score, 71.4, places=1)
+
+        # Verify employee detailed report & custom rule recalculation
+        self.client.force_authenticate(self.admin)
+        rep_resp = self.client.get(f"/api/v1/employees/{employee_id}/report/?date={local_day.isoformat()}&days=7")
+        self.assertEqual(rep_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(rep_resp.data["top_apps"]), 2)
+        self.assertTrue(len(rep_resp.data["recent_samples"]) >= 3)
+
+        # Add custom productive rule matching YouTube for tutorial review & recalculate
+        rule_resp = self.client.post(
+            "/api/v1/employees/rules/",
+            {
+                "label": "Music Tutorial",
+                "pattern": "music video",
+                "match_field": "window_title",
+                "category": "productive",
+                "priority": 1,
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(rule_resp.status_code, status.HTTP_201_CREATED)
+        recalc_resp = self.client.post("/api/v1/employees/rules/recalculate/", {"days": 7}, format="json")
+        self.assertEqual(recalc_resp.status_code, status.HTTP_200_OK)
+
+        summary.refresh_from_db()
+        self.assertEqual(summary.productive_seconds, 420)
+        self.assertEqual(summary.unproductive_seconds, 0)
+
+    def test_token_rotation_invalidates_old_token(self):
+        emp = Employee.objects.create(employee_code="EMP-02", full_name="Priya Verma")
+        old_raw, old_hash, old_prefix = generate_device_token()
+        dev = EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="Office-Desk-2",
+            token_hash=old_hash,
+            token_prefix=old_prefix,
+        )
+        self.client.force_authenticate(self.admin)
+        rot_resp = self.client.post(f"/api/v1/employees/devices/{dev.id}/rotate-token/")
+        self.assertEqual(rot_resp.status_code, status.HTTP_200_OK)
+        new_raw = rot_resp.data["raw_token"]
+        self.assertNotEqual(new_raw, old_raw)
+
+        self.client.force_authenticate(None)
+        bad_hb = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {"samples": []},
+            format="json",
+            HTTP_X_ETRK_TOKEN=old_raw,
+        )
+        self.assertEqual(bad_hb.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        good_hb = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {"samples": [], "current_app": "excel.exe", "current_window_title": "Sheet1.xlsx"},
+            format="json",
+            HTTP_X_ETRK_TOKEN=new_raw,
+        )
+        self.assertEqual(good_hb.status_code, status.HTTP_200_OK)

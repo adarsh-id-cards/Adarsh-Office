@@ -88,6 +88,7 @@ export const authService = {
     can_manage_labour?: boolean;
     can_manage_clients?: boolean;
     can_manage_items?: boolean;
+    can_manage_employees?: boolean;
   }): Promise<AuthUser> {
     return apiRequest<AuthUser>("/auth/users/", {
       method: "POST",
@@ -110,6 +111,7 @@ export const authService = {
       can_manage_labour?: boolean;
       can_manage_clients?: boolean;
       can_manage_items?: boolean;
+      can_manage_employees?: boolean;
     },
   ): Promise<AuthUser> {
     return apiRequest<AuthUser>(`/auth/users/${id}/`, {

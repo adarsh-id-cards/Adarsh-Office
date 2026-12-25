@@ -36,6 +36,8 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "production.manage",
         "labour.view",
         "labour.manage",
+        "employees.view",
+        "employees.manage",
         "settings.view",
         "settings.manage",
         "users.view",
@@ -179,6 +181,10 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
         default=True,
         help_text="Allows Manager users to create, edit, and archive item catalog options.",
     )
+    can_manage_employees = models.BooleanField(
+        default=False,
+        help_text="Allows Manager users to view and manage employee tracking & eTRK productivity metrics.",
+    )
     last_login_ip = models.GenericIPAddressField(
         null=True,
         blank=True,
@@ -283,6 +289,13 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
                 effective.add("catalog.manage")
             else:
                 effective.discard("catalog.manage")
+
+            if self.can_manage_employees:
+                effective.add("employees.view")
+                effective.add("employees.manage")
+            else:
+                effective.discard("employees.view")
+                effective.discard("employees.manage")
 
         return sorted(effective)
 

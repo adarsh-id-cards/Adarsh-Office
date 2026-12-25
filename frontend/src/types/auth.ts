@@ -21,6 +21,7 @@ export interface AuthUser {
   can_manage_labour?: boolean;
   can_manage_clients?: boolean;
   can_manage_items?: boolean;
+  can_manage_employees?: boolean;
   allowed_item_categories?: Array<"id_card" | "lanyard">;
   permissions: string[];
   last_login: string | null;

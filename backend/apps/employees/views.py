@@ -1,0 +1,544 @@
+"""API views for Pro Office Employee eTRK tracking, reports, rules, and Windows agent sync."""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, timedelta
+
+from django.db.models import Prefetch, Q
+from django.http import FileResponse, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from rest_framework import permissions, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import HasModulePermission, IsActiveAuthenticated
+from apps.audit_logs.services import get_client_ip, record_audit_log
+from apps.common.utils import local_today
+
+from .models import (
+    ActivitySample,
+    Employee,
+    EmployeeDailySummary,
+    EmployeeDevice,
+    ProductivityRule,
+    generate_device_token,
+    hash_device_token,
+)
+from .serializers import (
+    ActivitySampleSerializer,
+    EmployeeDeviceSerializer,
+    EmployeeSerializer,
+    EmployeeWriteSerializer,
+    ProductivityRuleSerializer,
+)
+from .services import (
+    build_windows_installer_zip,
+    ensure_default_rules,
+    ingest_heartbeat,
+    recalculate_rules_for_dates,
+    resolve_agent_exe_path,
+)
+
+
+def _resolve_target_date(request: Request) -> date:
+    raw = str(request.query_params.get("date") or "").strip()
+    if raw:
+        parsed = parse_date(raw)
+        if parsed is not None:
+            return parsed
+    return local_today()
+
+
+def _public_server_url(request: Request) -> str:
+    proto = request.META.get("HTTP_X_FORWARDED_PROTO") or ("https" if request.is_secure() else "http")
+    host = request.get_host()
+    if host.startswith("127.0.0.1") or host.startswith("localhost"):
+        return f"{proto}://{host}"
+    return f"https://{host}" if proto == "https" else f"{proto}://{host}"
+
+
+class EmployeeListCreateView(APIView):
+    """GET: list employees with live status & daily productive hours. POST: add employee + optional first device."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+
+    def initial(self, request: Request, *args, **kwargs):
+        self.required_permission = "employees.manage" if request.method == "POST" else "employees.view"
+        super().initial(request, *args, **kwargs)
+
+    def get(self, request: Request) -> Response:
+        ensure_default_rules()
+        target_date = _resolve_target_date(request)
+        search = (request.query_params.get("search") or "").strip()
+        department = (request.query_params.get("department") or "").strip()
+        include_archived = (request.query_params.get("include_archived") or "").lower() == "true"
+
+        qs = Employee.objects.select_related("user").prefetch_related(
+            Prefetch(
+                "devices",
+                queryset=EmployeeDevice.objects.filter(is_active=True).order_by("-last_seen_at"),
+                to_attr="_prefetched_active_devices",
+            )
+        )
+        if not include_archived:
+            qs = qs.filter(is_archived=False)
+        if search:
+            qs = qs.filter(
+                Q(full_name__icontains=search)
+                | Q(employee_code__icontains=search)
+                | Q(department__icontains=search)
+                | Q(designation__icontains=search)
+            )
+        if department:
+            qs = qs.filter(department__iexact=department)
+
+        employees = list(qs)
+        summaries = EmployeeDailySummary.objects.filter(
+            employee__in=employees,
+            work_date=target_date,
+        )
+        summary_by_employee = {s.employee_id: s for s in summaries}
+
+        ser = EmployeeSerializer(
+            employees,
+            many=True,
+            context={"summary_by_employee": summary_by_employee},
+        )
+        rows = ser.data
+
+        active_count = sum(1 for r in rows if r["live_status"] == "active")
+        idle_count = sum(1 for r in rows if r["live_status"] == "idle")
+        offline_count = sum(1 for r in rows if r["live_status"] == "offline")
+        total_prod_s = sum(r["today_summary"]["productive_seconds"] for r in rows)
+        total_active_s = sum(r["today_summary"]["total_active_seconds"] for r in rows)
+
+        return Response(
+            {
+                "date": target_date.isoformat(),
+                "count": len(rows),
+                "agent_exe_available": resolve_agent_exe_path() is not None,
+                "team_stats": {
+                    "active_count": active_count,
+                    "idle_count": idle_count,
+                    "offline_count": offline_count,
+                    "total_productive_hours": round(total_prod_s / 3600.0, 2),
+                    "avg_productive_hours": round((total_prod_s / 3600.0) / max(len(rows), 1), 2),
+                    "team_productivity_score": round((total_prod_s / total_active_s) * 100.0, 1)
+                    if total_active_s > 0
+                    else 0.0,
+                },
+                "results": rows,
+            }
+        )
+
+    def post(self, request: Request) -> Response:
+        ensure_default_rules()
+        serializer = EmployeeWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        employee = serializer.save(created_by=request.user)
+
+        device_payload = None
+        initial_device_name = str(request.data.get("initial_device_name") or "").strip()
+        if initial_device_name:
+            raw_token, prefix, tok_hash = generate_device_token()
+            dev = EmployeeDevice.objects.create(
+                employee=employee,
+                device_name=initial_device_name[:120],
+                token_hash=tok_hash,
+                token_prefix=prefix,
+                is_active=True,
+            )
+            device_payload = {
+                "device": EmployeeDeviceSerializer(dev).data,
+                "raw_token": raw_token,
+            }
+
+        record_audit_log(
+            request=request,
+            actor=request.user,
+            action="EMPLOYEE_CREATED",
+            module="employees",
+            target_type="Employee",
+            target_id=str(employee.id),
+            summary=f"Created employee {employee.full_name} ({employee.employee_code}).",
+        )
+        out = EmployeeSerializer(employee).data
+        return Response(
+            {"employee": out, "enrollment": device_payload},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EmployeeDetailView(APIView):
+    """Retrieve, update, or archive a single employee profile."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+
+    def initial(self, request: Request, *args, **kwargs):
+        self.required_permission = "employees.view" if request.method == "GET" else "employees.manage"
+        super().initial(request, *args, **kwargs)
+
+    def get(self, request: Request, employee_id) -> Response:
+        employee = get_object_or_404(Employee.objects.select_related("user"), id=employee_id)
+        target_date = _resolve_target_date(request)
+        summary = EmployeeDailySummary.objects.filter(employee=employee, work_date=target_date).first()
+        data = EmployeeSerializer(
+            employee,
+            context={"summary_by_employee": {employee.id: summary} if summary else {}},
+        ).data
+        data["devices"] = EmployeeDeviceSerializer(employee.devices.all(), many=True).data
+        return Response(data)
+
+    def patch(self, request: Request, employee_id) -> Response:
+        employee = get_object_or_404(Employee, id=employee_id)
+        serializer = EmployeeWriteSerializer(employee, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        record_audit_log(
+            request=request,
+            actor=request.user,
+            action="EMPLOYEE_UPDATED",
+            module="employees",
+            target_type="Employee",
+            target_id=str(updated.id),
+            summary=f"Updated employee {updated.full_name} ({updated.employee_code}).",
+        )
+        return Response(EmployeeSerializer(updated).data)
+
+    def delete(self, request: Request, employee_id) -> Response:
+        employee = get_object_or_404(Employee, id=employee_id)
+        employee.archive(user=request.user, reason="Archived from Pro Office Employee module")
+        record_audit_log(
+            request=request,
+            actor=request.user,
+            action="EMPLOYEE_ARCHIVED",
+            module="employees",
+            target_type="Employee",
+            target_id=str(employee.id),
+            summary=f"Archived employee {employee.full_name} ({employee.employee_code}).",
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class EmployeeReportView(APIView):
+    """Detailed daily productivity report, hourly timeline, top apps, installed software, and 7-day trend."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.view"
+
+    def get(self, request: Request, employee_id) -> Response:
+        ensure_default_rules()
+        employee = get_object_or_404(Employee.objects.select_related("user"), id=employee_id)
+        target_date = _resolve_target_date(request)
+        try:
+            days = min(max(int(request.query_params.get("days", 7)), 1), 30)
+        except (TypeError, ValueError):
+            days = 7
+
+        summary = EmployeeDailySummary.objects.filter(employee=employee, work_date=target_date).first()
+        samples = list(
+            ActivitySample.objects.filter(employee=employee, work_date=target_date)
+            .select_related("device")
+            .order_by("-recorded_at")[:500]
+        )
+
+        # Hourly buckets 00..23 in local time
+        hourly_map: dict[int, dict[str, int]] = {
+            h: {"hour": h, "productive_seconds": 0, "neutral_seconds": 0, "unproductive_seconds": 0, "idle_seconds": 0}
+            for h in range(24)
+        }
+        all_day_samples = ActivitySample.objects.filter(employee=employee, work_date=target_date).only(
+            "recorded_at", "duration_seconds", "category", "app_or_domain"
+        )
+        app_totals: dict[tuple[str, str], int] = defaultdict(int)
+        for s in all_day_samples:
+            h = timezone.localtime(s.recorded_at).hour
+            dur = int(s.duration_seconds or 0)
+            if s.category == ActivitySample.Category.PRODUCTIVE:
+                hourly_map[h]["productive_seconds"] += dur
+            elif s.category == ActivitySample.Category.UNPRODUCTIVE:
+                hourly_map[h]["unproductive_seconds"] += dur
+            elif s.category == ActivitySample.Category.IDLE:
+                hourly_map[h]["idle_seconds"] += dur
+            else:
+                hourly_map[h]["neutral_seconds"] += dur
+
+            if s.category != ActivitySample.Category.IDLE:
+                app_totals[(s.app_or_domain or "Desktop", s.category)] += dur
+
+        total_active_s = sum(app_totals.values())
+        top_apps = [
+            {
+                "app": app_name,
+                "category": cat,
+                "seconds": secs,
+                "minutes": round(secs / 60.0, 1),
+                "share_percent": round((secs / total_active_s) * 100.0, 1) if total_active_s > 0 else 0.0,
+            }
+            for (app_name, cat), secs in sorted(app_totals.items(), key=lambda kv: -kv[1])[:25]
+        ]
+
+        start_trend = target_date - timedelta(days=days - 1)
+        trend_map = {
+            s.work_date: s
+            for s in EmployeeDailySummary.objects.filter(
+                employee=employee, work_date__gte=start_trend, work_date__lte=target_date
+            )
+        }
+        trend = []
+        for offset in range(days):
+            d = start_trend + timedelta(days=offset)
+            st = trend_map.get(d)
+            trend.append(
+                {
+                    "date": d.isoformat(),
+                    "productive_hours": round((st.productive_seconds if st else 0) / 3600.0, 2),
+                    "neutral_hours": round((st.neutral_seconds if st else 0) / 3600.0, 2),
+                    "unproductive_hours": round((st.unproductive_seconds if st else 0) / 3600.0, 2),
+                    "idle_hours": round((st.idle_seconds if st else 0) / 3600.0, 2),
+                    "productivity_score": round(float(st.productivity_score), 1) if st else 0.0,
+                }
+            )
+
+        devices = EmployeeDeviceSerializer(employee.devices.all(), many=True).data
+        emp_data = EmployeeSerializer(
+            employee,
+            context={"summary_by_employee": {employee.id: summary} if summary else {}},
+        ).data
+
+        return Response(
+            {
+                "date": target_date.isoformat(),
+                "employee": emp_data,
+                "devices": devices,
+                "hourly_breakdown": [hourly_map[h] for h in range(24)],
+                "top_apps": top_apps,
+                "trend": trend,
+                "recent_samples": ActivitySampleSerializer(samples[:80], many=True).data,
+            }
+        )
+
+
+class EmployeeDeviceCreateView(APIView):
+    """Enroll a new Windows PC/laptop for an employee and return its one-time token."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def post(self, request: Request, employee_id) -> Response:
+        employee = get_object_or_404(Employee, id=employee_id)
+        dev_name = str(request.data.get("device_name") or "").strip()
+        if not dev_name:
+            return Response({"device_name": "Device / PC name is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_token, prefix, tok_hash = generate_device_token()
+        device = EmployeeDevice.objects.create(
+            employee=employee,
+            device_name=dev_name[:120],
+            token_hash=tok_hash,
+            token_prefix=prefix,
+            is_active=True,
+        )
+        server_url = _public_server_url(request)
+        record_audit_log(
+            request=request,
+            actor=request.user,
+            action="EMPLOYEE_DEVICE_ENROLLED",
+            module="employees",
+            target_type="EmployeeDevice",
+            target_id=str(device.id),
+            summary=f"Enrolled PC '{device.device_name}' for {employee.full_name}.",
+        )
+        return Response(
+            {
+                "device": EmployeeDeviceSerializer(device).data,
+                "raw_token": raw_token,
+                "server_url": server_url,
+                "config_json": {
+                    "server_url": server_url,
+                    "device_token": raw_token,
+                    "employee_code": employee.employee_code,
+                    "employee_name": employee.full_name,
+                    "device_name": device.device_name,
+                    "poll_interval_seconds": 5,
+                    "upload_interval_seconds": 30,
+                    "idle_threshold_seconds": int(employee.idle_threshold_seconds or 300),
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EmployeeDeviceDetailView(APIView):
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def delete(self, request: Request, device_id) -> Response:
+        device = get_object_or_404(EmployeeDevice, id=device_id)
+        dev_name = device.device_name
+        device.delete()
+        record_audit_log(
+            request=request,
+            actor=request.user,
+            action="EMPLOYEE_DEVICE_REMOVED",
+            module="employees",
+            target_type="EmployeeDevice",
+            target_id=str(device_id),
+            summary=f"Removed tracked PC '{dev_name}'.",
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class EmployeeDeviceRotateTokenView(APIView):
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def post(self, request: Request, device_id) -> Response:
+        device = get_object_or_404(EmployeeDevice.objects.select_related("employee"), id=device_id)
+        raw_token, prefix, tok_hash = generate_device_token()
+        device.token_hash = tok_hash
+        device.token_prefix = prefix
+        device.is_active = True
+        device.save(update_fields=["token_hash", "token_prefix", "is_active", "updated_at"])
+        server_url = _public_server_url(request)
+        return Response(
+            {
+                "device": EmployeeDeviceSerializer(device).data,
+                "raw_token": raw_token,
+                "server_url": server_url,
+            }
+        )
+
+
+class EmployeeDeviceInstallerBundleView(APIView):
+    """Rotate token and download a complete ready-to-install Windows ZIP (EXE + Config + Startup Batch)."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def post(self, request: Request, device_id) -> HttpResponse:
+        device = get_object_or_404(EmployeeDevice.objects.select_related("employee"), id=device_id)
+        raw_token, prefix, tok_hash = generate_device_token()
+        device.token_hash = tok_hash
+        device.token_prefix = prefix
+        device.is_active = True
+        device.save(update_fields=["token_hash", "token_prefix", "is_active", "updated_at"])
+
+        server_url = _public_server_url(request)
+        zip_bytes = build_windows_installer_zip(device, raw_token, server_url)
+        safe_code = "".join(c for c in device.employee.employee_code if c.isalnum() or c in "-_")
+        filename = f"AdarshEtrk-{safe_code or 'agent'}.zip"
+        resp = HttpResponse(zip_bytes, content_type="application/zip")
+        resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return resp
+
+
+class AgentDownloadExeView(APIView):
+    """Direct download for standalone AdarshEtrkAgent.exe."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.view"
+
+    def get(self, request: Request) -> HttpResponse:
+        exe_path = resolve_agent_exe_path()
+        if exe_path is None:
+            return Response(
+                {"detail": "Windows agent executable has not been packaged on this server yet."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return FileResponse(
+            exe_path.open("rb"),
+            as_attachment=True,
+            filename="AdarshEtrkAgent.exe",
+            content_type="application/octet-stream",
+        )
+
+
+class ProductivityRuleListCreateView(APIView):
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+
+    def initial(self, request: Request, *args, **kwargs):
+        self.required_permission = "employees.manage" if request.method == "POST" else "employees.view"
+        super().initial(request, *args, **kwargs)
+
+    def get(self, request: Request) -> Response:
+        ensure_default_rules()
+        rules = ProductivityRule.objects.all().order_by("priority", "label")
+        return Response({"results": ProductivityRuleSerializer(rules, many=True).data})
+
+    def post(self, request: Request) -> Response:
+        ensure_default_rules()
+        serializer = ProductivityRuleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rule = serializer.save()
+        recalculate_rules_for_dates(days=7)
+        return Response(ProductivityRuleSerializer(rule).data, status=status.HTTP_201_CREATED)
+
+
+class ProductivityRuleDetailView(APIView):
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def patch(self, request: Request, rule_id) -> Response:
+        rule = get_object_or_404(ProductivityRule, id=rule_id)
+        serializer = ProductivityRuleSerializer(rule, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        recalculate_rules_for_dates(days=7)
+        return Response(ProductivityRuleSerializer(updated).data)
+
+    def delete(self, request: Request, rule_id) -> Response:
+        rule = get_object_or_404(ProductivityRule, id=rule_id)
+        rule.delete()
+        recalculate_rules_for_dates(days=7)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProductivityRecalculateView(APIView):
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "employees.manage"
+
+    def post(self, request: Request) -> Response:
+        try:
+            days = min(max(int(request.data.get("days", 7)), 1), 30)
+        except (TypeError, ValueError):
+            days = 7
+        updated_count = recalculate_rules_for_dates(days=days)
+        return Response({"ok": True, "reclassified_samples": updated_count})
+
+
+class AgentHeartbeatView(APIView):
+    """Bearer-token authenticated endpoint for Windows AdarshEtrkAgent background services."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        raw_token = (
+            request.headers.get("X-Etrk-Token")
+            or request.META.get("HTTP_X_ETRK_TOKEN")
+            or ""
+        ).strip()
+        if not raw_token:
+            auth_hdr = (request.headers.get("Authorization") or "").strip()
+            if auth_hdr.lower().startswith("bearer "):
+                raw_token = auth_hdr[7:].strip()
+
+        if not raw_token:
+            return Response({"detail": "Missing X-Etrk-Token header."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        tok_hash = hash_device_token(raw_token)
+        device = (
+            EmployeeDevice.objects.select_related("employee")
+            .filter(token_hash=tok_hash, is_active=True, employee__is_active=True, employee__is_archived=False)
+            .first()
+        )
+        if device is None:
+            return Response({"detail": "Invalid or revoked device token."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        payload = request.data if isinstance(request.data, dict) else {}
+        result = ingest_heartbeat(device, payload, get_client_ip(request))
+        return Response(result, status=status.HTTP_200_OK)

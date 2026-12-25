@@ -97,11 +97,12 @@ export const employeeService = {
 
   async getEmployeeReport(
     employeeId: string,
-    params?: { date?: string; days?: number },
+    params?: { date?: string; days?: number; month?: string },
   ): Promise<EmployeeReportResponse> {
     const sp = new URLSearchParams();
     if (params?.date) sp.set("date", params.date);
     if (params?.days) sp.set("days", String(params.days));
+    if (params?.month) sp.set("month", params.month);
     const qs = sp.toString();
     return apiRequest<EmployeeReportResponse>(
       qs ? `/employees/${employeeId}/report/?${qs}` : `/employees/${employeeId}/report/`,

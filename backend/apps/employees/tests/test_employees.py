@@ -166,6 +166,10 @@ class EmployeeEtrkTests(APITestCase):
         self.assertEqual(rep_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(rep_resp.data["top_apps"]), 2)
         self.assertTrue(len(rep_resp.data["recent_samples"]) >= 3)
+        self.assertEqual(len(rep_resp.data["weekly_report"]["days"]), 7)
+        self.assertEqual(rep_resp.data["weekly_report"]["productive_seconds"], 300)
+        self.assertEqual(rep_resp.data["monthly_report"]["productive_seconds"], 300)
+        self.assertEqual(rep_resp.data["monthly_report"]["days_active"], 1)
 
         # Add custom productive rule matching YouTube for tutorial review & recalculate
         rule_resp = self.client.post(

@@ -547,7 +547,10 @@ export function EmployeesPage(): React.ReactElement {
                             {emp.current_app || "—"}
                           </div>
                           <div className="truncate text-[11px] text-slate-500" title={emp.current_window_title}>
-                            {emp.current_window_title || `${emp.devices_count} enrolled PC(s)`}
+                            {emp.current_window_title &&
+                            emp.current_window_title.trim().toLowerCase() !== (emp.current_app || "").trim().toLowerCase()
+                              ? emp.current_window_title
+                              : `${emp.devices_count} enrolled PC(s)`}
                           </div>
                         </TableCell>
                         <TableCell>

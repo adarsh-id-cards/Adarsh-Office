@@ -99,11 +99,58 @@ export interface EmployeeTopApp {
 
 export interface EmployeeTrendPoint {
   date: string;
+  day_label?: string;
+  productive_seconds?: number;
   productive_hours: number;
   neutral_hours: number;
   unproductive_hours: number;
   idle_hours: number;
   productivity_score: number;
+}
+
+export interface EmployeeWeeklyReportDto {
+  start_date: string;
+  end_date: string;
+  label: string;
+  productive_seconds: number;
+  neutral_seconds: number;
+  unproductive_seconds: number;
+  idle_seconds: number;
+  total_active_seconds: number;
+  total_tracked_seconds: number;
+  productive_hours: number;
+  productivity_score: number;
+  days_active: number;
+  days: EmployeeTrendPoint[];
+}
+
+export interface EmployeeMonthWeekRow {
+  week_label: string;
+  start_date: string;
+  end_date: string;
+  days_active: number;
+  productive_seconds: number;
+  productive_hours: number;
+  unproductive_hours: number;
+  idle_hours: number;
+  productivity_score: number;
+}
+
+export interface EmployeeMonthlyReportDto {
+  month: string;
+  label: string;
+  start_date: string;
+  end_date: string;
+  productive_seconds: number;
+  neutral_seconds: number;
+  unproductive_seconds: number;
+  idle_seconds: number;
+  total_active_seconds: number;
+  total_tracked_seconds: number;
+  productive_hours: number;
+  productivity_score: number;
+  days_active: number;
+  weeks: EmployeeMonthWeekRow[];
 }
 
 export interface ActivitySampleDto {
@@ -128,6 +175,8 @@ export interface EmployeeReportResponse {
   hourly_breakdown: EmployeeHourlyBucket[];
   top_apps: EmployeeTopApp[];
   trend: EmployeeTrendPoint[];
+  weekly_report: EmployeeWeeklyReportDto;
+  monthly_report: EmployeeMonthlyReportDto;
   recent_samples: ActivitySampleDto[];
 }
 

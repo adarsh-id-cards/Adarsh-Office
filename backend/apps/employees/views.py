@@ -1,6 +1,7 @@
 """API views for Pro Office Employee eTRK tracking, reports, rules, and Windows agent sync."""
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -308,6 +309,149 @@ class EmployeeReportView(APIView):
                 }
             )
 
+        # Weekly section (ISO Monday..Sunday containing target_date)
+        week_start = target_date - timedelta(days=target_date.weekday())
+        week_end = week_start + timedelta(days=6)
+        week_map = {
+            s.work_date: s
+            for s in EmployeeDailySummary.objects.filter(
+                employee=employee, work_date__gte=week_start, work_date__lte=week_end
+            )
+        }
+        week_days = []
+        w_prod_s = 0
+        w_neut_s = 0
+        w_unprod_s = 0
+        w_idle_s = 0
+        w_active_s = 0
+        w_tracked_s = 0
+        w_days_active = 0
+        for offset in range(7):
+            d = week_start + timedelta(days=offset)
+            st = week_map.get(d)
+            ps = st.productive_seconds if st else 0
+            ns = st.neutral_seconds if st else 0
+            us = st.unproductive_seconds if st else 0
+            ids = st.idle_seconds if st else 0
+            acts = st.total_active_seconds if st else 0
+            tots = st.total_tracked_seconds if st else 0
+            if tots > 0:
+                w_days_active += 1
+            w_prod_s += ps
+            w_neut_s += ns
+            w_unprod_s += us
+            w_idle_s += ids
+            w_active_s += acts
+            w_tracked_s += tots
+            week_days.append(
+                {
+                    "date": d.isoformat(),
+                    "day_label": d.strftime("%a"),
+                    "productive_seconds": ps,
+                    "productive_hours": round(ps / 3600.0, 2),
+                    "neutral_hours": round(ns / 3600.0, 2),
+                    "unproductive_hours": round(us / 3600.0, 2),
+                    "idle_hours": round(ids / 3600.0, 2),
+                    "productivity_score": round(float(st.productivity_score), 1) if st else 0.0,
+                }
+            )
+
+        weekly_report = {
+            "start_date": week_start.isoformat(),
+            "end_date": week_end.isoformat(),
+            "label": f"{week_start.strftime('%d %b')} – {week_end.strftime('%d %b %Y')}",
+            "productive_seconds": w_prod_s,
+            "neutral_seconds": w_neut_s,
+            "unproductive_seconds": w_unprod_s,
+            "idle_seconds": w_idle_s,
+            "total_active_seconds": w_active_s,
+            "total_tracked_seconds": w_tracked_s,
+            "productive_hours": round(w_prod_s / 3600.0, 2),
+            "productivity_score": round((w_prod_s / w_active_s) * 100.0, 1) if w_active_s > 0 else 0.0,
+            "days_active": w_days_active,
+            "days": week_days,
+        }
+
+        # Monthly section (?month=YYYY-MM or target_date's month)
+        month_raw = str(request.query_params.get("month") or "").strip()
+        m_year, m_month = target_date.year, target_date.month
+        if len(month_raw) == 7 and "-" in month_raw:
+            try:
+                py, pm = month_raw.split("-", 1)
+                yi, mi = int(py), int(pm)
+                if 2000 <= yi <= 2100 and 1 <= mi <= 12:
+                    m_year, m_month = yi, mi
+            except ValueError:
+                pass
+
+        last_day = calendar.monthrange(m_year, m_month)[1]
+        month_start = date(m_year, m_month, 1)
+        month_end = date(m_year, m_month, last_day)
+        month_summaries = list(
+            EmployeeDailySummary.objects.filter(
+                employee=employee, work_date__gte=month_start, work_date__lte=month_end
+            ).order_by("work_date")
+        )
+        m_map = {s.work_date: s for s in month_summaries}
+        m_prod_s = sum(s.productive_seconds for s in month_summaries)
+        m_neut_s = sum(s.neutral_seconds for s in month_summaries)
+        m_unprod_s = sum(s.unproductive_seconds for s in month_summaries)
+        m_idle_s = sum(s.idle_seconds for s in month_summaries)
+        m_active_s = sum(s.total_active_seconds for s in month_summaries)
+        m_tracked_s = sum(s.total_tracked_seconds for s in month_summaries)
+        m_days_active = sum(1 for s in month_summaries if s.total_tracked_seconds > 0)
+
+        month_weeks = []
+        cur_w_start = month_start
+        while cur_w_start <= month_end:
+            cur_w_end = min(month_end, cur_w_start + timedelta(days=6 - cur_w_start.weekday()))
+            wk_prod_s = 0
+            wk_unprod_s = 0
+            wk_idle_s = 0
+            wk_active_s = 0
+            wk_days = 0
+            d_ptr = cur_w_start
+            while d_ptr <= cur_w_end:
+                st = m_map.get(d_ptr)
+                if st and st.total_tracked_seconds > 0:
+                    wk_days += 1
+                    wk_prod_s += st.productive_seconds
+                    wk_unprod_s += st.unproductive_seconds
+                    wk_idle_s += st.idle_seconds
+                    wk_active_s += st.total_active_seconds
+                d_ptr += timedelta(days=1)
+            month_weeks.append(
+                {
+                    "week_label": f"{cur_w_start.strftime('%d %b')} – {cur_w_end.strftime('%d %b')}",
+                    "start_date": cur_w_start.isoformat(),
+                    "end_date": cur_w_end.isoformat(),
+                    "days_active": wk_days,
+                    "productive_seconds": wk_prod_s,
+                    "productive_hours": round(wk_prod_s / 3600.0, 2),
+                    "unproductive_hours": round(wk_unprod_s / 3600.0, 2),
+                    "idle_hours": round(wk_idle_s / 3600.0, 2),
+                    "productivity_score": round((wk_prod_s / wk_active_s) * 100.0, 1) if wk_active_s > 0 else 0.0,
+                }
+            )
+            cur_w_start = cur_w_end + timedelta(days=1)
+
+        monthly_report = {
+            "month": f"{m_year:04d}-{m_month:02d}",
+            "label": month_start.strftime("%B %Y"),
+            "start_date": month_start.isoformat(),
+            "end_date": month_end.isoformat(),
+            "productive_seconds": m_prod_s,
+            "neutral_seconds": m_neut_s,
+            "unproductive_seconds": m_unprod_s,
+            "idle_seconds": m_idle_s,
+            "total_active_seconds": m_active_s,
+            "total_tracked_seconds": m_tracked_s,
+            "productive_hours": round(m_prod_s / 3600.0, 2),
+            "productivity_score": round((m_prod_s / m_active_s) * 100.0, 1) if m_active_s > 0 else 0.0,
+            "days_active": m_days_active,
+            "weeks": month_weeks,
+        }
+
         devices = EmployeeDeviceSerializer(employee.devices.all(), many=True).data
         emp_data = EmployeeSerializer(
             employee,
@@ -322,6 +466,8 @@ class EmployeeReportView(APIView):
                 "hourly_breakdown": [hourly_map[h] for h in range(24)],
                 "top_apps": top_apps,
                 "trend": trend,
+                "weekly_report": weekly_report,
+                "monthly_report": monthly_report,
                 "recent_samples": ActivitySampleSerializer(samples[:80], many=True).data,
             }
         )

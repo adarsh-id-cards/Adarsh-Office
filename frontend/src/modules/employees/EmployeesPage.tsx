@@ -56,6 +56,20 @@ export function formatDurationSeconds(seconds: number): string {
   return `${mins}m`;
 }
 
+export function calculateShiftHours(startTime: string, endTime: string): string | null {
+  const sParts = startTime.split(":");
+  const eParts = endTime.split(":");
+  if (sParts.length < 2 || eParts.length < 2) return null;
+  const sh = Number(sParts[0]);
+  const sm = Number(sParts[1]);
+  const eh = Number(eParts[0]);
+  const em = Number(eParts[1]);
+  if (![sh, sm, eh, em].every(Number.isFinite)) return null;
+  let mins = eh * 60 + em - (sh * 60 + sm);
+  if (mins <= 0) mins += 24 * 60;
+  return (mins / 60).toFixed(2);
+}
+
 function statusBadgeVariant(status: EmployeeDto["live_status"]): "success" | "warning" | "neutral" | "default" {
   if (status === "active") return "success";
   if (status === "idle") return "warning";
@@ -94,8 +108,8 @@ export function EmployeesPage(): React.ReactElement {
   const [designation, setDesignation] = React.useState("Office Staff");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
-  const [workShiftHours, setWorkShiftHours] = React.useState("8.00");
-  const [trackOnlyShiftHours, setTrackOnlyShiftHours] = React.useState(false);
+  const [workShiftHours, setWorkShiftHours] = React.useState("9.00");
+  const [trackOnlyShiftHours, setTrackOnlyShiftHours] = React.useState(true);
   const [shiftStartTime, setShiftStartTime] = React.useState("10:00");
   const [shiftEndTime, setShiftEndTime] = React.useState("19:00");
   const [idleThresholdMin, setIdleThresholdMin] = React.useState("5");
@@ -157,8 +171,8 @@ export function EmployeesPage(): React.ReactElement {
     setDesignation("Office Staff");
     setEmail("");
     setPhone("");
-    setWorkShiftHours("8.00");
-    setTrackOnlyShiftHours(false);
+    setWorkShiftHours("9.00");
+    setTrackOnlyShiftHours(true);
     setShiftStartTime("10:00");
     setShiftEndTime("19:00");
     setIdleThresholdMin("5");
@@ -734,11 +748,47 @@ export function EmployeesPage(): React.ReactElement {
           </div>
 
           <div className="rounded-[3px] border border-slate-300 bg-slate-50 p-3 space-y-2.5">
-            <label className="flex cursor-pointer items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-800">Working Hours Schedule</span>
+              <span className="text-[11px] text-slate-500">
+                {trackOnlyShiftHours ? "Focus tracking on this window" : "Tracking all hours"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField id="emp-start-time" label="Work From (Start Time)" required>
+                <Input
+                  id="emp-start-time"
+                  type="time"
+                  value={shiftStartTime}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setShiftStartTime(next);
+                    const hrs = calculateShiftHours(next, shiftEndTime);
+                    if (hrs) setWorkShiftHours(hrs);
+                  }}
+                />
+              </FormField>
+              <FormField id="emp-end-time" label="Work To (End Time)" required>
+                <Input
+                  id="emp-end-time"
+                  type="time"
+                  value={shiftEndTime}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setShiftEndTime(next);
+                    const hrs = calculateShiftHours(shiftStartTime, next);
+                    if (hrs) setWorkShiftHours(hrs);
+                  }}
+                />
+              </FormField>
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-between gap-2 border-t border-slate-200 pt-2">
               <div>
-                <div className="text-xs font-medium text-slate-800">Track Only During Work Hours</div>
+                <div className="text-xs font-medium text-slate-800">Track Only During These Hours</div>
                 <div className="text-[11px] text-slate-500">
-                  Pause tracking &amp; window capture outside this employee&apos;s shift schedule.
+                  Pauses capture automatically outside {shiftStartTime || "10:00"} – {shiftEndTime || "19:00"}.
                 </div>
               </div>
               <input
@@ -748,27 +798,6 @@ export function EmployeesPage(): React.ReactElement {
                 onChange={(e) => setTrackOnlyShiftHours(e.target.checked)}
               />
             </label>
-
-            {trackOnlyShiftHours ? (
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <FormField id="emp-start-time" label="Start Time">
-                  <Input
-                    id="emp-start-time"
-                    type="time"
-                    value={shiftStartTime}
-                    onChange={(e) => setShiftStartTime(e.target.value)}
-                  />
-                </FormField>
-                <FormField id="emp-end-time" label="End Time">
-                  <Input
-                    id="emp-end-time"
-                    type="time"
-                    value={shiftEndTime}
-                    onChange={(e) => setShiftEndTime(e.target.value)}
-                  />
-                </FormField>
-              </div>
-            ) : null}
           </div>
 
           {!editingEmployee ? (

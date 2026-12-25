@@ -23,7 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
 import { employeeService } from "@/services/employeeService";
-import { formatDurationSeconds } from "@/modules/employees/EmployeesPage";
+import { calculateShiftHours, formatDurationSeconds } from "@/modules/employees/EmployeesPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -946,15 +946,46 @@ export function EmployeeDetailPage(): React.ReactElement {
       <Dialog
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
-        title="Tracking Hours Schedule"
-        description="When enabled, the background Windows agent stops capturing activity outside these hours."
+        title="Working Hours & Tracking Schedule"
+        description="Set the exact daily shift window so tracking focuses on working hours only."
         size="md"
       >
         <div className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <FormField id="sched-start" label="Work From (Start Time)" required>
+              <Input
+                id="sched-start"
+                type="time"
+                value={schedStart}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSchedStart(next);
+                  const hrs = calculateShiftHours(next, schedEnd);
+                  if (hrs) setSchedGoalHours(hrs);
+                }}
+              />
+            </FormField>
+            <FormField id="sched-end" label="Work To (End Time)" required>
+              <Input
+                id="sched-end"
+                type="time"
+                value={schedEnd}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSchedEnd(next);
+                  const hrs = calculateShiftHours(schedStart, next);
+                  if (hrs) setSchedGoalHours(hrs);
+                }}
+              />
+            </FormField>
+          </div>
+
           <label className="flex cursor-pointer items-center justify-between rounded-[3px] border border-slate-300 bg-slate-50 px-3 py-2.5">
             <div>
               <div className="text-xs font-medium text-slate-900">Track Only During Work Hours</div>
-              <div className="text-[11px] text-slate-500">Automatically pauses capture outside shift times.</div>
+              <div className="text-[11px] text-slate-500">
+                Pauses capture automatically outside {schedStart || "10:00"} – {schedEnd || "19:00"}.
+              </div>
             </div>
             <input
               type="checkbox"
@@ -963,27 +994,6 @@ export function EmployeeDetailPage(): React.ReactElement {
               onChange={(e) => setSchedOnlyShift(e.target.checked)}
             />
           </label>
-
-          {schedOnlyShift ? (
-            <div className="grid grid-cols-2 gap-3">
-              <FormField id="sched-start" label="Shift Start Time">
-                <Input
-                  id="sched-start"
-                  type="time"
-                  value={schedStart}
-                  onChange={(e) => setSchedStart(e.target.value)}
-                />
-              </FormField>
-              <FormField id="sched-end" label="Shift End Time">
-                <Input
-                  id="sched-end"
-                  type="time"
-                  value={schedEnd}
-                  onChange={(e) => setSchedEnd(e.target.value)}
-                />
-              </FormField>
-            </div>
-          ) : null}
 
           <FormField id="sched-goal" label="Daily Productive Goal (Hours)">
             <Input

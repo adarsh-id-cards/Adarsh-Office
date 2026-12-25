@@ -35,6 +35,7 @@ def send_pro_mail(
     subject: str,
     body_text: str,
     body_html: str = "",
+    mailbox_email: str | None = None,
     contact_sync: dict[str, Any] | None = None,
     timeout: int = 8,
 ) -> dict[str, Any]:
@@ -48,6 +49,11 @@ def send_pro_mail(
 
     api_url = (getattr(settings, "PRO_MAIL_API_URL", "") or "").strip().rstrip("/")
     secret = (getattr(settings, "PRO_MAIL_WEBHOOK_SECRET", "") or "").strip()
+    sender_mailbox = (
+        (mailbox_email or "").strip().lower()
+        or (getattr(settings, "PRO_MAIL_NOREPLY_EMAIL", "") or "").strip().lower()
+        or "noreply@adarshbhopal.in"
+    )
 
     if api_url and secret:
         endpoint = f"{api_url}/api/v1/panel/mail/transactional/send/"
@@ -55,6 +61,7 @@ def send_pro_mail(
             "to": recipients,
             "subject": subject.strip(),
             "body_text": body_text,
+            "mailbox_email": sender_mailbox,
         }
         if body_html:
             payload["body_html"] = body_html

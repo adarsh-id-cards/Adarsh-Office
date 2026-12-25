@@ -37,6 +37,8 @@ class TestProMailIntegration:
         req = mock_open.call_args[0][0]
         assert req.full_url == "http://127.0.0.1:8011/api/v1/panel/mail/transactional/send/"
         assert req.get_header("X-adarsh-mail-secret") == "shared-secret"
+        sent_payload = json.loads(req.data.decode("utf-8"))
+        assert sent_payload["mailbox_email"] == "noreply@adarshbhopal.in"
 
     def test_send_pro_mail_falls_back_to_smtp_when_webhook_unconfigured(self) -> None:
         with override_settings(

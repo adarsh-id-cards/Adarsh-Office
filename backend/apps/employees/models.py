@@ -1,7 +1,9 @@
 """Models for Employee directory, eTRK Windows devices, productivity rules, and activity rollups."""
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import secrets
 from decimal import Decimal
 
@@ -22,6 +24,57 @@ def generate_device_token() -> tuple[str, str, str]:
     """Generate a new (raw_token, token_prefix, token_hash) tuple."""
     raw_token = f"etrk_{secrets.token_urlsafe(32)}"
     return raw_token, raw_token[:12], hash_device_token(raw_token)
+
+
+def _derive_token_cipher_key(salt: bytes) -> bytes:
+    secret = (settings.SECRET_KEY or "pro-office-etrk-fallback").encode("utf-8")
+    return hashlib.sha256(b"etrk-device-token:" + secret + b":" + salt).digest()
+
+
+def encrypt_device_token(raw_token: str) -> str:
+    """Encrypt a device token using SECRET_KEY so installer bundles can reuse valid tokens."""
+    data = (raw_token or "").encode("utf-8")
+    if not data:
+        return ""
+    nonce = secrets.token_bytes(16)
+    digest = hashlib.sha256(_derive_token_cipher_key(nonce) + data).digest()[:8]
+    # Expand keystream via chained SHA-256 blocks
+    keystream = bytearray()
+    counter = 0
+    base_key = _derive_token_cipher_key(nonce)
+    while len(keystream) < len(data):
+        keystream.extend(hashlib.sha256(base_key + counter.to_bytes(4, "big")).digest())
+        counter += 1
+    cipher = bytes(b ^ k for b, k in zip(data, keystream))
+    mac = hmac.new(base_key, digest + cipher, hashlib.sha256).digest()[:16]
+    return base64.urlsafe_b64encode(nonce + mac + cipher).decode("ascii")
+
+
+def decrypt_device_token(encoded: str) -> str:
+    """Decrypt a stored encrypted device token, returning empty string if invalid."""
+    if not encoded:
+        return ""
+    try:
+        blob = base64.urlsafe_b64decode(encoded.encode("ascii"))
+        if len(blob) < 33:
+            return ""
+        nonce = blob[:16]
+        mac = blob[16:32]
+        cipher = blob[32:]
+        base_key = _derive_token_cipher_key(nonce)
+        keystream = bytearray()
+        counter = 0
+        while len(keystream) < len(cipher):
+            keystream.extend(hashlib.sha256(base_key + counter.to_bytes(4, "big")).digest())
+            counter += 1
+        plain = bytes(b ^ k for b, k in zip(cipher, keystream))
+        digest = hashlib.sha256(base_key + plain).digest()[:8]
+        expected_mac = hmac.new(base_key, digest + cipher, hashlib.sha256).digest()[:16]
+        if not hmac.compare_digest(mac, expected_mac):
+            return ""
+        return plain.decode("utf-8")
+    except Exception:
+        return ""
 
 
 class Employee(TimeStampedUUIDModel, ArchivableModel):
@@ -138,6 +191,7 @@ class EmployeeDevice(TimeStampedUUIDModel):
     agent_version = models.CharField(max_length=40, blank=True, default="")
     token_hash = models.CharField(max_length=64, unique=True, db_index=True)
     token_prefix = models.CharField(max_length=24, blank=True, default="")
+    encrypted_token = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True, db_index=True)
     last_seen_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_ip = models.GenericIPAddressField(null=True, blank=True)

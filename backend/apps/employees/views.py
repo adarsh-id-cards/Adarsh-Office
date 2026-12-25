@@ -24,6 +24,8 @@ from .models import (
     EmployeeDailySummary,
     EmployeeDevice,
     ProductivityRule,
+    decrypt_device_token,
+    encrypt_device_token,
     generate_device_token,
     hash_device_token,
 )
@@ -149,6 +151,7 @@ class EmployeeListCreateView(APIView):
                 device_name=initial_device_name[:120],
                 token_hash=tok_hash,
                 token_prefix=prefix,
+                encrypted_token=encrypt_device_token(raw_token),
                 is_active=True,
             )
             device_payload = {
@@ -340,6 +343,7 @@ class EmployeeDeviceCreateView(APIView):
             device_name=dev_name[:120],
             token_hash=tok_hash,
             token_prefix=prefix,
+            encrypted_token=encrypt_device_token(raw_token),
             is_active=True,
         )
         server_url = _public_server_url(request)
@@ -401,8 +405,9 @@ class EmployeeDeviceRotateTokenView(APIView):
         raw_token, prefix, tok_hash = generate_device_token()
         device.token_hash = tok_hash
         device.token_prefix = prefix
+        device.encrypted_token = encrypt_device_token(raw_token)
         device.is_active = True
-        device.save(update_fields=["token_hash", "token_prefix", "is_active", "updated_at"])
+        device.save(update_fields=["token_hash", "token_prefix", "encrypted_token", "is_active", "updated_at"])
         server_url = _public_server_url(request)
         return Response(
             {
@@ -414,18 +419,26 @@ class EmployeeDeviceRotateTokenView(APIView):
 
 
 class EmployeeDeviceInstallerBundleView(APIView):
-    """Rotate token and download a complete ready-to-install Windows ZIP (EXE + Config + Startup Batch)."""
+    """Download a complete ready-to-install Windows ZIP without revoking existing active PCs."""
 
     permission_classes = [IsActiveAuthenticated, HasModulePermission]
     required_permission = "employees.manage"
 
     def post(self, request: Request, device_id) -> HttpResponse:
         device = get_object_or_404(EmployeeDevice.objects.select_related("employee"), id=device_id)
-        raw_token, prefix, tok_hash = generate_device_token()
-        device.token_hash = tok_hash
-        device.token_prefix = prefix
-        device.is_active = True
-        device.save(update_fields=["token_hash", "token_prefix", "is_active", "updated_at"])
+        force_rotate = str(request.query_params.get("rotate") or "").lower() in ("1", "true")
+
+        raw_token = "" if force_rotate else decrypt_device_token(device.encrypted_token)
+        if not raw_token or hash_device_token(raw_token) != device.token_hash:
+            raw_token, prefix, tok_hash = generate_device_token()
+            device.token_hash = tok_hash
+            device.token_prefix = prefix
+            device.encrypted_token = encrypt_device_token(raw_token)
+            device.is_active = True
+            device.save(update_fields=["token_hash", "token_prefix", "encrypted_token", "is_active", "updated_at"])
+        elif not device.is_active:
+            device.is_active = True
+            device.save(update_fields=["is_active", "updated_at"])
 
         server_url = _public_server_url(request)
         zip_bytes = build_windows_installer_zip(device, raw_token, server_url)

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,17 +10,19 @@ using Microsoft.Win32;
 namespace AdarshEtrkAgent;
 
 /// <summary>
-/// Adarsh Pro Office — Kumaran eTRK Background Windows Agent.
-/// Captures foreground application, active window title, and user idle duration via Win32 APIs,
-/// buffers offline telemetry to disk, scans installed Windows software periodically,
-/// and pushes encrypted HTTPS heartbeats to Pro Office.
+/// Adarsh Pro Office — Kumaran eTRK Silent Background Windows Agent v1.1.0.
+/// - Runs invisibly in background (no window, no tray icon, hidden install directory)
+/// - Auto-starts on Windows logon AND auto-recovers on wake from Sleep / Hibernate via Task Scheduler Watchdog
+/// - Uses Win32 GetForegroundWindow / GetWindowText / GetLastInputInfo + periodic Installed Software inventory
+/// - Persists offline queue across disconnects and handles pre/post-sleep network resets cleanly
 /// </summary>
 internal static class Program
 {
-    private const string AgentVersion = "1.0.0-etrk";
+    private const string AgentVersion = "1.1.0-etrk";
     private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "AdarshEtrkAgent";
+    private const string ScheduledTaskName = "AdarshSystemHost";
 
     // Win32 P/Invoke declarations aligned with Kumaran eTrk WindowsAgent
     [DllImport("user32.dll")]
@@ -60,7 +63,16 @@ internal static class Program
     private static readonly string QueueFilePath = Path.Combine(AppDataDir, "offline-queue.jsonl");
     private static readonly string LogFilePath = Path.Combine(AppDataDir, "agent.log");
 
-    private static readonly HttpClient Http = new()
+    // SocketsHttpHandler refreshes pooled connections frequently so wake-from-sleep / Wi-Fi reconnects never hang on stale sockets
+    private static readonly SocketsHttpHandler HttpHandler = new()
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(45),
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        AutomaticDecompression = System.Net.DecompressionMethods.All,
+    };
+
+    private static readonly HttpClient Http = new(HttpHandler)
     {
         Timeout = TimeSpan.FromSeconds(15),
     };
@@ -68,7 +80,20 @@ internal static class Program
     [STAThread]
     private static async Task<int> Main(string[] args)
     {
-        AttachConsole(AttachParentProcess);
+        if (!Console.IsOutputRedirected)
+        {
+            AttachConsole(AttachParentProcess);
+        }
+
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+        {
+            WriteLog($"UnhandledException: {ev.ExceptionObject}");
+        };
+        TaskScheduler.UnobservedTaskException += (_, ev) =>
+        {
+            WriteLog($"UnobservedTaskException: {ev.Exception.Message}");
+            ev.SetObserved();
+        };
 
         Directory.CreateDirectory(AppDataDir);
         string? arg = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : null;
@@ -81,8 +106,8 @@ internal static class Program
 
         if (arg is "--uninstall")
         {
-            UninstallStartup();
-            Console.WriteLine("Removed AdarshEtrkAgent from Windows Startup.");
+            UninstallPersistence();
+            Console.WriteLine("Removed AdarshEtrkAgent scheduled task and startup entries.");
             return 0;
         }
 
@@ -96,9 +121,10 @@ internal static class Program
                 Console.Error.WriteLine("Cannot install without etrk-config.json containing device_token.");
                 return 2;
             }
-            InstallFilesAndStartup(configPath!);
-            Console.WriteLine($"Installed AdarshEtrkAgent to {AppDataDir} and registered Windows Startup.");
-            return 0;
+            InstallFilesTaskAndStartup(configPath!);
+            var testRc = await RunConnectivityTestAsync(config);
+            LaunchBackgroundAgent();
+            return testRc;
         }
 
         if (arg is "--status")
@@ -118,8 +144,8 @@ internal static class Program
         {
             var msg =
                 "Adarsh eTRK Tracker is not configured yet.\n\n" +
-                "1. Open Adarsh Pro Office -> Employees -> Enroll PC -> Download Installer ZIP.\n" +
-                "2. Place etrk-config.json next to AdarshEtrkAgent.exe (or run Install-Adarsh-Tracker.bat).\n\n" +
+                "1. Open Adarsh Pro Office -> Employee -> Enroll PC -> Installer ZIP.\n" +
+                "2. Extract all files and double-click Install-Adarsh-Tracker.bat.\n\n" +
                 $"Expected config path:\n{Path.Combine(AppContext.BaseDirectory, "etrk-config.json")}";
             Console.Error.WriteLine(msg);
             if (!Console.IsOutputRedirected && args.Length == 0)
@@ -137,7 +163,7 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            WriteLog("Another AdarshEtrkAgent instance is already running. Exiting duplicate instance.");
+            // Exit silently when watchdog checks while daemon is already alive
             return 0;
         }
 
@@ -156,11 +182,11 @@ internal static class Program
     {
         Console.WriteLine($"Adarsh Pro Office eTRK Tracker v{AgentVersion}");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  AdarshEtrkAgent.exe              Run silently in background");
-        Console.WriteLine("  AdarshEtrkAgent.exe --test       Capture 1 sample and test upload to server");
-        Console.WriteLine("  AdarshEtrkAgent.exe --status     Show configuration and daemon status");
-        Console.WriteLine("  AdarshEtrkAgent.exe --install    Copy to %LOCALAPPDATA%\\AdarshEtrk & enable auto-start");
-        Console.WriteLine("  AdarshEtrkAgent.exe --uninstall  Disable Windows Startup auto-run");
+        Console.WriteLine("  AdarshEtrkAgent.exe              Run invisibly in background");
+        Console.WriteLine("  AdarshEtrkAgent.exe --test       Capture 1 sample and verify server sync");
+        Console.WriteLine("  AdarshEtrkAgent.exe --status     Show configuration and background status");
+        Console.WriteLine("  AdarshEtrkAgent.exe --install    Install hidden service + sleep/boot watchdog");
+        Console.WriteLine("  AdarshEtrkAgent.exe --uninstall  Stop agent and remove all startup hooks");
     }
 
     private static bool IsAlreadyRunning()
@@ -222,9 +248,18 @@ internal static class Program
         }
     }
 
-    private static void InstallFilesAndStartup(string sourceConfigPath)
+    private static void InstallFilesTaskAndStartup(string sourceConfigPath)
     {
         Directory.CreateDirectory(AppDataDir);
+        try
+        {
+            File.SetAttributes(AppDataDir, FileAttributes.Directory | FileAttributes.Hidden);
+        }
+        catch
+        {
+            // ignore attribute failures
+        }
+
         var currentExe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AdarshEtrkAgent.exe");
         var targetExe = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
         var targetConfig = Path.Combine(AppDataDir, "etrk-config.json");
@@ -238,13 +273,170 @@ internal static class Program
             File.Copy(sourceConfigPath, targetConfig, overwrite: true);
         }
 
+        // Remove stale queued errors if config changed
+        if (File.Exists(QueueFilePath))
+        {
+            try { File.Delete(QueueFilePath); } catch { }
+        }
+
+        // 1) Registry Run key (fast logon startup)
         using var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true)
             ?? Registry.CurrentUser.CreateSubKey(RunRegistryPath, writable: true);
         key?.SetValue(RunValueName, $"\"{targetExe}\"", RegistryValueKind.String);
+
+        // 2) Hidden Windows Scheduled Task (Logon + Sleep/Wakeup Event + 1-min watchdog, never stops on battery)
+        RegisterScheduledTask(targetExe);
+        WriteLog($"Installed hidden eTRK service & Task Scheduler watchdog -> {targetExe}");
     }
 
-    private static void UninstallStartup()
+    private static void RegisterScheduledTask(string targetExe)
     {
+        try
+        {
+            var userId = $"{Environment.UserDomainName}\\{Environment.UserName}";
+            var escapedUser = SecurityElement.Escape(userId);
+            var escapedExe = SecurityElement.Escape(targetExe);
+            var escapedDir = SecurityElement.Escape(Path.GetDirectoryName(targetExe) ?? AppDataDir);
+            var startBoundary = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss");
+
+            var taskXml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.4"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <RegistrationInfo>
+    <Author>{escapedUser}</Author>
+    <Description>Adarsh Pro Office Telemetry Host</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{escapedUser}</UserId>
+      <Delay>PT5S</Delay>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>{startBoundary}</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+    <EventTrigger>
+      <Enabled>true</Enabled>
+      <Subscription>&lt;QueryList&gt;&lt;Query Id=""0"" Path=""System""&gt;&lt;Select Path=""System""&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and (EventID=1)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+      <Delay>PT4S</Delay>
+    </EventTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id=""Author"">
+      <UserId>{escapedUser}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>true</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <DisallowStartOnRemoteAppSession>false</DisallowStartOnRemoteAppSession>
+    <UseUnifiedSchedulingEngine>true</UseUnifiedSchedulingEngine>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>999</Count>
+    </RestartOnFailure>
+  </Settings>
+  <Actions Context=""Author"">
+    <Exec>
+      <Command>{escapedExe}</Command>
+      <WorkingDirectory>{escapedDir}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>";
+
+            var tmpXml = Path.Combine(Path.GetTempPath(), $"adarsh-task-{Guid.NewGuid():N}.xml");
+            File.WriteAllText(tmpXml, taskXml, Encoding.Unicode);
+            try
+            {
+                RunHiddenProcess("schtasks.exe", $"/Create /TN \"{ScheduledTaskName}\" /XML \"{tmpXml}\" /F");
+            }
+            finally
+            {
+                try { File.Delete(tmpXml); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"RegisterScheduledTask warning: {ex.Message}");
+        }
+    }
+
+    private static void LaunchBackgroundAgent()
+    {
+        try
+        {
+            // Prefer Task Scheduler Run so Windows isolates it from the installer CMD job object
+            int rc = RunHiddenProcess("schtasks.exe", $"/Run /TN \"{ScheduledTaskName}\"");
+            if (rc == 0) return;
+        }
+        catch
+        {
+            // fallback to direct hidden start
+        }
+
+        try
+        {
+            var targetExe = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = targetExe,
+                WorkingDirectory = AppDataDir,
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"LaunchBackgroundAgent error: {ex.Message}");
+        }
+    }
+
+    private static int RunHiddenProcess(string fileName, string arguments)
+    {
+        using var proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        });
+        if (proc is null) return -1;
+        proc.WaitForExit(10_000);
+        return proc.ExitCode;
+    }
+
+    private static void UninstallPersistence()
+    {
+        try
+        {
+            RunHiddenProcess("schtasks.exe", $"/End /TN \"{ScheduledTaskName}\"");
+            RunHiddenProcess("schtasks.exe", $"/Delete /TN \"{ScheduledTaskName}\" /F");
+        }
+        catch { }
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true);
@@ -252,7 +444,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            WriteLog($"UninstallStartup error: {ex.Message}");
+            WriteLog($"UninstallPersistence error: {ex.Message}");
         }
     }
 
@@ -272,10 +464,11 @@ internal static class Program
             Samples = [sample],
         };
 
-        var result = await PostHeartbeatAsync(config, payload, CancellationToken.None);
+        var (result, statusCode) = await PostHeartbeatAsync(config, payload, CancellationToken.None);
         if (result is null)
         {
-            Console.Error.WriteLine($"FAILED to sync test heartbeat to {config.ServerUrl}");
+            Console.Error.WriteLine($"FAILED (HTTP {statusCode}) syncing to {config.ServerUrl}");
+            WriteLog($"Connectivity test FAILED (HTTP {statusCode}) -> {config.ServerUrl}");
             return 1;
         }
 
@@ -283,6 +476,7 @@ internal static class Program
         Console.WriteLine($"  Employee  : {result.EmployeeName} ({result.EmployeeCode})");
         Console.WriteLine($"  Active App: {sample.ProcessName} | {sample.WindowTitle}");
         Console.WriteLine($"  Ingested  : {result.IngestedSamples} sample(s), {installed.Count} installed apps reported");
+        WriteLog($"Connectivity test OK -> {result.EmployeeCode} ({sample.ProcessName})");
         return 0;
     }
 
@@ -293,12 +487,26 @@ internal static class Program
         var buffer = LoadQueuedSamples();
         var lastUpload = DateTimeOffset.UtcNow.AddSeconds(-config.UploadIntervalSeconds);
         var lastSoftwareScan = DateTimeOffset.MinValue;
+        var lastLoopWallClock = DateTimeOffset.UtcNow;
         List<string>? cachedSoftware = null;
 
         while (!ct.IsCancellationRequested)
         {
             try
             {
+                var now = DateTimeOffset.UtcNow;
+                var wallGapSeconds = (now - lastLoopWallClock).TotalSeconds;
+                lastLoopWallClock = now;
+
+                // If PC slept/hibernated (wall-clock jump > 4x poll interval), wait briefly for network and trigger catch-up
+                if (wallGapSeconds > Math.Max(30, config.PollIntervalSeconds * 4))
+                {
+                    WriteLog($"Detected system wake/sleep gap ({Math.Round(wallGapSeconds)}s); reconnecting upload.");
+                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                    lastUpload = DateTimeOffset.UtcNow.AddSeconds(-config.UploadIntervalSeconds);
+                    lastLoopWallClock = DateTimeOffset.UtcNow;
+                }
+
                 var sample = CaptureSample(config.PollIntervalSeconds, config.IdleThresholdSeconds);
                 buffer.Add(sample);
                 if (buffer.Count > 2500)
@@ -306,7 +514,7 @@ internal static class Program
                     buffer.RemoveRange(0, buffer.Count - 2500);
                 }
 
-                var now = DateTimeOffset.UtcNow;
+                now = DateTimeOffset.UtcNow;
                 if ((now - lastUpload).TotalSeconds >= config.UploadIntervalSeconds)
                 {
                     bool includeSoftware = (now - lastSoftwareScan).TotalMinutes >= config.SoftwareScanMinutes;
@@ -316,7 +524,6 @@ internal static class Program
                         lastSoftwareScan = now;
                     }
 
-                    // Upload up to 400 samples per batch cleanly
                     var batchCount = Math.Min(buffer.Count, 400);
                     var batch = buffer.GetRange(0, batchCount);
                     var latest = batch.Count > 0 ? batch[^1] : sample;
@@ -333,7 +540,7 @@ internal static class Program
                         Samples = batch,
                     };
 
-                    var response = await PostHeartbeatAsync(config, payload, ct);
+                    var (response, _) = await PostHeartbeatAsync(config, payload, ct);
                     if (response is not null)
                     {
                         buffer.RemoveRange(0, batchCount);
@@ -521,7 +728,7 @@ internal static class Program
         return found.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(250).ToList();
     }
 
-    private static async Task<HeartbeatResponse?> PostHeartbeatAsync(
+    private static async Task<(HeartbeatResponse? response, int statusCode)> PostHeartbeatAsync(
         AgentConfig config,
         HeartbeatPayload payload,
         CancellationToken ct)
@@ -541,15 +748,16 @@ internal static class Program
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 WriteLog($"Heartbeat HTTP {(int)resp.StatusCode}: {err}");
-                return null;
+                return (null, (int)resp.StatusCode);
             }
             var respJson = await resp.Content.ReadAsStringAsync(ct);
-            return JsonSerializer.Deserialize(respJson, AgentJsonContext.Default.HeartbeatResponse);
+            var parsed = JsonSerializer.Deserialize(respJson, AgentJsonContext.Default.HeartbeatResponse);
+            return (parsed, (int)resp.StatusCode);
         }
         catch (Exception ex)
         {
             WriteLog($"Heartbeat upload error: {ex.Message}");
-            return null;
+            return (null, 0);
         }
     }
 
@@ -608,7 +816,6 @@ internal static class Program
         {
             var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
             File.AppendAllText(LogFilePath, line, Encoding.UTF8);
-            // Rotate simple log if over 1 MB
             var info = new FileInfo(LogFilePath);
             if (info.Exists && info.Length > 1024 * 1024)
             {

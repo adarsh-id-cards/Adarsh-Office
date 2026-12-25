@@ -633,7 +633,7 @@ export function EmployeeDetailPage(): React.ReactElement {
         ) : (
           <div className="space-y-3">
             <div className="rounded-[3px] border border-emerald-600/40 bg-emerald-50 p-3 text-xs text-emerald-900">
-              PC <strong>{enrolledBundleInfo.device.device_name}</strong> is enrolled! Download the ZIP below, extract it on the employee&apos;s PC, and run <code>Install-Adarsh-Tracker.bat</code>.
+              PC <strong>{enrolledBundleInfo.device.device_name}</strong> is enrolled! Download the ZIP below, extract all files on the employee&apos;s PC, and run <code>Install-Adarsh-Tracker.bat</code>. It installs invisibly, auto-starts on boot, and auto-recovers after Sleep/Wakeup.
             </div>
 
             <div className="rounded-[3px] border border-slate-300 bg-slate-50 p-3 text-xs">

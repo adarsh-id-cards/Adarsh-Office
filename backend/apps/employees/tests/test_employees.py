@@ -100,7 +100,7 @@ class EmployeeEtrkTests(APITestCase):
             self.assertIn("README.txt", names)
             zip_cfg = json.loads(zf.read("etrk-config.json").decode("utf-8"))
             bundle_token = zip_cfg["device_token"]
-            self.assertTrue(bundle_token.startswith("etrk_"))
+            self.assertEqual(bundle_token, raw_token)
 
         # Agent heartbeat upload without session auth — uses X-Etrk-Token from etrk-config.json
         self.client.force_authenticate(None)

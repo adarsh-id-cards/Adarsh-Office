@@ -255,8 +255,6 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             rec_dt = timezone.make_aware(rec_dt, timezone.get_current_timezone())
 
         local_dt = timezone.localtime(rec_dt)
-        if not employee.is_within_tracking_window(local_dt):
-            continue
         w_date = local_dt.date()
         try:
             dur = int(raw.get("duration_seconds") or 5)
@@ -324,17 +322,7 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         device.installed_software = clean_sw
         update_fields.append("installed_software")
 
-    local_now = timezone.localtime(now)
-    is_off_shift_now = bool(payload.get("is_off_shift")) or (not employee.is_within_tracking_window(local_now))
-
-    if is_off_shift_now:
-        start_s = employee.shift_start_time.strftime("%H:%M") if employee.shift_start_time else "10:00"
-        end_s = employee.shift_end_time.strftime("%H:%M") if employee.shift_end_time else "19:00"
-        device.current_app = ""
-        device.current_window_title = f"Tracking paused outside shift ({start_s}–{end_s})"
-        device.current_status = EmployeeDevice.LiveStatus.OFF_SHIFT
-        update_fields.extend(["current_app", "current_window_title"])
-    elif latest_sample_dt is not None:
+    if latest_sample_dt is not None:
         device.current_app = latest_app[:150]
         device.current_window_title = latest_title[:255]
         device.current_status = EmployeeDevice.LiveStatus.IDLE if latest_idle else EmployeeDevice.LiveStatus.ACTIVE

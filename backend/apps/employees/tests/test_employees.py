@@ -269,10 +269,11 @@ class EmployeeEtrkTests(APITestCase):
             HTTP_X_ETRK_TOKEN=raw,
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(resp.data["ingested_samples"], 1)
+        # Tracks continuously while PC is on, while still reporting configured shift focus hours
+        self.assertEqual(resp.data["ingested_samples"], 2)
         self.assertTrue(resp.data["track_only_shift_hours"])
         self.assertEqual(resp.data["shift_start_time"], "10:00")
         self.assertEqual(resp.data["shift_end_time"], "18:00")
 
         dev.refresh_from_db()
-        self.assertEqual(dev.current_status, EmployeeDevice.LiveStatus.OFF_SHIFT)
+        self.assertEqual(dev.current_status, EmployeeDevice.LiveStatus.ACTIVE)

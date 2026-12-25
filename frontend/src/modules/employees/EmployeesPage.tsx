@@ -348,9 +348,9 @@ export function EmployeesPage(): React.ReactElement {
     <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       {/* Top Toolbar Card matching Pro Office table design */}
       <Card className="shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5">
+        <div className="flex flex-col gap-2.5 px-3 py-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56 sm:w-64">
+            <div className="relative w-full sm:w-60">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 value={searchText}
@@ -360,7 +360,7 @@ export function EmployeesPage(): React.ReactElement {
               />
             </div>
 
-            <div className="w-36">
+            <div className="w-[calc(50%-0.25rem)] sm:w-36">
               <Select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
@@ -376,7 +376,7 @@ export function EmployeesPage(): React.ReactElement {
               </Select>
             </div>
 
-            <div className="w-36">
+            <div className="w-[calc(50%-0.25rem)] sm:w-36">
               <DatePicker
                 value={selectedDate}
                 onChange={(val) => setSelectedDate(val || todayIsoLocal())}
@@ -432,7 +432,7 @@ export function EmployeesPage(): React.ReactElement {
       </Card>
 
       {/* Summary KPI Strip */}
-      <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="flex items-center justify-between px-3.5 py-2.5">
             <div>
@@ -786,9 +786,9 @@ export function EmployeesPage(): React.ReactElement {
 
             <label className="flex cursor-pointer items-center justify-between gap-2 border-t border-slate-200 pt-2">
               <div>
-                <div className="text-xs font-medium text-slate-800">Track Only During These Hours</div>
+                <div className="text-xs font-medium text-slate-800">Focus Hourly Bars on Work Hours</div>
                 <div className="text-[11px] text-slate-500">
-                  Pauses capture automatically outside {shiftStartTime || "10:00"} – {shiftEndTime || "19:00"}.
+                  Tracks continuously while PC is on; chart highlights {shiftStartTime || "10:00"} – {shiftEndTime || "19:00"}.
                 </div>
               </div>
               <input

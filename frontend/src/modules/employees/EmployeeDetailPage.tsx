@@ -106,6 +106,7 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [schedStart, setSchedStart] = React.useState("10:00");
   const [schedEnd, setSchedEnd] = React.useState("19:00");
   const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
+  const [chartScope, setChartScope] = React.useState<"shift" | "active" | "all">("shift");
 
   const reportQuery = useQuery({
     queryKey: ["employees", "report", employeeId, selectedDate, selectedMonth],
@@ -247,13 +248,6 @@ export function EmployeeDetailPage(): React.ReactElement {
   const targetSeconds = Math.max(1, Math.round(targetHoursNum * 3600));
   const goalPct = Math.min(100, Math.round((summary.productive_seconds / targetSeconds) * 100));
 
-  const maxHourlyTotal = Math.max(
-    60,
-    ...hourly_breakdown.map(
-      (b) => b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds,
-    ),
-  );
-
   const distinctWindowSubtitle =
     employee.current_window_title &&
     employee.current_window_title.trim().toLowerCase() !== (employee.current_app || "").trim().toLowerCase()
@@ -266,7 +260,7 @@ export function EmployeeDetailPage(): React.ReactElement {
     <div className="space-y-3 pb-6">
       {/* Clean Top Toolbar Card matching Pro Office pages */}
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5">
+        <div className="flex flex-col gap-3 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button
               type="button"
@@ -280,7 +274,7 @@ export function EmployeeDetailPage(): React.ReactElement {
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-sm font-medium text-slate-900 sm:text-base">
+                <h1 className="truncate text-base font-medium text-slate-900">
                   {employee.full_name}
                 </h1>
                 <span className="rounded-[3px] border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">
@@ -290,10 +284,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                   {statusLabel(employee.live_status)}
                 </Badge>
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+              <p className="mt-0.5 truncate text-xs text-slate-500">
                 {employee.department} · {employee.designation} ·{" "}
                 {employee.track_only_shift_hours
-                  ? `Shift ${employee.shift_start_time}–${employee.shift_end_time}`
+                  ? `Work Hours ${employee.shift_start_time}–${employee.shift_end_time}`
                   : "All Hours"}{" "}
                 · Idle {Math.round(employee.idle_threshold_seconds / 60)}m
               </p>
@@ -301,7 +295,7 @@ export function EmployeeDetailPage(): React.ReactElement {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="w-36">
+            <div className="w-full sm:w-36">
               <DatePicker
                 value={selectedDate}
                 onChange={(next) => {
@@ -361,42 +355,42 @@ export function EmployeeDetailPage(): React.ReactElement {
       </Card>
 
       {/* SECTION 1: DAILY PRODUCTIVITY */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-            <Clock className="h-3.5 w-3.5 text-slate-500" />
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+            <Clock className="h-4 w-4 text-slate-500" />
             <span>Daily Productivity ({selectedDate})</span>
           </div>
-          <span className="text-[11px] text-slate-500">Target {employee.work_shift_hours}h / day</span>
+          <span className="text-xs text-slate-500">Daily Target: {employee.work_shift_hours}h</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
-            <CardContent className="px-3.5 py-3">
+            <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Productive</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Productive</span>
                 <MonitorCheck className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="mt-1 text-lg font-medium text-emerald-700">
+              <p className="mt-1.5 text-xl font-medium text-emerald-700">
                 {formatDurationSeconds(summary.productive_seconds)}
               </p>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-[2px] bg-slate-200">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-slate-200">
                 <div className="h-full bg-emerald-600" style={{ width: `${goalPct}%` }} />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">{goalPct}% of daily goal</p>
+              <p className="mt-1.5 text-xs text-slate-500">{goalPct}% of daily goal</p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="px-3.5 py-3">
+            <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Focus Score</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Focus Score</span>
                 <Activity className="h-4 w-4 text-blue-600" />
               </div>
-              <p className="mt-1 text-lg font-medium text-slate-900">
+              <p className="mt-1.5 text-xl font-medium text-slate-900">
                 {summary.productivity_score.toFixed(1)}%
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-500">
                 Active {formatDurationSeconds(summary.total_active_seconds)} · Neutral{" "}
                 {formatDurationSeconds(summary.neutral_seconds)}
               </p>
@@ -404,115 +398,223 @@ export function EmployeeDetailPage(): React.ReactElement {
           </Card>
 
           <Card>
-            <CardContent className="px-3.5 py-3">
+            <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Unprod &amp; Idle</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Unprod &amp; Idle</span>
                 <Clock className="h-4 w-4 text-amber-600" />
               </div>
-              <p className="mt-1 text-lg font-medium text-slate-900">
+              <p className="mt-1.5 text-xl font-medium text-slate-900">
                 {formatDurationSeconds(summary.unproductive_seconds)}{" "}
                 <span className="text-xs font-normal text-slate-500">
                   / {formatDurationSeconds(summary.idle_seconds)} idle
                 </span>
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-500">
                 Total Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
               </p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="px-3.5 py-3">
+            <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Current Window</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Current Window</span>
                 <Laptop className="h-4 w-4 text-slate-600" />
               </div>
-              <p className="mt-1 truncate text-sm font-medium text-slate-900">
-                {employee.current_app || (employee.live_status === "off_shift" ? "Off Shift" : "No active app")}
+              <p className="mt-1.5 truncate text-base font-medium text-slate-900">
+                {employee.current_app || "No active app"}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500" title={distinctWindowSubtitle}>
+              <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
                 {distinctWindowSubtitle}
               </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Daily Hourly Timeline + Top Apps + Activity Samples */}
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <Card className="overflow-hidden lg:col-span-5">
-            <CardHeader className="border-b border-slate-200 px-3.5 py-2.5">
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-700">
+        {/* Full-width Spacious Hourly Activity Breakdown Chart (Focused on Active / Shift Hours) */}
+        <Card className="overflow-hidden">
+          <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
                 Hourly Activity Breakdown
               </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3.5">
-              <div className="flex h-36 items-end gap-1">
-                {hourly_breakdown.map((b) => {
-                  const prodPct = (b.productive_seconds / maxHourlyTotal) * 100;
-                  const neutPct = (b.neutral_seconds / maxHourlyTotal) * 100;
-                  const unprodPct = (b.unproductive_seconds / maxHourlyTotal) * 100;
-                  const idlePct = (b.idle_seconds / maxHourlyTotal) * 100;
-                  const totalMin = Math.round(
-                    (b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds) / 60,
-                  );
-                  return (
-                    <div
-                      key={b.hour}
-                      className="flex h-full flex-1 flex-col items-center justify-end"
-                      title={`${String(b.hour).padStart(2, "0")}:00 — ${totalMin}m tracked (${Math.round(b.productive_seconds / 60)}m productive)`}
-                    >
-                      <div className="flex w-full flex-1 flex-col justify-end overflow-hidden rounded-[2px] bg-slate-100">
-                        <div className="bg-amber-400" style={{ height: `${idlePct}%` }} />
-                        <div className="bg-red-500" style={{ height: `${unprodPct}%` }} />
-                        <div className="bg-slate-400" style={{ height: `${neutPct}%` }} />
-                        <div className="bg-emerald-600" style={{ height: `${prodPct}%` }} />
-                      </div>
-                      <span className="mt-1 text-[10px] text-slate-500">
-                        {b.hour % 3 === 0 ? String(b.hour).padStart(2, "0") : ""}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-600">
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-600" /> Productive</span>
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-slate-400" /> Neutral</span>
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Unproductive</span>
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-amber-400" /> Idle</span>
-              </div>
-            </CardContent>
-          </Card>
+              <CardDescription className="text-xs text-slate-500">
+                {chartScope === "shift" && employee.track_only_shift_hours
+                  ? `Showing configured work hours (${employee.shift_start_time} – ${employee.shift_end_time})`
+                  : chartScope === "active"
+                    ? "Showing active tracked hours today"
+                    : "Showing full 24-hour timeline"}
+              </CardDescription>
+            </div>
+            <div className="inline-flex rounded-[3px] border border-slate-300 bg-slate-100 p-0.5 text-xs">
+              {employee.track_only_shift_hours ? (
+                <button
+                  type="button"
+                  onClick={() => setChartScope("shift")}
+                  className={
+                    chartScope === "shift"
+                      ? "rounded-[2px] bg-white px-2.5 py-1 font-medium text-slate-900 shadow-xs"
+                      : "px-2.5 py-1 text-slate-600 hover:text-slate-900"
+                  }
+                >
+                  Work Hours
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setChartScope("active")}
+                className={
+                  chartScope === "active" || (!employee.track_only_shift_hours && chartScope === "shift")
+                    ? "rounded-[2px] bg-white px-2.5 py-1 font-medium text-slate-900 shadow-xs"
+                    : "px-2.5 py-1 text-slate-600 hover:text-slate-900"
+                }
+              >
+                Active Hours
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartScope("all")}
+                className={
+                  chartScope === "all"
+                    ? "rounded-[2px] bg-white px-2.5 py-1 font-medium text-slate-900 shadow-xs"
+                    : "px-2.5 py-1 text-slate-600 hover:text-slate-900"
+                }
+              >
+                24h
+              </button>
+            </div>
+          </CardHeader>
+          <CardContent className="p-4">
+            {(() => {
+              const startH = Number((employee.shift_start_time || "10:00").split(":")[0] ?? 10);
+              const endParts = (employee.shift_end_time || "19:00").split(":");
+              const endH = Number(endParts[0] ?? 19);
+              const effectiveScope =
+                !employee.track_only_shift_hours && chartScope === "shift" ? "active" : chartScope;
 
-          <Card className="overflow-hidden lg:col-span-3">
-            <CardHeader className="border-b border-slate-200 px-3.5 py-2.5">
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-700">
-                Top Apps &amp; Sites
+              const isHourInShift = (h: number) => {
+                if (startH <= endH) return h >= startH && h <= endH;
+                return h >= startH || h <= endH;
+              };
+
+              let visibleBuckets = hourly_breakdown;
+              if (effectiveScope === "shift") {
+                const shiftOnly = hourly_breakdown.filter((b) => isHourInShift(b.hour));
+                const anyInShift = shiftOnly.some(
+                  (b) =>
+                    b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
+                );
+                // If active samples exist outside shift too and shift has none yet, still include active hours gracefully
+                visibleBuckets = anyInShift
+                  ? shiftOnly
+                  : hourly_breakdown.filter(
+                      (b) =>
+                        isHourInShift(b.hour) ||
+                        b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
+                    );
+              } else if (effectiveScope === "active") {
+                const activeOnes = hourly_breakdown.filter(
+                  (b) =>
+                    b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
+                );
+                if (activeOnes.length > 0) {
+                  const minH = Math.max(0, activeOnes[0]!.hour - 1);
+                  const maxH = Math.min(23, activeOnes[activeOnes.length - 1]!.hour + 1);
+                  visibleBuckets = hourly_breakdown.filter((b) => b.hour >= minH && b.hour <= maxH);
+                } else {
+                  visibleBuckets = hourly_breakdown.filter((b) => isHourInShift(b.hour));
+                }
+              }
+
+              const localMax = Math.max(
+                60,
+                ...visibleBuckets.map(
+                  (b) => b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds,
+                ),
+              );
+
+              return (
+                <>
+                  <div className="flex h-56 items-end gap-2 overflow-x-auto pb-1 sm:h-64">
+                    {visibleBuckets.map((b) => {
+                      const prodPct = (b.productive_seconds / localMax) * 100;
+                      const neutPct = (b.neutral_seconds / localMax) * 100;
+                      const unprodPct = (b.unproductive_seconds / localMax) * 100;
+                      const idlePct = (b.idle_seconds / localMax) * 100;
+                      const totalMin = Math.round(
+                        (b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds) / 60,
+                      );
+                      return (
+                        <div
+                          key={b.hour}
+                          className="flex h-full min-w-[28px] flex-1 flex-col items-center justify-end"
+                          title={`${String(b.hour).padStart(2, "0")}:00 — ${totalMin}m tracked (${Math.round(b.productive_seconds / 60)}m productive)`}
+                        >
+                          <span className="mb-1 text-[10px] text-slate-500">
+                            {totalMin > 0 ? `${totalMin}m` : ""}
+                          </span>
+                          <div className="flex w-full max-w-[44px] flex-1 flex-col justify-end overflow-hidden rounded-[2px] border border-slate-200/70 bg-slate-100">
+                            <div className="bg-amber-400" style={{ height: `${idlePct}%` }} />
+                            <div className="bg-red-500" style={{ height: `${unprodPct}%` }} />
+                            <div className="bg-slate-400" style={{ height: `${neutPct}%` }} />
+                            <div className="bg-emerald-600" style={{ height: `${prodPct}%` }} />
+                          </div>
+                          <span className="mt-1.5 text-[11px] font-medium text-slate-600">
+                            {String(b.hour).padStart(2, "0")}:00
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <div className="flex flex-wrap gap-4">
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-emerald-600" /> Productive</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-slate-400" /> Neutral</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-red-500" /> Unproductive</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-amber-400" /> Idle</span>
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      Tracks continuously whenever PC is on
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
+          </CardContent>
+        </Card>
+
+        {/* Larger Side-by-Side Top Apps & Recent Activity Samples */}
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-slate-200 px-4 py-3">
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Top Apps &amp; Websites ({top_apps.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="max-h-56 overflow-auto p-0">
+            <CardContent className="max-h-80 overflow-auto p-0">
               {top_apps.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-slate-500">No app usage yet.</p>
+                <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>APP / SITE</TableHead>
+                      <TableHead>CATEGORY</TableHead>
                       <TableHead>TIME</TableHead>
+                      <TableHead>SHARE</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {top_apps.map((app) => (
                       <TableRow key={`${app.app}-${app.category}`}>
+                        <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
                         <TableCell>
-                          <div className="truncate text-xs font-medium text-slate-900">{app.app}</div>
-                          <div className="mt-0.5">
-                            <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
-                          </div>
+                          <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-slate-700">
-                          <div>{formatDurationSeconds(app.seconds)}</div>
-                          <div className="text-[11px] text-slate-400">{app.share_percent.toFixed(0)}%</div>
+                          {formatDurationSeconds(app.seconds)}
                         </TableCell>
+                        <TableCell className="text-xs text-slate-500">{app.share_percent.toFixed(1)}%</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -521,15 +623,15 @@ export function EmployeeDetailPage(): React.ReactElement {
             </CardContent>
           </Card>
 
-          <Card className="overflow-hidden lg:col-span-4">
-            <CardHeader className="border-b border-slate-200 px-3.5 py-2.5">
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-700">
-                Recent Samples ({recent_samples.length})
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-slate-200 px-4 py-3">
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Recent Activity Samples ({recent_samples.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="max-h-56 overflow-auto p-0">
+            <CardContent className="max-h-80 overflow-auto p-0">
               {recent_samples.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-slate-500">Waiting for sync...</p>
+                <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
               ) : (
                 <Table>
                   <TableHeader>
@@ -542,10 +644,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                   <TableBody>
                     {recent_samples.map((s) => (
                       <TableRow key={s.id}>
-                        <TableCell className="whitespace-nowrap text-[11px] text-slate-500">
+                        <TableCell className="whitespace-nowrap text-xs text-slate-500">
                           {formatDateTimeIST(s.recorded_at)}
                         </TableCell>
-                        <TableCell className="max-w-[180px]">
+                        <TableCell className="max-w-[220px]">
                           <div className="truncate text-xs font-medium text-slate-800">{s.app_or_domain || s.process_name}</div>
                           {s.window_title && s.window_title !== s.app_or_domain ? (
                             <div className="truncate text-[11px] text-slate-500" title={s.window_title}>
@@ -566,8 +668,8 @@ export function EmployeeDetailPage(): React.ReactElement {
         </div>
       </div>
 
-      {/* SECTION 2 & 3: SEPARATE WEEKLY AND MONTHLY PRODUCTIVITY SECTIONS */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      {/* SECTION 2 & 3: SEPARATE LARGER WEEKLY AND MONTHLY PRODUCTIVITY SECTIONS */}
+      <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
         {/* Weekly Productivity Section */}
         <Card className="overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
@@ -982,9 +1084,9 @@ export function EmployeeDetailPage(): React.ReactElement {
 
           <label className="flex cursor-pointer items-center justify-between rounded-[3px] border border-slate-300 bg-slate-50 px-3 py-2.5">
             <div>
-              <div className="text-xs font-medium text-slate-900">Track Only During Work Hours</div>
+              <div className="text-xs font-medium text-slate-900">Focus Hourly Bars on Work Hours</div>
               <div className="text-[11px] text-slate-500">
-                Pauses capture automatically outside {schedStart || "10:00"} – {schedEnd || "19:00"}.
+                Tracks continuously while PC is on; chart focuses on {schedStart || "10:00"} – {schedEnd || "19:00"}.
               </div>
             </div>
             <input

@@ -507,38 +507,7 @@ internal static class Program
                     lastLoopWallClock = DateTimeOffset.UtcNow;
                 }
 
-                // Respect Employee Tracking Hours (do not capture window titles or apps outside shift)
-                if (!IsWithinTrackingWindow(config, DateTime.Now))
-                {
-                    if ((DateTimeOffset.UtcNow - lastUpload).TotalSeconds >= 60)
-                    {
-                        var offPayload = new HeartbeatPayload
-                        {
-                            OsVersion = Environment.OSVersion.VersionString,
-                            AgentVersion = AgentVersion,
-                            MachineGuid = ReadMachineGuid(),
-                            IsOffShift = true,
-                            CurrentApp = "",
-                            CurrentWindowTitle = "",
-                            IsIdle = false,
-                            Samples = buffer.Count > 0 ? buffer.GetRange(0, Math.Min(buffer.Count, 400)) : [],
-                        };
-                        var (offResp, _) = await PostHeartbeatAsync(config, offPayload, ct);
-                        if (offResp is not null)
-                        {
-                            if (offPayload.Samples.Count > 0)
-                            {
-                                buffer.RemoveRange(0, offPayload.Samples.Count);
-                                SaveQueuedSamples(buffer);
-                            }
-                            ApplyServerSchedule(config, offResp);
-                        }
-                        lastUpload = DateTimeOffset.UtcNow;
-                    }
-                    await Task.Delay(TimeSpan.FromSeconds(10), ct);
-                    continue;
-                }
-
+                // Always track continuously while the PC is powered on
                 var sample = CaptureSample(config.PollIntervalSeconds, config.IdleThresholdSeconds);
                 buffer.Add(sample);
                 if (buffer.Count > 2500)

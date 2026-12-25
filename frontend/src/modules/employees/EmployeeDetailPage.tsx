@@ -257,7 +257,7 @@ export function EmployeeDetailPage(): React.ReactElement {
         : "Waiting for sync";
 
   return (
-    <div className="space-y-3 pb-6">
+    <div className="space-y-4 pb-8">
       {/* Clean Top Toolbar Card matching Pro Office pages */}
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between">
@@ -535,7 +535,7 @@ export function EmployeeDetailPage(): React.ReactElement {
 
               return (
                 <>
-                  <div className="flex h-56 items-end gap-2 overflow-x-auto pb-1 sm:h-64">
+                  <div className="flex h-64 items-end gap-2.5 overflow-x-auto pb-1 sm:h-72">
                     {visibleBuckets.map((b) => {
                       const prodPct = (b.productive_seconds / localMax) * 100;
                       const neutPct = (b.neutral_seconds / localMax) * 100;
@@ -547,13 +547,13 @@ export function EmployeeDetailPage(): React.ReactElement {
                       return (
                         <div
                           key={b.hour}
-                          className="flex h-full min-w-[28px] flex-1 flex-col items-center justify-end"
+                          className="flex h-full min-w-[36px] flex-1 flex-col items-center justify-end"
                           title={`${String(b.hour).padStart(2, "0")}:00 — ${totalMin}m tracked (${Math.round(b.productive_seconds / 60)}m productive)`}
                         >
-                          <span className="mb-1 text-[10px] text-slate-500">
+                          <span className="mb-1 text-[11px] font-medium text-slate-500">
                             {totalMin > 0 ? `${totalMin}m` : ""}
                           </span>
-                          <div className="flex w-full max-w-[44px] flex-1 flex-col justify-end overflow-hidden rounded-[2px] border border-slate-200/70 bg-slate-100">
+                          <div className="flex w-full max-w-[56px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border border-slate-200/80 bg-slate-100">
                             <div className="bg-amber-400" style={{ height: `${idlePct}%` }} />
                             <div className="bg-red-500" style={{ height: `${unprodPct}%` }} />
                             <div className="bg-slate-400" style={{ height: `${neutPct}%` }} />
@@ -583,275 +583,271 @@ export function EmployeeDetailPage(): React.ReactElement {
           </CardContent>
         </Card>
 
-        {/* Larger Side-by-Side Top Apps & Recent Activity Samples */}
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b border-slate-200 px-4 py-3">
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Top Apps &amp; Websites ({top_apps.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="max-h-80 overflow-auto p-0">
-              {top_apps.length === 0 ? (
-                <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>APP / SITE</TableHead>
-                      <TableHead>CATEGORY</TableHead>
-                      <TableHead>TIME</TableHead>
-                      <TableHead>SHARE</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {top_apps.map((app) => (
-                      <TableRow key={`${app.app}-${app.category}`}>
-                        <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
-                        <TableCell>
-                          <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-slate-700">
-                          {formatDurationSeconds(app.seconds)}
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-500">{app.share_percent.toFixed(1)}%</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b border-slate-200 px-4 py-3">
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Recent Activity Samples ({recent_samples.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="max-h-80 overflow-auto p-0">
-              {recent_samples.length === 0 ? (
-                <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>TIME</TableHead>
-                      <TableHead>ACTIVITY</TableHead>
-                      <TableHead>STATUS</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recent_samples.map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="whitespace-nowrap text-xs text-slate-500">
-                          {formatDateTimeIST(s.recorded_at)}
-                        </TableCell>
-                        <TableCell className="max-w-[220px]">
-                          <div className="truncate text-xs font-medium text-slate-800">{s.app_or_domain || s.process_name}</div>
-                          {s.window_title && s.window_title !== s.app_or_domain ? (
-                            <div className="truncate text-[11px] text-slate-500" title={s.window_title}>
-                              {s.window_title}
-                            </div>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={categoryVariant(s.category)}>{s.category}</Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* SECTION 2 & 3: SEPARATE LARGER WEEKLY AND MONTHLY PRODUCTIVITY SECTIONS */}
-      <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
-        {/* Weekly Productivity Section */}
+        {/* Separate Top Apps & Websites Section */}
         <Card className="overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
-            <div className="flex items-center gap-2">
-              <CalendarRange className="h-4 w-4 text-blue-600" />
-              <div>
-                <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                  Weekly Productivity
-                </CardTitle>
-                <CardDescription className="text-[11px] text-slate-500">
-                  {weekly_report.label}
-                </CardDescription>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant={weekly_report.productivity_score >= 70 ? "success" : "neutral"}>
-                {weekly_report.productivity_score.toFixed(0)}% Focus
-              </Badge>
-            </div>
+          <CardHeader className="border-b border-slate-200 px-4 py-3">
+            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+              Top Apps &amp; Websites ({top_apps.length})
+            </CardTitle>
           </CardHeader>
-          <CardContent className="p-0">
-            <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center">
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Productive</p>
-                <p className="text-sm font-medium text-emerald-700">{weekly_report.productive_hours.toFixed(2)}h</p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Active Days</p>
-                <p className="text-sm font-medium text-slate-900">{weekly_report.days_active} / 7</p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Unprod / Idle</p>
-                <p className="text-sm font-medium text-slate-700">
-                  {formatDurationSeconds(weekly_report.unproductive_seconds)} / {formatDurationSeconds(weekly_report.idle_seconds)}
-                </p>
-              </div>
-            </div>
-
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>DAY</TableHead>
-                  <TableHead>PRODUCTIVE</TableHead>
-                  <TableHead>UNPROD / IDLE</TableHead>
-                  <TableHead>SCORE</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {weekly_report.days.map((pt) => {
-                  const pct = Math.min(100, Math.round((pt.productive_hours / targetHoursNum) * 100));
-                  const isCurrent = pt.date === selectedDate;
-                  return (
-                    <TableRow
-                      key={pt.date}
-                      className={isCurrent ? "cursor-pointer bg-blue-50/60" : "cursor-pointer hover:bg-slate-50"}
-                      onClick={() => setSearchParams({ date: pt.date, month: pt.date.slice(0, 7) })}
-                    >
-                      <TableCell className="text-xs font-medium text-slate-800">
-                        <span>{pt.day_label || ""}</span>{" "}
-                        <span className="font-normal text-slate-500">{pt.date.slice(5)}</span>
-                      </TableCell>
+          <CardContent className="max-h-96 overflow-auto p-0">
+            {top_apps.length === 0 ? (
+              <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>APP / SITE</TableHead>
+                    <TableHead>CATEGORY</TableHead>
+                    <TableHead>TIME</TableHead>
+                    <TableHead>SHARE</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {top_apps.map((app) => (
+                    <TableRow key={`${app.app}-${app.category}`}>
+                      <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="w-11 text-xs text-emerald-700">{pt.productive_hours.toFixed(2)}h</span>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-[2px] bg-slate-200">
-                            <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
+                        <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
                       </TableCell>
-                      <TableCell className="text-xs text-slate-600">
-                        {pt.unproductive_hours.toFixed(1)}h / {pt.idle_hours.toFixed(1)}h
+                      <TableCell className="whitespace-nowrap text-xs text-slate-700">
+                        {formatDurationSeconds(app.seconds)}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={pt.productivity_score >= 70 ? "success" : "neutral"}>
-                          {pt.productivity_score.toFixed(0)}%
-                        </Badge>
-                      </TableCell>
+                      <TableCell className="text-xs text-slate-500">{app.share_percent.toFixed(1)}%</TableCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
           </CardContent>
         </Card>
 
-        {/* Monthly Productivity Section */}
+        {/* Separate Recent Activity Samples Section */}
         <Card className="overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
-            <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-emerald-600" />
-              <div>
-                <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                  Monthly Productivity
-                </CardTitle>
-                <CardDescription className="text-[11px] text-slate-500">
-                  {monthly_report.label}
-                </CardDescription>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-[28px] w-[28px] p-0"
-                title="Previous month"
-                onClick={() =>
-                  setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, -1) })
-                }
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-[28px] w-[28px] p-0"
-                title="Next month"
-                onClick={() =>
-                  setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, 1) })
-                }
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-              <Badge variant={monthly_report.productivity_score >= 70 ? "success" : "neutral"}>
-                {monthly_report.productivity_score.toFixed(0)}% Focus
-              </Badge>
-            </div>
+          <CardHeader className="border-b border-slate-200 px-4 py-3">
+            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+              Recent Activity Samples ({recent_samples.length})
+            </CardTitle>
           </CardHeader>
-          <CardContent className="p-0">
-            <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center">
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Productive</p>
-                <p className="text-sm font-medium text-emerald-700">{monthly_report.productive_hours.toFixed(2)}h</p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Days Tracked</p>
-                <p className="text-sm font-medium text-slate-900">{monthly_report.days_active} days</p>
-              </div>
-              <div className="px-2 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Unprod / Idle</p>
-                <p className="text-sm font-medium text-slate-700">
-                  {formatDurationSeconds(monthly_report.unproductive_seconds)} / {formatDurationSeconds(monthly_report.idle_seconds)}
-                </p>
-              </div>
-            </div>
+          <CardContent className="max-h-96 overflow-auto p-0">
+            {recent_samples.length === 0 ? (
+              <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>TIME</TableHead>
+                    <TableHead>ACTIVITY</TableHead>
+                    <TableHead>STATUS</TableHead>
+                    <TableHead className="w-[80px] text-right">DURATION</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recent_samples.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="whitespace-nowrap text-xs text-slate-500">
+                        {formatDateTimeIST(s.recorded_at)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-xs font-medium text-slate-800">{s.app_or_domain || s.process_name}</div>
+                        {s.window_title && s.window_title !== s.app_or_domain ? (
+                          <div className="max-w-xl truncate text-[11px] text-slate-500" title={s.window_title}>
+                            {s.window_title}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={categoryVariant(s.category)}>{s.category}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-slate-600">{s.duration_seconds}s</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>WEEK</TableHead>
-                  <TableHead>DAYS</TableHead>
-                  <TableHead>PRODUCTIVE</TableHead>
-                  <TableHead>UNPROD / IDLE</TableHead>
-                  <TableHead>SCORE</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {monthly_report.weeks.map((wk) => (
+      {/* SECTION 2: STANDALONE WEEKLY PRODUCTIVITY SECTION */}
+      <Card className="overflow-hidden">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <CalendarRange className="h-4 w-4 text-blue-600" />
+            <div>
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Weekly Productivity
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500">
+                {weekly_report.label}
+              </CardDescription>
+            </div>
+          </div>
+          <Badge variant={weekly_report.productivity_score >= 70 ? "success" : "neutral"}>
+            {weekly_report.productivity_score.toFixed(0)}% Focus
+          </Badge>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Productive Hours</p>
+              <p className="mt-0.5 text-base font-medium text-emerald-700">{weekly_report.productive_hours.toFixed(2)}h</p>
+            </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Active Days</p>
+              <p className="mt-0.5 text-base font-medium text-slate-900">{weekly_report.days_active} / 7</p>
+            </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Unproductive / Idle</p>
+              <p className="mt-0.5 text-base font-medium text-slate-700">
+                {formatDurationSeconds(weekly_report.unproductive_seconds)} / {formatDurationSeconds(weekly_report.idle_seconds)}
+              </p>
+            </div>
+          </div>
+
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>DAY</TableHead>
+                <TableHead>PRODUCTIVE HOURS</TableHead>
+                <TableHead>UNPROD / IDLE</TableHead>
+                <TableHead className="w-[100px]">SCORE</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {weekly_report.days.map((pt) => {
+                const pct = Math.min(100, Math.round((pt.productive_hours / targetHoursNum) * 100));
+                const isCurrent = pt.date === selectedDate;
+                return (
                   <TableRow
-                    key={wk.start_date}
-                    className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => setSearchParams({ date: wk.start_date, month: monthly_report.month })}
+                    key={pt.date}
+                    className={isCurrent ? "cursor-pointer bg-blue-50/60" : "cursor-pointer hover:bg-slate-50"}
+                    onClick={() => setSearchParams({ date: pt.date, month: pt.date.slice(0, 7) })}
                   >
-                    <TableCell className="text-xs font-medium text-slate-800">{wk.week_label}</TableCell>
-                    <TableCell className="text-xs text-slate-600">{wk.days_active}d</TableCell>
-                    <TableCell className="text-xs text-emerald-700">{wk.productive_hours.toFixed(2)}h</TableCell>
-                    <TableCell className="text-xs text-slate-600">
-                      {wk.unproductive_hours.toFixed(1)}h / {wk.idle_hours.toFixed(1)}h
+                    <TableCell className="whitespace-nowrap text-xs font-medium text-slate-800">
+                      <span>{pt.day_label || ""}</span>{" "}
+                      <span className="font-normal text-slate-500">{pt.date}</span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={wk.productivity_score >= 70 ? "success" : "neutral"}>
-                        {wk.productivity_score.toFixed(0)}%
+                      <div className="flex items-center gap-3">
+                        <span className="w-14 text-xs font-medium text-emerald-700">{pt.productive_hours.toFixed(2)}h</span>
+                        <div className="h-2 max-w-xs flex-1 overflow-hidden rounded-[2px] bg-slate-200">
+                          <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-slate-600">
+                      {pt.unproductive_hours.toFixed(1)}h / {pt.idle_hours.toFixed(1)}h
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={pt.productivity_score >= 70 ? "success" : "neutral"}>
+                        {pt.productivity_score.toFixed(0)}%
                       </Badge>
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* SECTION 3: STANDALONE MONTHLY PRODUCTIVITY SECTION */}
+      <Card className="overflow-hidden">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-emerald-600" />
+            <div>
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Monthly Productivity
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500">
+                {monthly_report.label}
+              </CardDescription>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-[28px] w-[28px] p-0"
+              title="Previous month"
+              onClick={() =>
+                setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, -1) })
+              }
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-[28px] w-[28px] p-0"
+              title="Next month"
+              onClick={() =>
+                setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, 1) })
+              }
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+            <Badge variant={monthly_report.productivity_score >= 70 ? "success" : "neutral"}>
+              {monthly_report.productivity_score.toFixed(0)}% Focus
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Productive Hours</p>
+              <p className="mt-0.5 text-base font-medium text-emerald-700">{monthly_report.productive_hours.toFixed(2)}h</p>
+            </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Days Tracked</p>
+              <p className="mt-0.5 text-base font-medium text-slate-900">{monthly_report.days_active} days</p>
+            </div>
+            <div className="px-4 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Unproductive / Idle</p>
+              <p className="mt-0.5 text-base font-medium text-slate-700">
+                {formatDurationSeconds(monthly_report.unproductive_seconds)} / {formatDurationSeconds(monthly_report.idle_seconds)}
+              </p>
+            </div>
+          </div>
+
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>WEEK</TableHead>
+                <TableHead>DAYS</TableHead>
+                <TableHead>PRODUCTIVE HOURS</TableHead>
+                <TableHead>UNPROD / IDLE</TableHead>
+                <TableHead className="w-[100px]">SCORE</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {monthly_report.weeks.map((wk) => (
+                <TableRow
+                  key={wk.start_date}
+                  className="cursor-pointer hover:bg-slate-50"
+                  onClick={() => setSearchParams({ date: wk.start_date, month: monthly_report.month })}
+                >
+                  <TableCell className="whitespace-nowrap text-xs font-medium text-slate-800">{wk.week_label}</TableCell>
+                  <TableCell className="text-xs text-slate-600">{wk.days_active}d</TableCell>
+                  <TableCell className="text-xs font-medium text-emerald-700">{wk.productive_hours.toFixed(2)}h</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-slate-600">
+                    {wk.unproductive_hours.toFixed(1)}h / {wk.idle_hours.toFixed(1)}h
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={wk.productivity_score >= 70 ? "success" : "neutral"}>
+                      {wk.productivity_score.toFixed(0)}%
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Registered Windows PCs */}
       <Card className="overflow-hidden">

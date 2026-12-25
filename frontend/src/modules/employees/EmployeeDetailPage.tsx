@@ -409,11 +409,16 @@ export function EmployeeDetailPage(): React.ReactElement {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-[28px] w-[28px] p-0"
-                              title="Rotate token"
-                              onClick={() => rotateTokenMutation.mutate(dev.id)}
+                              className="h-[28px] px-2 text-xs"
+                              title="Revoke old token and issue a new key (requires re-installing ZIP on PC)"
+                              onClick={() => {
+                                if (window.confirm(`Reset agent key for ${dev.device_name}? You will need to re-install the updated ZIP on this PC.`)) {
+                                  rotateTokenMutation.mutate(dev.id);
+                                }
+                              }}
                             >
-                              <RotateCw className="h-3.5 w-3.5" />
+                              <RotateCw className="h-3 w-3" />
+                              Reset Key
                             </Button>
                             <Button
                               type="button"

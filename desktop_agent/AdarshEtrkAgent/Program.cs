@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -127,6 +128,34 @@ internal static class Program
             return testRc;
         }
 
+        // If double-clicked directly inside extracted ZIP folder (not from %LOCALAPPDATA%\AdarshEtrk), self-install automatically
+        if (args.Length == 0 && config is not null && !IsRunningFromInstallDir())
+        {
+            try
+            {
+                InstallFilesTaskAndStartup(configPath!);
+                var testRc = await RunConnectivityTestAsync(config);
+                LaunchBackgroundAgent();
+                if (!Console.IsOutputRedirected)
+                {
+                    var text = testRc == 0
+                        ? $"Adarsh Pro Office eTRK Tracker installed and connected!\n\nEmployee: {config.EmployeeName} ({config.EmployeeCode})\nServer: {config.ServerUrl}\n\nRunning silently in background."
+                        : $"Adarsh Tracker installed, but failed to reach {config.ServerUrl}.\nCheck internet connection or see:\n{LogFilePath}";
+                    MessageBoxW(IntPtr.Zero, text, "Adarsh Pro Office — eTRK Tracker", testRc == 0 ? 0x00000040u : 0x00000030u);
+                }
+                return testRc;
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"Self-install error: {ex}");
+                if (!Console.IsOutputRedirected)
+                {
+                    MessageBoxW(IntPtr.Zero, $"Installation error: {ex.Message}\n\nLog: {LogFilePath}", "Adarsh Pro Office — eTRK Tracker", 0x00000010u);
+                }
+                return 1;
+            }
+        }
+
         if (arg is "--status")
         {
             bool running = IsAlreadyRunning();
@@ -248,29 +277,83 @@ internal static class Program
         }
     }
 
-    private static void InstallFilesTaskAndStartup(string sourceConfigPath)
+    private static bool IsRunningFromInstallDir()
     {
-        Directory.CreateDirectory(AppDataDir);
         try
         {
-            File.SetAttributes(AppDataDir, FileAttributes.Directory | FileAttributes.Hidden);
+            var cur = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+            var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppDataDir));
+            return string.Equals(cur, target, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
-            // ignore attribute failures
+            return false;
         }
+    }
+
+    private static void StopOtherAgentInstances()
+    {
+        var myPid = Environment.ProcessId;
+        foreach (var proc in Process.GetProcessesByName("AdarshEtrkAgent"))
+        {
+            try
+            {
+                if (proc.Id == myPid) continue;
+                proc.Kill(entireProcessTree: true);
+                proc.WaitForExit(3000);
+            }
+            catch
+            {
+                // ignore protected/exiting processes
+            }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+    }
+
+    private static void RemoveZoneIdentifier(string filePath)
+    {
+        try
+        {
+            File.Delete(filePath + ":Zone.Identifier");
+        }
+        catch
+        {
+            // ignore if ADS does not exist
+        }
+    }
+
+    private static void InstallFilesTaskAndStartup(string sourceConfigPath)
+    {
+        StopOtherAgentInstances();
+        Directory.CreateDirectory(AppDataDir);
 
         var currentExe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AdarshEtrkAgent.exe");
         var targetExe = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
         var targetConfig = Path.Combine(AppDataDir, "etrk-config.json");
 
+        RemoveZoneIdentifier(currentExe);
+        RemoveZoneIdentifier(sourceConfigPath);
+
         if (!string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(targetExe), StringComparison.OrdinalIgnoreCase))
         {
+            if (File.Exists(targetExe))
+            {
+                try { File.SetAttributes(targetExe, FileAttributes.Normal); } catch { }
+            }
             File.Copy(currentExe, targetExe, overwrite: true);
+            RemoveZoneIdentifier(targetExe);
         }
         if (!string.Equals(Path.GetFullPath(sourceConfigPath), Path.GetFullPath(targetConfig), StringComparison.OrdinalIgnoreCase))
         {
+            if (File.Exists(targetConfig))
+            {
+                try { File.SetAttributes(targetConfig, FileAttributes.Normal); } catch { }
+            }
             File.Copy(sourceConfigPath, targetConfig, overwrite: true);
+            RemoveZoneIdentifier(targetConfig);
         }
 
         // Remove stale queued errors if config changed
@@ -293,8 +376,11 @@ internal static class Program
     {
         try
         {
-            var userId = $"{Environment.UserDomainName}\\{Environment.UserName}";
+            var identity = WindowsIdentity.GetCurrent();
+            var userId = identity.User?.Value ?? $"{Environment.UserDomainName}\\{Environment.UserName}";
+            var author = identity.Name ?? $"{Environment.UserDomainName}\\{Environment.UserName}";
             var escapedUser = SecurityElement.Escape(userId);
+            var escapedAuthor = SecurityElement.Escape(author);
             var escapedExe = SecurityElement.Escape(targetExe);
             var escapedDir = SecurityElement.Escape(Path.GetDirectoryName(targetExe) ?? AppDataDir);
             var startBoundary = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss");
@@ -302,7 +388,7 @@ internal static class Program
             var taskXml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
 <Task version=""1.4"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
   <RegistrationInfo>
-    <Author>{escapedUser}</Author>
+    <Author>{escapedAuthor}</Author>
     <Description>Adarsh Pro Office Telemetry Host</Description>
   </RegistrationInfo>
   <Triggers>
@@ -369,7 +455,12 @@ internal static class Program
             File.WriteAllText(tmpXml, taskXml, Encoding.Unicode);
             try
             {
-                RunHiddenProcess("schtasks.exe", $"/Create /TN \"{ScheduledTaskName}\" /XML \"{tmpXml}\" /F");
+                int rc = RunHiddenProcess("schtasks.exe", $"/Create /TN \"{ScheduledTaskName}\" /XML \"{tmpXml}\" /F");
+                if (rc != 0)
+                {
+                    WriteLog($"schtasks XML failed (exit={rc}); falling back to ONLOGON schtasks.");
+                    RunHiddenProcess("schtasks.exe", $"/Create /TN \"{ScheduledTaskName}\" /SC ONLOGON /TR \"\\\"{targetExe}\\\"\" /F");
+                }
             }
             finally
             {

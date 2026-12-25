@@ -17,6 +17,8 @@ interface UiShellState {
   isMobileSidebarOpen: boolean;
   setMobileSidebarOpen: (open: boolean) => void;
   toggleMobileSidebar: () => void;
+  isSidebarCollapsed: boolean;
+  toggleSidebarCollapsed: () => void;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, "id">) => void;
   dismissToast: (id: string) => void;
@@ -29,6 +31,18 @@ export const useUiShellStore = create<UiShellState>((set) => ({
   setMobileSidebarOpen: (open: boolean) => set({ isMobileSidebarOpen: open }),
   toggleMobileSidebar: () =>
     set((state) => ({ isMobileSidebarOpen: !state.isMobileSidebarOpen })),
+  isSidebarCollapsed:
+    typeof window !== "undefined" && window.localStorage.getItem("officeSidebarCollapsed") === "true",
+  toggleSidebarCollapsed: () =>
+    set((state) => {
+      const next = !state.isSidebarCollapsed;
+      try {
+        window.localStorage.setItem("officeSidebarCollapsed", String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return { isSidebarCollapsed: next };
+    }),
   toasts: [],
   addToast: (toast) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

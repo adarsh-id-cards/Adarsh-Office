@@ -6,7 +6,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
     <div
       ref={ref}
       className={cn(
-        "rounded-[6px] border border-slate-200/90 bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
+        "rounded-[3px] border border-[#CBD5E1] bg-white text-slate-900 shadow-none",
         className,
       )}
       {...props}
@@ -19,7 +19,7 @@ export const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("flex flex-col space-y-1 border-b border-slate-100 px-4 py-3", className)}
+      className={cn("flex flex-col space-y-1 border-b border-[#CBD5E1] p-4", className)}
       {...props}
     />
   ),

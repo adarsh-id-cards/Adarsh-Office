@@ -23,7 +23,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -68,46 +68,73 @@ VALID_ORDER_STAGE_KEYS = {
 }
 
 
-def build_order_list_queryset() -> QuerySet[Order]:
+def _get_user_allowed_categories(user) -> list[str] | None:
+    """Return restricted category list for non-admin Managers, or None for full access."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return []
+    if getattr(user, "is_owner_admin", False):
+        return None
+    if hasattr(user, "get_allowed_item_categories"):
+        cats = list(user.get_allowed_item_categories())
+        # Both enabled => no restriction needed
+        if set(cats) >= {ItemCategory.ID_CARD, ItemCategory.LANYARD}:
+            return None
+        return cats
+    return None
+
+
+def build_order_list_queryset(allowed_categories: list[str] | None = None) -> QuerySet[Order]:
     """Optimized queryset for listing orders with item counts and quantity totals (no N+1 or join inflation)."""
+    item_scope_q = (
+        Q(category__in=allowed_categories) if allowed_categories is not None else Q()
+    )
     ordered_subquery = (
-        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        OrderItem.objects.filter(Q(order_id=OuterRef("pk")) & item_scope_q)
         .values("order_id")
         .annotate(total=Sum("ordered_quantity"))
         .values("total")[:1]
     )
     dispatched_subquery = (
-        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        OrderItem.objects.filter(Q(order_id=OuterRef("pk")) & item_scope_q)
         .values("order_id")
         .annotate(total=Sum("dispatched_quantity"))
         .values("total")[:1]
     )
     nil_subquery = (
-        OrderItem.objects.filter(order_id=OuterRef("pk"))
+        OrderItem.objects.filter(Q(order_id=OuterRef("pk")) & item_scope_q)
         .values("order_id")
         .annotate(total=Sum("nil_quantity"))
         .values("total")[:1]
     )
     active_labour_exists = Exists(
         OrderItem.objects.filter(
-            order_id=OuterRef("pk"),
-            category="lanyard",
-            production_job__printing_status="completed",
-            production_job__is_production_completed=False,
-            production_job__making_location="by_labour",
+            Q(
+                order_id=OuterRef("pk"),
+                category="lanyard",
+                production_job__printing_status="completed",
+                production_job__is_production_completed=False,
+                production_job__making_location="by_labour",
+            )
+            & item_scope_q
         ).exclude(order__status=OrderStatus.CANCELLED)
     )
     any_labour_exists = Exists(
         OrderItem.objects.filter(
-            order_id=OuterRef("pk"),
-            category="lanyard",
-            production_job__making_location="by_labour",
+            Q(
+                order_id=OuterRef("pk"),
+                category="lanyard",
+                production_job__making_location="by_labour",
+            )
+            & item_scope_q
         ).exclude(order__status=OrderStatus.CANCELLED)
     )
     dispatch_ready_exists = Exists(
         OrderItem.objects.filter(
-            order_id=OuterRef("pk"),
-            ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"),
+            Q(
+                order_id=OuterRef("pk"),
+                ordered_quantity__gt=F("dispatched_quantity") + F("nil_quantity"),
+            )
+            & item_scope_q
         )
         .filter(
             Q(production_job__is_ready_for_dispatch=True)
@@ -121,32 +148,41 @@ def build_order_list_queryset() -> QuerySet[Order]:
         .order_by("-order_date", "-created_at")
     )
     is_undispatched_expr = ~Q(status__in=[OrderStatus.COMPLETED, OrderStatus.CANCELLED])
+    items_qs = OrderItem.objects.select_related(
+        "order",
+        "lanyard_size_option",
+        "hook_option",
+        "holder_option",
+        "production_job",
+        "production_job__making_labourer",
+    ).prefetch_related("production_job__making_assignments__labourer")
+    if allowed_categories is not None:
+        items_qs = items_qs.filter(category__in=allowed_categories)
+
+    base_qs = Order.objects.all()
+    if allowed_categories is not None:
+        base_qs = base_qs.filter(items__category__in=allowed_categories).distinct()
+
     return (
-        Order.objects.select_related(
+        base_qs.select_related(
             "client",
             "original_order",
             "created_by",
             "updated_by",
         )
         .prefetch_related(
-            Prefetch(
-                "items",
-                queryset=OrderItem.objects.select_related(
-                    "order",
-                    "lanyard_size_option",
-                    "hook_option",
-                    "holder_option",
-                    "production_job",
-                    "production_job__making_labourer",
-                ).prefetch_related("production_job__making_assignments__labourer"),
-            ),
+            Prefetch("items", queryset=items_qs),
             Prefetch(
                 "items__replacement_items",
                 queryset=OrderItem.objects.select_related("order"),
             ),
         )
         .annotate(
-            item_count=Count("items", distinct=True),
+            item_count=Count(
+                "items",
+                filter=(Q(items__category__in=allowed_categories) if allowed_categories is not None else Q()),
+                distinct=True,
+            ),
             total_ordered_quantity=Coalesce(Subquery(ordered_subquery), Value(0)),
             total_dispatched_quantity=Coalesce(Subquery(dispatched_subquery), Value(0)),
             total_nil_quantity=Coalesce(Subquery(nil_subquery), Value(0)),
@@ -190,27 +226,31 @@ def build_order_list_queryset() -> QuerySet[Order]:
     )
 
 
-def build_order_detail_queryset() -> QuerySet[Order]:
+def build_order_detail_queryset(allowed_categories: list[str] | None = None) -> QuerySet[Order]:
     """Optimized queryset for retrieving a full order detail graph without N+1 queries."""
+    detail_items_qs = OrderItem.objects.select_related(
+        "order",
+        "original_item",
+        "card_type_option",
+        "lanyard_size_option",
+        "holder_option",
+        "hook_option",
+        "production_job",
+        "production_job__making_labourer",
+    ).prefetch_related(
+        "accessories",
+        "production_job__making_assignments__labourer",
+        Prefetch(
+            "replacement_items",
+            queryset=OrderItem.objects.select_related("order").order_by("-created_at"),
+        ),
+    )
+    if allowed_categories is not None:
+        detail_items_qs = detail_items_qs.filter(category__in=allowed_categories)
+
     items_prefetch = Prefetch(
         "items",
-        queryset=OrderItem.objects.select_related(
-            "order",
-            "original_item",
-            "card_type_option",
-            "lanyard_size_option",
-            "holder_option",
-            "hook_option",
-            "production_job",
-            "production_job__making_labourer",
-        ).prefetch_related(
-            "accessories",
-            "production_job__making_assignments__labourer",
-            Prefetch(
-                "replacement_items",
-                queryset=OrderItem.objects.select_related("order").order_by("-created_at"),
-            ),
-        ),
+        queryset=detail_items_qs,
     )
     replacement_orders_prefetch = Prefetch(
         "replacement_orders",
@@ -218,7 +258,10 @@ def build_order_detail_queryset() -> QuerySet[Order]:
             "-order_date", "-created_at"
         ),
     )
-    return Order.objects.select_related(
+    base_qs = Order.objects.all()
+    if allowed_categories is not None:
+        base_qs = base_qs.filter(items__category__in=allowed_categories).distinct()
+    return base_qs.select_related(
         "client",
         "original_order",
         "created_by",
@@ -363,7 +406,10 @@ class OrderListCreateAPIView(generics.ListCreateAPIView):
         return "orders.view"
 
     def get_queryset(self) -> QuerySet[Order]:
-        return filter_orders_queryset(build_order_list_queryset(), self.request)
+        allowed = _get_user_allowed_categories(self.request.user)
+        return filter_orders_queryset(
+            build_order_list_queryset(allowed_categories=allowed), self.request
+        )
 
     def get_serializer_class(self):
         if self.request.method == "POST":
@@ -371,14 +417,23 @@ class OrderListCreateAPIView(generics.ListCreateAPIView):
         return OrderListSerializer
 
     def create(self, request: Request, *args, **kwargs) -> Response:
+        if not request.user.has_module_permission("orders.create"):
+            raise PermissionDenied("You do not have permission to create orders.")
         serializer = OrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        allowed = _get_user_allowed_categories(request.user)
+        if allowed is not None:
+            for item_data in serializer.validated_data.get("items", []):
+                if item_data.get("category") not in allowed:
+                    raise PermissionDenied(
+                        "You do not have permission to create orders for this product category."
+                    )
         order = create_original_order(
             validated_data=serializer.validated_data,
             actor=request.user,
             request=request,
         )
-        detailed = build_order_detail_queryset().get(pk=order.pk)
+        detailed = build_order_detail_queryset(allowed_categories=allowed).get(pk=order.pk)
         return Response(
             OrderDetailSerializer(detailed).data,
             status=status.HTTP_201_CREATED,
@@ -398,7 +453,8 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
         return "orders.view"
 
     def get_queryset(self) -> QuerySet[Order]:
-        return build_order_detail_queryset()
+        allowed = _get_user_allowed_categories(self.request.user)
+        return build_order_detail_queryset(allowed_categories=allowed)
 
     def get_serializer_class(self):
         if self.request.method == "PATCH":
@@ -419,6 +475,8 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
         return Response(OrderDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:
+        if not request.user.has_module_permission("orders.create"):
+            raise PermissionDenied("You do not have permission to delete orders.")
         order: Order = self.get_object()
         delete_order(order=order, actor=request.user, request=request)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -589,11 +647,22 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
             OrderItem.objects.select_for_update().select_related("order"),
             pk=self.kwargs["pk"],
         )
+        if not request.user.can_access_item_category(item.category):
+            raise PermissionDenied(
+                "You do not have permission to modify items in this product category."
+            )
         Order.objects.select_for_update().filter(pk=item.order_id).first()
         prev_nil = item.nil_quantity
         prev_dispatched = item.dispatched_quantity
         serializer = self.get_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        if (
+            "dispatched_quantity" in serializer.validated_data
+            or "nil_quantity" in serializer.validated_data
+        ) and not request.user.has_module_permission("orders.dispatch"):
+            raise PermissionDenied(
+                "You do not have permission to dispatch orders."
+            )
         serializer.save()
 
         if "dispatched_quantity" in serializer.validated_data or "nil_quantity" in serializer.validated_data:
@@ -659,6 +728,10 @@ class OrderItemQuantityUpdateAPIView(generics.UpdateAPIView):
 
     def delete(self, request: Request, *args, **kwargs) -> Response:
         item = get_object_or_404(OrderItem, pk=self.kwargs["pk"])
+        if not request.user.can_access_item_category(item.category):
+            raise PermissionDenied(
+                "You do not have permission to delete items in this product category."
+            )
         result = delete_order_item(item=item, actor=request.user, request=request)
         return Response(result, status=status.HTTP_200_OK)
 
@@ -691,5 +764,6 @@ class ClientOrderListAPIView(generics.ListAPIView):
 
     def get_queryset(self) -> QuerySet[Order]:
         client = get_object_or_404(Client, pk=self.kwargs["pk"])
-        queryset = build_order_list_queryset().filter(client=client)
+        allowed = _get_user_allowed_categories(self.request.user)
+        queryset = build_order_list_queryset(allowed_categories=allowed).filter(client=client)
         return filter_orders_queryset(queryset, self.request)

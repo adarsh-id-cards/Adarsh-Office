@@ -29,6 +29,9 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "clients.manage",
         "orders.view",
         "orders.manage",
+        "orders.create",
+        "orders.dispatch",
+        "catalog.manage",
         "production.view",
         "production.manage",
         "labour.view",
@@ -45,6 +48,8 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "clients.manage",
         "orders.view",
         "orders.manage",
+        "orders.create",
+        "catalog.manage",
         "production.view",
         "production.manage",
         "labour.view",
@@ -142,6 +147,38 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
         default=False,
         help_text="Designates whether the user can access the Django admin site.",
     )
+    can_access_id_card = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to view and manage ID Card orders and items.",
+    )
+    can_access_lanyard = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to view and manage Lanyard orders and items.",
+    )
+    can_create_orders = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to create and delete orders.",
+    )
+    can_update_stage = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to update design, printing, making, and order stage.",
+    )
+    can_dispatch_orders = models.BooleanField(
+        default=False,
+        help_text="Allows Manager users to perform final order dispatch / nil clearance.",
+    )
+    can_manage_labour = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to access and manage the Labour module.",
+    )
+    can_manage_clients = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to create, edit, and archive clients.",
+    )
+    can_manage_items = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to create, edit, and archive item catalog options.",
+    )
     last_login_ip = models.GenericIPAddressField(
         null=True,
         blank=True,
@@ -179,12 +216,29 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
     def role_label(self) -> str:
         return dict(UserRole.choices).get(self.role, self.role)
 
+    def get_allowed_item_categories(self) -> list[str]:
+        """Return product categories accessible to this user ('id_card', 'lanyard')."""
+        if self.is_owner_admin:
+            return ["id_card", "lanyard"]
+        cats: list[str] = []
+        if self.can_access_id_card:
+            cats.append("id_card")
+        if self.can_access_lanyard:
+            cats.append("lanyard")
+        return cats
+
+    def can_access_item_category(self, category: str) -> bool:
+        """True if user can view/manage the given order item category."""
+        if self.is_owner_admin:
+            return True
+        return category in self.get_allowed_item_categories()
+
     def get_effective_permissions(self) -> list[str]:
         """Resolve effective module permission codes for this user."""
         if not self.is_active:
             return []
 
-        if self.is_superuser:
+        if self.is_owner_admin:
             return sorted(set(MODULE_PERMISSION_CODES) | set(ROLE_DEFAULT_PERMISSIONS.get(self.role, [])))
 
         effective = set(ROLE_DEFAULT_PERMISSIONS.get(self.role, []))
@@ -196,6 +250,39 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
                 effective.add(code)
             else:
                 effective.discard(code)
+
+        if self.role == UserRole.OFFICE_WORKER:
+            if self.can_create_orders:
+                effective.add("orders.create")
+            else:
+                effective.discard("orders.create")
+
+            if self.can_update_stage:
+                effective.add("production.manage")
+            else:
+                effective.discard("production.manage")
+
+            if self.can_dispatch_orders:
+                effective.add("orders.dispatch")
+            else:
+                effective.discard("orders.dispatch")
+
+            if self.can_manage_labour:
+                effective.add("labour.view")
+                effective.add("labour.manage")
+            else:
+                effective.discard("labour.view")
+                effective.discard("labour.manage")
+
+            if self.can_manage_clients:
+                effective.add("clients.manage")
+            else:
+                effective.discard("clients.manage")
+
+            if self.can_manage_items:
+                effective.add("catalog.manage")
+            else:
+                effective.discard("catalog.manage")
 
         return sorted(effective)
 

@@ -930,7 +930,7 @@ export function SendToLabourDrawer({
           <Spinner label="Loading lanyard details..." />
         </div>
       ) : !order || !lanyardItem || !lanyardJob ? (
-        <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+        <div className="rounded-[3px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
           No lanyard item found on this order.
         </div>
       ) : (
@@ -947,7 +947,7 @@ export function SendToLabourDrawer({
           {step === "assign" ? (
             /* STEP 1: Decide Single vs Split Labour + Quick New Labourer */
             <div
-              className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-3.5"
+              className="space-y-3 rounded-[3px] border border-slate-200 bg-white p-3.5"
               data-testid="labour-step-assign"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -967,7 +967,7 @@ export function SendToLabourDrawer({
                     <UserPlus className="h-3 w-3" />
                     New Labourer
                   </button>
-                  <div className="inline-flex rounded-[5px] border border-slate-200 bg-slate-100/80 p-0.5">
+                  <div className="inline-flex rounded-[3px] border border-slate-200 bg-slate-100/80 p-0.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1008,7 +1008,7 @@ export function SendToLabourDrawer({
 
               {showNewLabourForm ? (
                 <div
-                  className="grid gap-2 rounded-[5px] border border-blue-200 bg-blue-50/50 p-2.5 sm:grid-cols-[1fr_130px_auto_auto]"
+                  className="grid gap-2 rounded-[3px] border border-blue-200 bg-blue-50/50 p-2.5 sm:grid-cols-[1fr_130px_auto_auto]"
                   data-testid="quick-new-labourer-form"
                 >
                   <Input
@@ -1204,7 +1204,7 @@ export function SendToLabourDrawer({
               className="flex min-h-0 flex-1 flex-col gap-3"
               data-testid="send-labour-materials-panel"
             >
-              <div className="flex shrink-0 items-center justify-between gap-2 rounded-[5px] border border-slate-200 bg-slate-50/75 px-3 py-1.5 text-xs">
+              <div className="flex shrink-0 items-center justify-between gap-2 rounded-[3px] border border-slate-200 bg-slate-50/75 px-3 py-1.5 text-xs">
                 <div className="flex min-w-0 items-center gap-2 text-slate-700">
                   <span className="truncate">
                     <span className="font-medium text-slate-500">
@@ -1244,7 +1244,7 @@ export function SendToLabourDrawer({
                 <div
                   role="tablist"
                   aria-label="Select assigned labourer"
-                  className="flex shrink-0 flex-wrap gap-1.5 rounded-[5px] border border-slate-200 bg-slate-100/70 p-1"
+                  className="flex shrink-0 flex-wrap gap-1.5 rounded-[3px] border border-slate-200 bg-slate-100/70 p-1"
                   data-testid="labourer-switcher-tabs"
                 >
                   {tabLabourers.map((t) => {
@@ -1261,7 +1261,7 @@ export function SendToLabourDrawer({
                         className={cn(
                           "inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-semibold transition-colors",
                           isActive
-                            ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-300"
+                            ? "bg-white text-slate-900 border border-slate-300 shadow-2xs"
                             : "text-slate-800 hover:bg-white/75 hover:text-slate-950",
                         )}
                       >

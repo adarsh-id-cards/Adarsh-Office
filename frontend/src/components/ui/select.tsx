@@ -286,12 +286,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className={cn(
-            "group flex w-full items-center justify-between rounded-[4px] border bg-white px-3 text-left font-normal transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 select-none",
-            compact ? "h-8 text-[0.78125rem]" : "h-9 text-[0.8125rem]",
+            "group flex w-full items-center justify-between rounded-[3px] border bg-white px-3 text-left font-normal transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 select-none",
+            compact ? "h-[30px] text-[12.5px]" : "h-[32px] text-[13px]",
             hasError
-              ? "border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/20"
+              ? "border-red-500 focus-visible:border-red-500"
               : isOpen
-                ? "border-blue-600 ring-1 ring-blue-600/20"
+                ? "border-blue-600"
                 : "border-slate-300 hover:border-slate-400 focus-visible:border-blue-600",
             className,
           )}
@@ -316,7 +316,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             style={{ maxHeight: `${menuMaxHeight}px` }}
             data-direction={openUpward ? "up" : "down"}
             className={cn(
-              "absolute left-0 right-0 z-50 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5",
+              "absolute left-0 right-0 z-50 overflow-y-auto rounded-[3px] border border-slate-200 bg-white p-1 shadow-xl",
               openUpward ? "bottom-full mb-1" : "top-full mt-1",
             )}
           >

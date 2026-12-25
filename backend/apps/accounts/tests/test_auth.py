@@ -104,6 +104,41 @@ class TestAccountsAndAuthentication:
         assert "AUTH_LOGIN" in actions
         assert "AUTH_LOGOUT" in actions
 
+    def test_check_identifier_blocks_unknown_and_inactive_users(self) -> None:
+        User.objects.create_user(
+            username="active.staff",
+            email="active.staff@adarshidcards.local",
+            full_name="Active Staff",
+            password="StrongPassword123!",
+            role=UserRole.OFFICE_WORKER,
+        )
+        User.objects.create_user(
+            username="inactive.staff",
+            email="inactive.staff@adarshidcards.local",
+            full_name="Inactive Staff",
+            password="StrongPassword123!",
+            role=UserRole.OFFICE_WORKER,
+            is_active=False,
+        )
+        client = APIClient()
+        url = reverse("v1:auth-check-identifier")
+
+        missing_res = client.post(url, {"username": "doesnotexist"}, format="json")
+        assert missing_res.status_code == status.HTTP_200_OK
+        assert missing_res.json()["exists"] is False
+
+        inactive_res = client.post(url, {"username": "inactive.staff"}, format="json")
+        assert inactive_res.status_code == status.HTTP_200_OK
+        assert inactive_res.json()["exists"] is False
+
+        valid_res = client.post(url, {"username": "ACTIVE.STAFF"}, format="json")
+        assert valid_res.status_code == status.HTTP_200_OK
+        assert valid_res.json()["exists"] is True
+
+        email_res = client.post(url, {"username": "active.staff@adarshidcards.local"}, format="json")
+        assert email_res.status_code == status.HTTP_200_OK
+        assert email_res.json()["exists"] is True
+
     def test_invalid_login_records_failed_audit_event(self) -> None:
         client = APIClient()
         login_url = reverse("v1:auth-login")

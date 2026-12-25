@@ -39,7 +39,7 @@ class CatalogOverviewAPIView(APIView):
 
     @property
     def required_permission(self) -> str:
-        return "orders.manage" if self.request.method == "POST" else "orders.view"
+        return "catalog.manage" if self.request.method == "POST" else "orders.view"
 
     def get(self, request: Request, *args, **kwargs) -> Response:
         options = (
@@ -213,7 +213,7 @@ class CatalogOptionDetailAPIView(APIView):
     """Update or archive/remove a catalog specification option (`PATCH/DELETE /api/v1/catalog/{id}/`)."""
 
     permission_classes = [permissions.IsAuthenticated, HasModulePermission]
-    required_permission = "orders.manage"
+    required_permission = "catalog.manage"
 
     def patch(self, request: Request, pk: str, *args, **kwargs) -> Response:
         option = get_object_or_404(CatalogOption.objects.active(), pk=pk)

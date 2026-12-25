@@ -572,7 +572,7 @@ export function OrderCreateForm({
 
       <form id={ORDER_CREATE_FORM_ID} onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* CLIENT FIELD */}
-        <div className="rounded-[6px] border border-slate-200/90 bg-slate-50/40 p-3.5">
+        <div className="rounded-[3px] border border-slate-200/90 bg-slate-50/40 p-3.5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
             <div ref={clientDropdownRef} className="relative w-full min-w-0 flex-1">
               <FormField
@@ -612,7 +612,7 @@ export function OrderCreateForm({
               </FormField>
 
               {isDropdownOpen && clientSearchText.trim().length > 0 ? (
-                <div className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-1.5 shadow-lg">
+                <div className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[3px] border border-slate-200 bg-white p-1.5 shadow-lg">
                   {suggestions.length > 0 ? (
                     <div className="mb-1">
                       <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -1050,7 +1050,7 @@ export function OrderCreateForm({
           </Card>
 
           {/* ORDER REMARKS */}
-          <div className="rounded-[6px] border border-slate-200/90 bg-slate-50/40 p-3.5">
+          <div className="rounded-[3px] border border-slate-200/90 bg-slate-50/40 p-3.5">
             <FormField id="order-remarks-input" label="Remarks (Optional)">
               <Input
                 id="order-remarks-input"
@@ -1064,7 +1064,7 @@ export function OrderCreateForm({
         </div>
 
         {!renderInDrawer ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="text-[13px] text-slate-600 tabular-nums">
               {totalUnits > 0 ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1118,7 +1118,7 @@ export function OrderCreateForm({
               setNewOptionError(null);
               createCatalogOptionMutation.mutate();
             }}
-            className="space-y-3.5 rounded-[6px] border border-slate-200 bg-slate-50/50 p-3"
+            className="space-y-3.5 rounded-[3px] border border-slate-200 bg-slate-50/50 p-3"
           >
             {newOptionError ? (
               <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
@@ -1176,7 +1176,7 @@ export function OrderCreateForm({
           </form>
 
           {/* Existing Options List — Keep or Remove */}
-          <div className="rounded-[6px] border border-slate-200 bg-white">
+          <div className="rounded-[3px] border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-3 py-2">
               <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">
                 Existing {catalogModal?.categoryLabel || "Options"} (

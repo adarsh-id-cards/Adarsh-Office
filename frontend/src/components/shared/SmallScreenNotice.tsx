@@ -21,8 +21,8 @@ export function SmallScreenNotice(): React.ReactElement {
       data-testid="small-screen-notice"
       className="flex min-h-dvh w-full flex-col items-center justify-center bg-[#f4f6f9] p-6 text-center min-[1000px]:hidden"
     >
-      <div className="w-full max-w-sm rounded-[8px] border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[6px] border border-amber-200 bg-amber-50 text-amber-600">
+      <div className="w-full max-w-sm rounded-[4px] border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[3px] border border-amber-200 bg-amber-50 text-amber-600">
           <Monitor className="h-6 w-6" />
         </div>
         <h1 className="mt-4 text-base font-bold tracking-tight text-slate-900">

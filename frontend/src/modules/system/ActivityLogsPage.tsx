@@ -146,7 +146,7 @@ export function ActivityLogsPage(): React.ReactElement {
   return (
     <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+        <CardHeader className="shrink-0 bg-slate-50/40 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="w-full sm:w-72">
               <SearchInput

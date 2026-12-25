@@ -257,7 +257,7 @@ function OrderRemarksCell({
           title="Press Enter to save, Esc to cancel"
           aria-label={`Remarks for ${order.order_number}`}
           data-testid={`remarks-input-${order.order_number}`}
-          className="w-full resize-none rounded-[4px] border border-blue-500 bg-white px-2 py-1 text-xs leading-snug text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+          className="w-full resize-none rounded-[4px] border border-blue-500 bg-white px-2 py-1 text-xs leading-snug text-slate-900 shadow-2xs focus:outline-none  "
         />
       </div>
     );
@@ -291,7 +291,7 @@ function OrderRemarksCell({
       data-testid={`remarks-btn-${order.order_number}`}
       title={trimmedNotes ? `${trimmedNotes} (click to edit)` : "Click to add remarks"}
       className={cn(
-        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500",
+        "group flex w-full min-w-[4.5rem] max-w-[8.5rem] xl:max-w-[9.5rem] 2xl:max-w-[13rem] items-start justify-between gap-1 rounded-[4px] border border-transparent px-1 py-1 text-left text-xs leading-snug transition-colors focus-visible:outline-none  ",
         onDarkSurface
           ? cn(
               "hover:border-white/45 hover:bg-white/15",
@@ -398,6 +398,8 @@ export function OrdersWorkflowCard({
   const queryClient = useQueryClient();
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
+  const canCreateOrders = hasPermission("orders.create");
+  const canDispatchOrders = hasPermission("orders.dispatch");
   const canManageProduction = hasPermission("production.manage");
 
   const [internalSearch, setInternalSearch] = React.useState("");
@@ -751,7 +753,7 @@ export function OrdersWorkflowCard({
                 aria-haspopup="menu"
                 aria-expanded={isScopeMenuOpen}
                 className={cn(
-                  "inline-flex h-9 items-center gap-2 rounded-[4px] border bg-white px-3 text-[0.8125rem] font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+                  "inline-flex h-[32px] items-center gap-2 rounded-[3px] border bg-white px-3 text-[13px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none  ",
                   effectiveScope === "all"
                     ? "border-slate-300"
                     : "border-blue-300 bg-blue-50/60 text-blue-800 hover:bg-blue-50",
@@ -776,7 +778,7 @@ export function OrdersWorkflowCard({
                   role="menu"
                   aria-label="Filter orders scope"
                   data-testid="orders-scope-menu"
-                  className="animate-dropdown-pop-in absolute left-0 z-30 mt-1.5 w-52 rounded-[6px] border border-slate-200 bg-white p-1 shadow-lg"
+                  className="animate-dropdown-pop-in absolute left-0 z-30 mt-1.5 w-52 rounded-[3px] border border-slate-200 bg-white p-1 shadow-lg"
                 >
                   {(
                     [
@@ -825,7 +827,7 @@ export function OrdersWorkflowCard({
 
             {showInOfficeSummary && canViewOrders ? (
               <div
-                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-600 tabular-nums"
+                className="inline-flex h-[32px] shrink-0 items-center gap-2 rounded-[3px] border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-600 tabular-nums"
                 data-testid="orders-in-office-totals"
               >
                 <span className="font-medium text-slate-500">In Office:</span>
@@ -867,7 +869,6 @@ export function OrdersWorkflowCard({
                   <Select
                     value={effectiveStageFilter}
                     onChange={(e) => setStageFilterValue(e.target.value)}
-                    className="h-9"
                     aria-label="Filter orders by stage"
                   >
                     <option value="all">All Stages</option>
@@ -882,10 +883,10 @@ export function OrdersWorkflowCard({
               </div>
             ) : null}
 
-            {canManageOrders ? (
+            {canCreateOrders ? (
               <Button
                 size="sm"
-                className="h-9 shrink-0"
+                className="shrink-0"
                 onClick={() => setIsNewOrderOpen(true)}
                 data-testid="qa-new-order"
               >
@@ -970,7 +971,7 @@ export function OrdersWorkflowCard({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-1.5 xl:px-2.5">
+                  <TableHead className="w-[1%] min-w-[86px] max-w-[120px] whitespace-nowrap px-1.5 xl:px-2.5">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("order_desc", "order_asc")}
@@ -981,10 +982,10 @@ export function OrdersWorkflowCard({
                       }
                       data-testid="sort-order-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveSortBy === "order_asc" || effectiveSortBy === "order_desc"
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border border-white bg-white text-[#0F172A]"
+                          : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <span>Order #</span>
@@ -1007,12 +1008,12 @@ export function OrdersWorkflowCard({
                       title="Click to switch: Items -> ID Card Only -> Lanyard Only"
                       data-testid="filter-item-category-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveItemCategoryFilter === "id_card"
-                          ? "border border-blue-400 bg-[#dbeafe] text-blue-950"
+                          ? "border border-blue-300 bg-[#dbeafe] text-blue-950"
                           : effectiveItemCategoryFilter === "lanyard"
-                            ? "border border-red-400 bg-[#fee2e2] text-red-950"
-                            : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
+                            ? "border border-red-300 bg-[#fee2e2] text-red-950"
+                            : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <Filter className="h-3 w-3 shrink-0" />
@@ -1025,17 +1026,17 @@ export function OrdersWorkflowCard({
                       </span>
                     </button>
                   </TableHead>
-                  <TableHead className="px-1 text-right xl:px-1.5 2xl:px-2">
+                  <TableHead className="w-[1%] min-w-[66px] max-w-[96px] whitespace-nowrap px-1 text-right xl:px-1.5 2xl:px-2">
                     <button
                       type="button"
                       onClick={() => handleColumnSortToggle("qty_desc", "qty_asc")}
                       title="Sort by Qty (Most to Less / Less to Most)"
                       data-testid="sort-qty-header"
                       className={cn(
-                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-end gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveSortBy === "qty_desc" || effectiveSortBy === "qty_asc"
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border border-white bg-white text-[#0F172A]"
+                          : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <span>Qty</span>
@@ -1048,7 +1049,7 @@ export function OrdersWorkflowCard({
                       )}
                     </button>
                   </TableHead>
-                  <TableHead className="px-1 text-center xl:px-1.5 2xl:px-2">Stage</TableHead>
+                  <TableHead className="w-[1%] min-w-[116px] max-w-[160px] whitespace-nowrap px-1 text-center xl:px-1.5 2xl:px-2">Stage</TableHead>
                   <TableHead className="px-1 text-left xl:px-1.5 2xl:px-2">
                     <button
                       type="button"
@@ -1056,10 +1057,10 @@ export function OrdersWorkflowCard({
                       title="Click to show only orders with items remaining in office"
                       data-testid="sort-in-office-header"
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveOnlyInOffice
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border border-white bg-white text-[#0F172A]"
+                          : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <span>In Office</span>
@@ -1073,11 +1074,11 @@ export function OrdersWorkflowCard({
                       title="Sort by Assign Labour (Assigned / Not Assigned)"
                       data-testid="sort-labour-header"
                       className={cn(
-                        "inline-flex items-center justify-center gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveSortBy === "labour_assigned" ||
                           effectiveSortBy === "labour_unassigned"
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border border-white bg-white text-[#0F172A]"
+                          : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <span>Labour</span>
@@ -1097,11 +1098,11 @@ export function OrdersWorkflowCard({
                       title="Sort by Dispatch (Dispatch Ready / Not Ready)"
                       data-testid="sort-dispatch-header"
                       className={cn(
-                        "inline-flex items-center justify-end gap-1 rounded-[4px] px-1 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+                        "inline-flex items-center justify-end gap-1 rounded-[3px] px-1.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors focus-visible:outline-none",
                         effectiveSortBy === "dispatch_ready" ||
                           effectiveSortBy === "dispatch_not_ready"
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border border-white bg-white text-[#0F172A]"
+                          : "text-white/90 hover:bg-white/15 hover:text-white",
                       )}
                     >
                       <span>Dispatch</span>
@@ -1115,11 +1116,11 @@ export function OrdersWorkflowCard({
                     </button>
                   </TableHead>
                   <TableHead className="px-1 text-left xl:px-1.5 2xl:px-2">Remarks</TableHead>
-                  <TableHead className="w-14 px-1 text-center xl:w-16 xl:px-1.5 2xl:w-20 2xl:px-2">
+                  <TableHead className="w-[1%] min-w-[64px] max-w-[84px] whitespace-nowrap px-1 text-center xl:px-1.5 2xl:px-2">
                     Details
                   </TableHead>
                   {allowOrderDelete && canManageOrders ? (
-                    <TableHead className="w-11 px-1 text-center xl:px-1.5">Delete</TableHead>
+                    <TableHead className="w-[1%] min-w-[54px] max-w-[70px] whitespace-nowrap px-1 text-center xl:px-1.5">Delete</TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
@@ -1194,7 +1195,7 @@ export function OrdersWorkflowCard({
                       isLanyard && Boolean(isMakingDone && makingLoc === "in_office");
 
                     const isDispatchActive =
-                      canManageOrders && itemOffice.eligible && itemOffice.left > 0;
+                      canDispatchOrders && itemOffice.eligible && itemOffice.left > 0;
 
                     return (
                       <TableRow
@@ -1323,7 +1324,7 @@ export function OrdersWorkflowCard({
                               }}
                               title="Click to dispatch remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 transition-colors hover:bg-amber-300 tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 transition-colors hover:bg-amber-300 tabular-nums whitespace-nowrap focus-visible:outline-none  "
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>

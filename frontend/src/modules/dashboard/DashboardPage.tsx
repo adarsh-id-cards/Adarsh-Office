@@ -172,7 +172,7 @@ export function DashboardPage(): React.ReactElement {
               </div>
               <Badge variant="default">{user.role_label}</Badge>
             </div>
-            <div className="rounded-[5px] border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+            <div className="rounded-[3px] border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
               Your account is authenticated cleanly. Dedicated screens for the{" "}
               <strong className="text-slate-800">{user.role_label}</strong> workspace have not been
               created yet.

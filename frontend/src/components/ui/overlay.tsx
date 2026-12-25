@@ -168,13 +168,13 @@ export function OverlaySurface({
                 DRAWER_WIDTH[size],
               )
             : cn(
-                "animate-modal-pop-in max-h-[92dvh] rounded-[6px] border border-slate-200 shadow-lg",
+                "animate-modal-pop-in max-h-[92dvh] rounded-[3px] border border-slate-200 shadow-lg",
                 MODAL_WIDTH[size],
               ),
           className,
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 p-4">
           <div className="min-w-0">
             <h2 id={titleId} className="text-[0.9375rem] font-semibold leading-snug text-slate-900">
               {title}
@@ -189,7 +189,7 @@ export function OverlaySurface({
             type="button"
             disabled={preventClose}
             onClick={() => !preventClose && onOpenChange(false)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-300 bg-slate-100 text-slate-700 shadow-2xs transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 disabled:pointer-events-none disabled:bg-slate-100 disabled:text-slate-400"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-slate-300 bg-slate-100 text-slate-700 shadow-2xs transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none disabled:pointer-events-none disabled:bg-slate-100 disabled:text-slate-400"
             aria-label={closeLabel || (isDrawer ? "Close drawer" : "Close dialog")}
           >
             <X className="h-4 w-4" />

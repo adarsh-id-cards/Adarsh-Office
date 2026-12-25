@@ -210,9 +210,9 @@ export function ProductionDashboardPage(): React.ReactElement {
               key={b.key}
               type="button"
               onClick={() => handleBucketToggle(b.key)}
-              className={`flex flex-col justify-between rounded-[6px] border p-3.5 text-left transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+              className={`flex flex-col justify-between rounded-[3px] border p-3.5 text-left transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
                 isSelected
-                  ? "border-blue-600 bg-blue-50/60 ring-1 ring-blue-600"
+                  ? "border-blue-600 bg-blue-50/60"
                   : "border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/50"
               }`}
             >
@@ -236,7 +236,7 @@ export function ProductionDashboardPage(): React.ReactElement {
 
       {/* Production Queue Filters & Table */}
       <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-        <CardHeader className="shrink-0 bg-slate-50/40 px-4 py-3">
+        <CardHeader className="shrink-0 bg-slate-50/40 p-4">
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
               <div className="sm:col-span-2 lg:col-span-6">

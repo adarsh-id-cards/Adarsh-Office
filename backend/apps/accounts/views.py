@@ -1,5 +1,6 @@
 """Authentication, session management, and user profile API views."""
 from django.contrib.auth import login, logout, update_session_auth_hash
+from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -34,6 +35,45 @@ class CSRFTokenAPIView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class CheckIdentifierAPIView(APIView):
+    """Verify whether a username or work email exists in DB before password step."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_login"
+
+    def post(self, request: Request, *args, **kwargs) -> Response:
+        raw_data = request.data if isinstance(request.data, dict) else {}
+        identifier = str(raw_data.get("username") or "").replace("\x00", "").strip()
+        if not identifier:
+            return Response(
+                {"exists": False, "detail": "Username or work email is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        candidates = list(
+            User.objects.filter(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            ).only("id", "is_active")
+        )
+        if not candidates:
+            return Response(
+                {"exists": False, "detail": "No account found with this username or work email."},
+                status=status.HTTP_200_OK,
+            )
+
+        if not any(candidate.is_active for candidate in candidates):
+            return Response(
+                {
+                    "exists": False,
+                    "detail": "This user account is inactive. Please contact the administrator.",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        return Response({"exists": True}, status=status.HTTP_200_OK)
 
 
 class LoginAPIView(APIView):
@@ -209,3 +249,43 @@ class UserListAPIView(generics.ListCreateAPIView):
             overrides_by_role[role].append((code, is_granted))
         context["role_overrides"] = dict(overrides_by_role)
         return context
+
+
+class UserDetailAPIView(APIView):
+    """Retrieve or update an internal user account (`GET / PATCH /api/v1/auth/users/<uuid:pk>/`)."""
+
+    permission_classes = [IsActiveAuthenticated, HasModulePermission]
+    required_permission = "users.manage"
+
+    def get(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        from django.shortcuts import get_object_or_404
+        user = get_object_or_404(User, pk=pk)
+        return Response(UserSerializer(user).data)
+
+    def patch(self, request: Request, pk: str, *args, **kwargs) -> Response:
+        from django.shortcuts import get_object_or_404
+        from .serializers import UpdateUserSerializer
+
+        user = get_object_or_404(User, pk=pk)
+        serializer = UpdateUserSerializer(
+            user,
+            data=request.data,
+            partial=True,
+            context={"target_user": user},
+        )
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+
+        record_audit_log(
+            action="USER_UPDATED",
+            module="accounts",
+            summary=(
+                f"Updated user '{updated.username}' "
+                f"(role={updated.role_label}, id_card={updated.can_access_id_card}, lanyard={updated.can_access_lanyard})."
+            ),
+            actor=request.user,
+            target_type="User",
+            target_id=str(updated.id),
+            request=request,
+        )
+        return Response(UserSerializer(updated).data, status=status.HTTP_200_OK)

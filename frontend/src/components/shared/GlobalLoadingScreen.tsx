@@ -11,11 +11,11 @@ export function GlobalLoadingScreen({
 }: GlobalLoadingScreenProps): React.ReactElement {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6">
-      <div className="flex flex-col items-center gap-3 rounded-lg border border-slate-200 bg-white px-6 py-5 shadow-sm">
+      <div className="flex flex-col items-center gap-3 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <img
           src={adarshLogo}
           alt="Adarsh ID Cards logo"
-          className="h-9 w-9 rounded-[8px] object-contain shadow-xs"
+          className="h-9 w-9 rounded-[4px] object-contain shadow-xs"
         />
         <Spinner className="h-5 w-5" />
         <p className="text-xs font-medium text-slate-600">{message}</p>

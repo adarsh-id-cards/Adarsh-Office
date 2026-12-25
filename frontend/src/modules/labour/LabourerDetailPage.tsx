@@ -446,7 +446,7 @@ export function LabourerDetailPage(): React.ReactElement {
                           )}
                           <Link
                             to={`/orders?search=${encodeURIComponent(a.order_number)}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-7 items-center gap-1 rounded-[3px] border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <span>Order</span>
                             <ArrowRight className="h-3 w-3" />

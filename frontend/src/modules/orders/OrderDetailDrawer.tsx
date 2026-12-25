@@ -554,7 +554,7 @@ export function OrderDetailDrawer({
             <Spinner label="Loading order details..." />
           </div>
         ) : isError || !order || !draft ? (
-          <div className="rounded-[6px] border border-red-200 bg-red-50 p-4 text-center space-y-2">
+          <div className="rounded-[3px] border border-red-200 bg-red-50 p-4 text-center space-y-2">
             <AlertCircle className="mx-auto h-5 w-5 text-red-600" />
             <p className="text-xs text-red-700">Unable to load order details.</p>
             <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
@@ -566,7 +566,7 @@ export function OrderDetailDrawer({
             {validationError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[5px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                className="flex items-start gap-2 rounded-[3px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
               >
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
                 <span>{validationError}</span>
@@ -574,14 +574,14 @@ export function OrderDetailDrawer({
             ) : null}
 
             {saveSuccessMessage && !isDirty ? (
-              <div className="flex items-center gap-2 rounded-[5px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+              <div className="flex items-center gap-2 rounded-[3px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>{saveSuccessMessage}</span>
               </div>
             ) : null}
 
             {/* Clean Order Overview & Remarks (no totals bar, no Students/Staff badge) */}
-            <div className="rounded-[6px] border border-slate-200 bg-slate-50/80 p-3 space-y-3">
+            <div className="rounded-[3px] border border-slate-200 bg-slate-50/80 p-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-slate-900 tabular-nums">
@@ -655,7 +655,7 @@ export function OrderDetailDrawer({
                     setDraft((prev) => (prev ? { ...prev, notes: e.target.value } : prev));
                   }}
                   data-testid="detail-order-notes"
-                  className="min-h-[54px] w-full rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+                  className="min-h-[54px] w-full rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:border-blue-600 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
             </div>
@@ -665,7 +665,7 @@ export function OrderDetailDrawer({
               {/* ID Cards Card */}
               <div
                 data-testid="order-detail-item-id_card"
-                className="overflow-hidden rounded-[6px] border border-slate-500 bg-white"
+                className="overflow-hidden rounded-[3px] border border-slate-500 bg-white"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-400 bg-[#dbeafe] px-3 py-2 text-slate-900">
                   <div className="flex items-center gap-2">
@@ -889,7 +889,7 @@ export function OrderDetailDrawer({
               {/* Lanyards Card */}
               <div
                 data-testid="order-detail-item-lanyard"
-                className="overflow-hidden rounded-[6px] border border-slate-500 bg-white"
+                className="overflow-hidden rounded-[3px] border border-slate-500 bg-white"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-400 bg-[#fee2e2] px-3 py-2 text-slate-900">
                   <div className="flex items-center gap-2">
@@ -1210,11 +1210,11 @@ export function OrderDetailDrawer({
                           <span
                             aria-hidden="true"
                             className={cn(
-                              "absolute -left-[1.3125rem] top-2 h-2.5 w-2.5 rounded-full ring-4",
+                              "absolute -left-[1.3125rem] top-2 h-2.5 w-2.5 rounded-full ",
                               getDotClass(entry.action),
                             )}
                           />
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs">
                             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <Badge variant={getBadgeVariant(entry.action)}>
                                 {entry.stage_label}

@@ -13,6 +13,7 @@ class UserSerializer(serializers.ModelSerializer):
     role_label = serializers.CharField(read_only=True)
     is_owner_admin = serializers.BooleanField(read_only=True)
     permissions = serializers.SerializerMethodField()
+    allowed_item_categories = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -25,12 +26,24 @@ class UserSerializer(serializers.ModelSerializer):
             "role_label",
             "is_owner_admin",
             "is_active",
+            "can_access_id_card",
+            "can_access_lanyard",
+            "can_create_orders",
+            "can_update_stage",
+            "can_dispatch_orders",
+            "can_manage_labour",
+            "can_manage_clients",
+            "can_manage_items",
+            "allowed_item_categories",
             "permissions",
             "last_login",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_allowed_item_categories(self, obj: User) -> list[str]:
+        return obj.get_allowed_item_categories()
 
     def get_permissions(self, obj: User) -> list[str]:
         role_overrides = self.context.get("role_overrides")
@@ -39,7 +52,7 @@ class UserSerializer(serializers.ModelSerializer):
                 return []
             from .models import MODULE_PERMISSION_CODES, ROLE_DEFAULT_PERMISSIONS
 
-            if obj.is_superuser:
+            if obj.is_owner_admin:
                 return sorted(
                     set(MODULE_PERMISSION_CODES) | set(ROLE_DEFAULT_PERMISSIONS.get(obj.role, []))
                 )
@@ -49,6 +62,33 @@ class UserSerializer(serializers.ModelSerializer):
                     effective.add(code)
                 else:
                     effective.discard(code)
+            if obj.role == UserRole.OFFICE_WORKER:
+                if obj.can_create_orders:
+                    effective.add("orders.create")
+                else:
+                    effective.discard("orders.create")
+                if obj.can_update_stage:
+                    effective.add("production.manage")
+                else:
+                    effective.discard("production.manage")
+                if obj.can_dispatch_orders:
+                    effective.add("orders.dispatch")
+                else:
+                    effective.discard("orders.dispatch")
+                if obj.can_manage_labour:
+                    effective.add("labour.view")
+                    effective.add("labour.manage")
+                else:
+                    effective.discard("labour.view")
+                    effective.discard("labour.manage")
+                if obj.can_manage_clients:
+                    effective.add("clients.manage")
+                else:
+                    effective.discard("clients.manage")
+                if obj.can_manage_items:
+                    effective.add("catalog.manage")
+                else:
+                    effective.discard("catalog.manage")
             return sorted(effective)
         return obj.get_effective_permissions()
 
@@ -66,6 +106,35 @@ class CreateUserSerializer(serializers.Serializer):
         trim_whitespace=False,
     )
     role = serializers.ChoiceField(choices=UserRole.choices, default=UserRole.OFFICE_WORKER)
+    can_access_id_card = serializers.BooleanField(required=False, default=True)
+    can_access_lanyard = serializers.BooleanField(required=False, default=True)
+    can_create_orders = serializers.BooleanField(required=False, default=True)
+    can_update_stage = serializers.BooleanField(required=False, default=True)
+    can_dispatch_orders = serializers.BooleanField(required=False, default=False)
+    can_manage_labour = serializers.BooleanField(required=False, default=True)
+    can_manage_clients = serializers.BooleanField(required=False, default=True)
+    can_manage_items = serializers.BooleanField(required=False, default=True)
+
+    def validate(self, attrs: dict) -> dict:
+        role = attrs.get("role", UserRole.OFFICE_WORKER)
+        if role == UserRole.OWNER_ADMIN:
+            for field in (
+                "can_access_id_card",
+                "can_access_lanyard",
+                "can_create_orders",
+                "can_update_stage",
+                "can_dispatch_orders",
+                "can_manage_labour",
+                "can_manage_clients",
+                "can_manage_items",
+            ):
+                attrs[field] = True
+        elif role == UserRole.OFFICE_WORKER:
+            if not attrs.get("can_access_id_card", True) and not attrs.get("can_access_lanyard", True):
+                raise serializers.ValidationError(
+                    {"can_access_id_card": "Select at least one product category (ID Card or Lanyard) for a Manager."}
+                )
+        return attrs
 
     def validate_username(self, value: str) -> str:
         cleaned = value.replace("\x00", "").strip()
@@ -95,7 +164,84 @@ class CreateUserSerializer(serializers.Serializer):
             full_name=validated_data["full_name"].replace("\x00", "").strip(),
             role=role,
             is_staff=(role == UserRole.OWNER_ADMIN),
+            can_access_id_card=bool(validated_data.get("can_access_id_card", True)),
+            can_access_lanyard=bool(validated_data.get("can_access_lanyard", True)),
+            can_create_orders=bool(validated_data.get("can_create_orders", True)),
+            can_update_stage=bool(validated_data.get("can_update_stage", True)),
+            can_dispatch_orders=bool(validated_data.get("can_dispatch_orders", False)),
+            can_manage_labour=bool(validated_data.get("can_manage_labour", True)),
+            can_manage_clients=bool(validated_data.get("can_manage_clients", True)),
+            can_manage_items=bool(validated_data.get("can_manage_items", True)),
         )
+
+
+class UpdateUserSerializer(serializers.Serializer):
+    """Update an existing internal user's role, status, and Manager permissions."""
+
+    full_name = serializers.CharField(max_length=150, required=False, trim_whitespace=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    role = serializers.ChoiceField(choices=UserRole.choices, required=False)
+    is_active = serializers.BooleanField(required=False)
+    can_access_id_card = serializers.BooleanField(required=False)
+    can_access_lanyard = serializers.BooleanField(required=False)
+    can_create_orders = serializers.BooleanField(required=False)
+    can_update_stage = serializers.BooleanField(required=False)
+    can_dispatch_orders = serializers.BooleanField(required=False)
+    can_manage_labour = serializers.BooleanField(required=False)
+    can_manage_clients = serializers.BooleanField(required=False)
+    can_manage_items = serializers.BooleanField(required=False)
+
+    PERM_FIELDS = (
+        "can_access_id_card",
+        "can_access_lanyard",
+        "can_create_orders",
+        "can_update_stage",
+        "can_dispatch_orders",
+        "can_manage_labour",
+        "can_manage_clients",
+        "can_manage_items",
+    )
+
+    def validate_email(self, value: str) -> str:
+        cleaned = value.replace("\x00", "").strip()
+        user = self.context.get("target_user")
+        if cleaned:
+            qs = User.objects.filter(email__iexact=cleaned)
+            if user is not None:
+                qs = qs.exclude(pk=user.pk)
+            if qs.exists():
+                raise serializers.ValidationError("A user with this email already exists.")
+        return cleaned
+
+    def validate(self, attrs: dict) -> dict:
+        target: User = self.context["target_user"]
+        role = attrs.get("role", target.role)
+        id_card = attrs.get("can_access_id_card", target.can_access_id_card)
+        lanyard = attrs.get("can_access_lanyard", target.can_access_lanyard)
+        if role == UserRole.OWNER_ADMIN:
+            for field in self.PERM_FIELDS:
+                attrs[field] = True
+        elif role == UserRole.OFFICE_WORKER and not id_card and not lanyard:
+            raise serializers.ValidationError(
+                {"can_access_id_card": "Select at least one product category (ID Card or Lanyard) for a Manager."}
+            )
+        return attrs
+
+    def update(self, instance: User, validated_data: dict) -> User:
+        if "full_name" in validated_data:
+            instance.full_name = validated_data["full_name"].replace("\x00", "").strip()
+        if "email" in validated_data:
+            instance.email = (validated_data["email"] or "").strip() or None
+        if "role" in validated_data:
+            instance.role = validated_data["role"]
+            instance.is_staff = instance.role == UserRole.OWNER_ADMIN
+        if "is_active" in validated_data:
+            instance.is_active = bool(validated_data["is_active"])
+        for field in self.PERM_FIELDS:
+            if field in validated_data:
+                setattr(instance, field, bool(validated_data[field]))
+        instance.save()
+        return instance
 
 
 class LoginSerializer(serializers.Serializer):

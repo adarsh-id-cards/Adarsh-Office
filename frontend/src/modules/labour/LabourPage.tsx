@@ -495,7 +495,7 @@ export function LabourPage(): React.ReactElement {
                           </Button>
                           <Link
                             to={`/labour/${lab.id}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-7 items-center gap-1 rounded-[3px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <span>Open</span>
                             <ArrowRight className="h-3 w-3" />

@@ -9,13 +9,24 @@ export default {
       xl: "1280px",
       "2xl": "1536px",
     },
+    borderRadius: {
+      none: "0px",
+      sm: "2px",
+      DEFAULT: "3px",
+      md: "3px",
+      lg: "3px",
+      xl: "3px",
+      "2xl": "4px",
+      "3xl": "4px",
+      full: "9999px",
+    },
     extend: {
       fontFamily: {
         sans: [
-          "Plus Jakarta Sans",
+          '"Saira Semi Condensed"',
           "-apple-system",
           "BlinkMacSystemFont",
-          "Segoe UI",
+          '"Segoe UI"',
           "Roboto",
           "sans-serif",
         ],

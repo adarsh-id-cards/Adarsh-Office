@@ -222,7 +222,7 @@ export function OrderDispatchDrawer({
         <p className="text-xs text-red-600">Unable to load order items.</p>
       ) : readyItems.length === 0 ? (
         <div className="space-y-3">
-          <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+          <div className="rounded-[3px] border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
             Nothing ready to dispatch right now.
           </div>
           {order.items
@@ -230,7 +230,7 @@ export function OrderDispatchDrawer({
             .map((it) => (
               <div
                 key={it.id}
-                className="flex items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-white px-3 py-2.5 text-xs"
+                className="flex items-center justify-between gap-2 rounded-[3px] border border-slate-200 bg-white px-3 py-2.5 text-xs"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900">{it.item_name}</p>
@@ -293,7 +293,7 @@ export function OrderDispatchDrawer({
               return (
                 <div
                   key={item.id}
-                  className="space-y-2.5 rounded-[6px] border border-slate-200 bg-slate-50/60 p-3.5 text-xs"
+                  className="space-y-2.5 rounded-[3px] border border-slate-200 bg-slate-50/60 p-3.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -307,7 +307,7 @@ export function OrderDispatchDrawer({
                       </p>
                     </div>
                     {isReady ? (
-                      <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
+                      <span className="inline-flex items-center rounded-[4px] bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-600/20 tabular-nums">
                         {item.remaining_quantity.toLocaleString("en-IN")} in office
                       </span>
                     ) : item.remaining_quantity === 0 ? (
@@ -447,7 +447,7 @@ export function OrderDispatchDrawer({
             })}
           </div>
 
-          <div className="flex items-center justify-between rounded-[6px] border border-slate-200 bg-white px-3 py-2 text-xs tabular-nums">
+          <div className="flex items-center justify-between rounded-[3px] border border-slate-200 bg-white px-3 py-2 text-xs tabular-nums">
             <span className="text-slate-600">
               Sending: <strong className="text-slate-900">{totalSendingNow.toLocaleString("en-IN")}</strong>
             </span>

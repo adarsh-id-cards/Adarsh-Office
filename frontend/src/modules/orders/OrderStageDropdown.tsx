@@ -55,10 +55,10 @@ function StageCheckboxRow({
       onClick={onToggle}
       data-testid={testId}
       className={cn(
-        "flex w-full items-start gap-2.5 rounded-[5px] px-2.5 py-2 text-left transition-colors",
+        "flex w-full items-start gap-2.5 rounded-[3px] px-2.5 py-2 text-left transition-colors",
         disabled
           ? "cursor-not-allowed bg-slate-100/80"
-          : "hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600",
+          : "hover:bg-slate-100/80 focus-visible:outline-none  ",
       )}
     >
       <span
@@ -462,9 +462,9 @@ export function OrderStageDropdown({
         title={stageMeta.title || "Click to select stage"}
         data-testid={`stage-btn-${order.order_number}-${item.category}`}
         className={cn(
-          "inline-flex h-7 w-[7.75rem] xl:w-[8.625rem] 2xl:w-[9.125rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[10.5px] xl:text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-7 w-[7.75rem] xl:w-[8.625rem] 2xl:w-[9.125rem] cursor-pointer items-center justify-between gap-1 whitespace-nowrap rounded-[4px] border px-1.5 text-[10.5px] xl:text-[11px] font-medium transition-colors focus-visible:outline-none  ",
           stageTone.button,
-          onDarkRow && "border-white/50 ring-1 ring-white/30 shadow-xs",
+          onDarkRow && "border-white/50 shadow-xs",
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5">
@@ -487,7 +487,7 @@ export function OrderStageDropdown({
               aria-label={`Stage checklist for ${order.order_number} ${item.item_name}`}
               data-testid={`stage-dropdown-${order.order_number}-${item.category}`}
               style={{ top: coords.top, left: coords.left }}
-              className="animate-dropdown-pop-in fixed z-50 max-h-[calc(100vh-24px)] w-[19.75rem] overflow-y-auto rounded-[6px] border border-slate-200 bg-white p-3 shadow-xl"
+              className="animate-dropdown-pop-in fixed z-50 max-h-[calc(100vh-24px)] w-[19.75rem] overflow-y-auto rounded-[3px] border border-slate-200 bg-white p-3 shadow-xl"
             >
               {/* Header */}
               <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
@@ -532,7 +532,7 @@ export function OrderStageDropdown({
                     <div
                       data-testid="stage-labour-complete-warning"
                       role="alert"
-                      className="mb-2 rounded-[5px] border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950"
+                      className="mb-2 rounded-[3px] border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950"
                     >
                       <div className="flex items-start gap-2">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
@@ -646,7 +646,7 @@ export function OrderStageDropdown({
                   {/* Assign Fitting To ONLY appears for Lanyards once moved ahead to Fitting */}
                   {isLanyard && isPrintingDone && !isMakingDone ? (
                     <div
-                      className="ml-6 space-y-2 rounded-[6px] border border-slate-200 bg-slate-50/90 p-2.5"
+                      className="ml-6 space-y-2 rounded-[3px] border border-slate-200 bg-slate-50/90 p-2.5"
                       data-testid="stage-assign-box"
                     >
                       <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -772,7 +772,7 @@ export function OrderStageDropdown({
                   />
 
                   {alreadyDispatchedAny ? (
-                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[5px] border border-slate-200 bg-slate-50 px-2.5 py-2">
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[3px] border border-slate-200 bg-slate-50 px-2.5 py-2">
                       <div className="min-w-0 text-[11px]">
                         <span className="font-semibold text-slate-800">
                           {isDispatched ? "Dispatched in Full" : `Dispatched ${item.dispatched_quantity} pcs`}

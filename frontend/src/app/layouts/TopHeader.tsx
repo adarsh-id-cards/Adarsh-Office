@@ -5,6 +5,8 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Shield,
 } from "lucide-react";
@@ -18,7 +20,7 @@ import { ChangePasswordDialog } from "@/components/forms/ChangePasswordDialog";
 export function TopHeader(): React.ReactElement {
   const navigate = useNavigate();
   const { user, logout, hasPermission } = useAuth();
-  const { toggleMobileSidebar, addToast } = useUiShellStore();
+  const { toggleMobileSidebar, isSidebarCollapsed, toggleSidebarCollapsed, addToast } = useUiShellStore();
 
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = React.useState(false);
@@ -95,13 +97,22 @@ export function TopHeader(): React.ReactElement {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur-sm sm:px-4">
-        {/* Left: Mobile Menu + Global In Office Remaining Summary */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+      <header className="sticky top-0 z-20 flex h-[46px] items-center justify-between gap-3 border-b border-[#CBD5E1] bg-white px-2">
+        {/* Left: Collapse Toggle + Mobile Menu + Global In Office Remaining Summary */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="hidden h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[3px] border border-[#CBD5E1] bg-white text-slate-800 transition-colors hover:bg-[#E2E8F0] hover:text-[#0F172A] lg:inline-flex"
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             onClick={toggleMobileSidebar}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+            className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[3px] border border-[#CBD5E1] text-slate-800 hover:bg-[#E2E8F0] hover:text-[#0F172A] lg:hidden"
             aria-label="Open navigation menu"
           >
             <Menu className="h-4 w-4" />
@@ -111,7 +122,7 @@ export function TopHeader(): React.ReactElement {
             <Link
               to="/orders?inOffice=1"
               title="In Office remaining stock"
-              className="inline-flex h-8 max-w-full items-center gap-1.5 overflow-hidden rounded-[4px] border border-slate-300 bg-slate-50 px-2.5 text-xs text-slate-700 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-100 sm:gap-2 sm:px-3"
+              className="inline-flex h-[30px] max-w-full items-center gap-1.5 overflow-hidden rounded-[3px] border border-[#CBD5E1] bg-slate-100 px-2.5 text-xs text-slate-800 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-200/80 sm:gap-2 sm:px-3"
               data-testid="navbar-in-office-totals"
             >
               <span className="hidden font-medium text-slate-600 sm:inline">In Office:</span>
@@ -138,7 +149,7 @@ export function TopHeader(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
-                className="flex h-8 items-center gap-2 rounded-[4px] border border-slate-200 bg-white px-2 text-left text-[0.8125rem] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="flex h-[32px] items-center gap-2 rounded-[3px] border border-[#CBD5E1] bg-white px-2 text-left text-[13px] transition-colors hover:bg-[#E2E8F0]/70 focus-visible:outline-none  "
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
                 data-testid="user-profile-menu-trigger"
@@ -154,7 +165,7 @@ export function TopHeader(): React.ReactElement {
 
               {isMenuOpen ? (
                 <div
-                  className="absolute right-0 mt-1.5 w-60 rounded-[6px] border border-slate-200 bg-white p-1.5 shadow-lg"
+                  className="absolute right-0 mt-1.5 w-60 rounded-[3px] border border-slate-200 bg-white p-1.5 shadow-lg"
                   role="menu"
                 >
                   <div className="border-b border-slate-100 px-3 py-2">

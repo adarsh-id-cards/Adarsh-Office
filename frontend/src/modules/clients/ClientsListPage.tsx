@@ -260,24 +260,24 @@ export function ClientsListPage(): React.ReactElement {
                 />
               }
             >
-              <TableHeader className="border-b border-slate-300 bg-slate-100/90">
-                <TableRow className="border-b border-slate-300 hover:bg-transparent">
-                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+              <TableHeader className="border-b border-slate-800 bg-[#111827]">
+                <TableRow className="border-b border-slate-800 hover:bg-transparent">
+                  <TableHead className="border-r border-slate-700/70 px-3 text-left text-white">
                     Client Name
                   </TableHead>
-                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                  <TableHead className="border-r border-slate-700/70 px-3 text-left text-white">
                     Recent Orders
                   </TableHead>
-                  <TableHead className="w-20 border-r border-slate-200 px-2.5 text-center text-slate-700">
+                  <TableHead className="w-[1%] min-w-[74px] max-w-[100px] whitespace-nowrap border-r border-slate-700/70 px-2.5 text-center text-white">
                     Orders
                   </TableHead>
-                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 sm:table-cell">
+                  <TableHead className="hidden w-[1%] min-w-[104px] max-w-[140px] whitespace-nowrap border-r border-slate-700/70 px-3 text-left text-white sm:table-cell">
                     Last Order
                   </TableHead>
-                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 md:table-cell">
+                  <TableHead className="hidden w-[1%] min-w-[104px] max-w-[140px] whitespace-nowrap border-r border-slate-700/70 px-3 text-left text-white md:table-cell">
                     Created
                   </TableHead>
-                  <TableHead className="px-3 text-right text-slate-700">Actions</TableHead>
+                  <TableHead className="w-[1%] min-w-[84px] max-w-[120px] whitespace-nowrap px-3 text-right text-white">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -287,7 +287,7 @@ export function ClientsListPage(): React.ReactElement {
                     onClick={() => navigate(`/clients/${client.id}`)}
                     className="cursor-pointer border-b border-slate-200 bg-white even:bg-slate-50/55 transition-colors hover:bg-blue-50/45"
                   >
-                    <TableCell className="border-r border-slate-200/80 px-3 py-2 text-left">
+                    <TableCell className="border-r border-slate-200/80 px-3 py-1 text-left">
                       <Link
                         to={`/clients/${client.id}`}
                         onClick={(e) => e.stopPropagation()}
@@ -297,7 +297,7 @@ export function ClientsListPage(): React.ReactElement {
                         {client.name}
                       </Link>
                     </TableCell>
-                    <TableCell className="border-r border-slate-200/80 px-3 py-2 text-left">
+                    <TableCell className="border-r border-slate-200/80 px-3 py-1 text-left">
                       {client.recent_orders && client.recent_orders.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           {client.recent_orders.slice(0, 3).map((ord) => (
@@ -356,19 +356,19 @@ export function ClientsListPage(): React.ReactElement {
                         <span className="text-xs text-slate-400">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="border-r border-slate-200/80 px-2.5 py-2 text-center text-[0.8125rem] tabular-nums whitespace-nowrap">
-                      <span className="inline-flex min-w-[1.75rem] items-center justify-center rounded-[4px] border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 text-xs font-bold text-slate-800">
+                    <TableCell className="border-r border-slate-200/80 px-2.5 py-1 text-center text-[0.8125rem] tabular-nums whitespace-nowrap">
+                      <span className="inline-flex h-[24px] min-h-[24px] min-w-[26px] items-center justify-center rounded-[3px] border border-[#475569] bg-[#f1f5f9] px-1.5 text-[11px] font-bold leading-none text-[#0f172a]">
                         {client.order_count}
                       </span>
                     </TableCell>
-                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-left text-[0.78125rem] text-slate-700 whitespace-nowrap sm:table-cell">
+                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-1 text-left text-[0.78125rem] text-slate-700 whitespace-nowrap sm:table-cell">
                       {client.last_order_date ? formatShortDate(client.last_order_date) : "—"}
                     </TableCell>
-                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-2 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap md:table-cell">
+                    <TableCell className="hidden border-r border-slate-200/80 px-3 py-1 text-left text-[0.78125rem] text-slate-500 whitespace-nowrap md:table-cell">
                       {formatDateTimeIST(client.created_at)}
                     </TableCell>
                     <TableCell
-                      className="px-3 py-2 text-right whitespace-nowrap"
+                      className="px-3 py-1 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">

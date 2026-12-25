@@ -13,6 +13,15 @@ export interface AuthUser {
   role_label: string;
   is_owner_admin: boolean;
   is_active: boolean;
+  can_access_id_card?: boolean;
+  can_access_lanyard?: boolean;
+  can_create_orders?: boolean;
+  can_update_stage?: boolean;
+  can_dispatch_orders?: boolean;
+  can_manage_labour?: boolean;
+  can_manage_clients?: boolean;
+  can_manage_items?: boolean;
+  allowed_item_categories?: Array<"id_card" | "lanyard">;
   permissions: string[];
   last_login: string | null;
   created_at: string;

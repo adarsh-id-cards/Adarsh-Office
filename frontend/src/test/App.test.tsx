@@ -20,6 +20,7 @@ import type { AuthUser } from "@/types/auth";
 vi.mock("@/services/authService", () => ({
   authService: {
     getCurrentUser: vi.fn(),
+    checkIdentifier: vi.fn().mockResolvedValue({ exists: true }),
     login: vi.fn(),
     logout: vi.fn(),
     changePassword: vi.fn(),
@@ -557,6 +558,31 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("submit-create-order-btn")).toBeInTheDocument();
   });
 
+  it("stays on step 1 and shows error when username does not exist in DB", async () => {
+    vi.mocked(authService.getCurrentUser).mockRejectedValueOnce(
+      new ApiClientError("Not authenticated", 403, "authentication_error"),
+    );
+    vi.mocked(authService.checkIdentifier).mockResolvedValueOnce({
+      exists: false,
+      detail: "No account found with this username or work email.",
+    });
+
+    const user = userEvent.setup();
+    renderWithRouter(["/login"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Internal Staff Sign In")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/Username or Work Email/i), "nobody");
+    await user.click(screen.getByRole("button", { name: /^Continue$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("No account found with this username or work email.");
+    });
+    expect(screen.queryByLabelText(/^Password$/i)).not.toBeInTheDocument();
+  });
+
   it("completes login form submission and transitions to dashboard", async () => {
     vi.mocked(authService.getCurrentUser).mockRejectedValueOnce(
       new ApiClientError("Not authenticated", 403, "authentication_error"),
@@ -571,7 +597,8 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     });
 
     await user.type(screen.getByLabelText(/Username or Work Email/i), "admin");
-    await user.type(screen.getByLabelText(/Password/i), "StrongPassword123!");
+    await user.click(screen.getByRole("button", { name: /^Continue$/i }));
+    await user.type(await screen.findByLabelText(/^Password$/i), "StrongPassword123!");
     await user.click(screen.getByRole("button", { name: /Sign In to Pro Office/i }));
 
     await waitFor(() => {

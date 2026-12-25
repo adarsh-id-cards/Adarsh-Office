@@ -515,7 +515,7 @@ export function OrderItemProductionPanel({
 
   const labourMaterialsBlock = activeLabourerId ? (
     <div
-      className="space-y-2.5 rounded-[6px] border border-amber-200 bg-amber-50/35 p-3"
+      className="space-y-2.5 rounded-[3px] border border-amber-200 bg-amber-50/35 p-3"
       data-testid="labour-materials-panel"
     >
       <div className="flex items-center justify-between">
@@ -534,9 +534,9 @@ export function OrderItemProductionPanel({
       ) : null}
 
       {labourMaterialsData?.balances?.length ? (
-        <div className="overflow-x-auto rounded-[5px] border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-[3px] border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-slate-800 bg-[#111827] text-[10.5px] font-semibold uppercase tracking-wider text-white">
               <tr>
                 <th className="px-2.5 py-2">Material</th>
                 <th className="px-2.5 py-2 text-right">Needed</th>
@@ -618,7 +618,7 @@ export function OrderItemProductionPanel({
       )}
 
       {canManageProduction ? (
-        <div className="grid gap-2 rounded-[5px] border border-slate-200 bg-white p-2.5 sm:grid-cols-[1fr_110px_auto_auto]">
+        <div className="grid gap-2 rounded-[3px] border border-slate-200 bg-white p-2.5 sm:grid-cols-[1fr_110px_auto_auto]">
           <Input
             value={materialNameInput}
             onChange={(e) => {
@@ -689,7 +689,7 @@ export function OrderItemProductionPanel({
     <div className="space-y-4">
       {actionError ? (
         <div
-          className="flex items-start gap-2.5 rounded-[6px] border border-red-300 bg-red-50 p-3 text-xs text-red-800"
+          className="flex items-start gap-2.5 rounded-[3px] border border-red-300 bg-red-50 p-3 text-xs text-red-800"
           role="alert"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
@@ -714,9 +714,9 @@ export function OrderItemProductionPanel({
               disabled={!canClick}
               onClick={() => canClick && setActiveStep(st.key)}
               className={cn(
-                "rounded-[6px] border px-3 py-2.5 text-left transition-colors",
+                "rounded-[3px] border px-3 py-2.5 text-left transition-colors",
                 isCurrent
-                  ? "border-blue-600 bg-blue-50/70 text-blue-950 ring-1 ring-blue-600/20"
+                  ? "border-blue-600 bg-blue-50/70 text-blue-950"
                   : st.completed
                     ? "border-emerald-200 bg-emerald-50/50 text-emerald-950 hover:border-emerald-300"
                     : "border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-slate-100/70",
@@ -742,7 +742,7 @@ export function OrderItemProductionPanel({
       </div>
 
       {/* Compact Single Summary Strip */}
-      <div className="grid grid-cols-2 gap-2.5 rounded-[6px] border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 rounded-[3px] border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs sm:grid-cols-4">
         <div>
           <span className="text-[11px] font-medium text-slate-500">Printed</span>
           <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900">
@@ -830,7 +830,7 @@ export function OrderItemProductionPanel({
         <CardContent className="space-y-4">
           {isLanyard ? (
             <div
-              className="rounded-[6px] border border-blue-200 bg-blue-50/40 p-3.5"
+              className="rounded-[3px] border border-blue-200 bg-blue-50/40 p-3.5"
               data-testid="lanyard-batch-calculator-panel"
             >
               <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -897,7 +897,7 @@ export function OrderItemProductionPanel({
           ) : null}
 
           {!isMakingDone && !isPrintingDone ? (
-            <div className="rounded-[6px] border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="rounded-[3px] border border-slate-200 bg-slate-50/70 p-3.5">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Record Printing Run
               </h4>
@@ -995,7 +995,7 @@ export function OrderItemProductionPanel({
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-xs">
               <span className="font-medium text-emerald-900">
                 Printing completed ({job.successful_printed_quantity.toLocaleString("en-IN")} good pcs).
               </span>
@@ -1107,7 +1107,7 @@ export function OrderItemProductionPanel({
                   {isAssignMenuOpen ? (
                     <div
                       role="menu"
-                      className="absolute right-0 z-30 mt-1.5 w-44 rounded-[6px] border border-slate-200 bg-white p-1 shadow-lg"
+                      className="absolute right-0 z-30 mt-1.5 w-44 rounded-[3px] border border-slate-200 bg-white p-1 shadow-lg"
                     >
                       <button
                         type="button"
@@ -1175,7 +1175,7 @@ export function OrderItemProductionPanel({
               <p className="text-xs text-slate-500">
                 Divided across {job.making_assignments!.length} workers. Mark each Received as they finish.
               </p>
-              <div className="divide-y divide-slate-100 rounded-[6px] border border-slate-200">
+              <div className="divide-y divide-slate-100 rounded-[3px] border border-slate-200">
                 {job.making_assignments!.map((asg) => {
                   const asgDone = asg.status === "completed";
                   return (
@@ -1249,7 +1249,7 @@ export function OrderItemProductionPanel({
           ) : !isMakingDone ? (
             <div className="space-y-3.5">
               {!makingLocation ? (
-                <div className="rounded-[6px] border border-dashed border-slate-300 bg-slate-50/60 px-4 py-5 text-center text-xs text-slate-600">
+                <div className="rounded-[3px] border border-dashed border-slate-300 bg-slate-50/60 px-4 py-5 text-center text-xs text-slate-600">
                   Use <strong className="text-slate-900">Assign</strong> above to choose{" "}
                   <strong className="text-blue-700">In Office</strong> or{" "}
                   <strong className="text-amber-800">By Labour</strong>.
@@ -1257,7 +1257,7 @@ export function OrderItemProductionPanel({
               ) : null}
 
               {makingLocation === "by_labour" ? (
-                <div className="space-y-3 rounded-[6px] border border-amber-200 bg-amber-50/40 p-3">
+                <div className="space-y-3 rounded-[3px] border border-amber-200 bg-amber-50/40 p-3">
                   <div className="flex items-center justify-between">
                     <label
                       htmlFor="panel-making-labourer-select"
@@ -1336,7 +1336,7 @@ export function OrderItemProductionPanel({
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-emerald-200 bg-emerald-50/50 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-emerald-200 bg-emerald-50/50 p-3 text-xs">
               <div className="space-y-0.5">
                 <p className="font-semibold text-emerald-900">
                   Completed by{" "}
@@ -1398,7 +1398,7 @@ export function OrderItemProductionPanel({
         </CardHeader>
         <CardContent className="space-y-4">
           {/* In Office vs Gone vs Pending Summary */}
-          <div className="grid grid-cols-3 gap-2.5 rounded-[6px] border border-slate-200 bg-slate-50/70 p-3 text-xs">
+          <div className="grid grid-cols-3 gap-2.5 rounded-[3px] border border-slate-200 bg-slate-50/70 p-3 text-xs">
             <div>
               <span className="text-[11px] font-medium text-slate-500">In Office</span>
               <p className="mt-0.5 font-mono text-sm font-bold text-amber-800 tabular-nums">
@@ -1420,7 +1420,7 @@ export function OrderItemProductionPanel({
           </div>
 
           {isMakingDone ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs">
               <div className="space-y-1">
                 <p className="font-semibold text-emerald-950">
                   Production completed by{" "}
@@ -1456,7 +1456,7 @@ export function OrderItemProductionPanel({
               ) : null}
             </div>
           ) : (
-            <div className="rounded-[6px] border border-dashed border-slate-300 bg-slate-50/60 px-3.5 py-3 text-xs text-slate-600">
+            <div className="rounded-[3px] border border-dashed border-slate-300 bg-slate-50/60 px-3.5 py-3 text-xs text-slate-600">
               Complete <strong className="text-slate-900">Step 2 (Making)</strong> before recording dispatch.
             </div>
           )}
@@ -1484,7 +1484,7 @@ export function OrderItemProductionPanel({
                 }
                 updateDispatchMutation.mutate(parsed);
               }}
-              className="rounded-[6px] border border-slate-200 bg-slate-50/70 p-3.5"
+              className="rounded-[3px] border border-slate-200 bg-slate-50/70 p-3.5"
             >
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="w-full max-w-xs">
@@ -1547,7 +1547,7 @@ export function OrderItemProductionPanel({
             onClick={() => setIsHistoryOpen((prev) => !prev)}
             aria-expanded={isHistoryOpen}
             data-testid="production-history-toggle"
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-600"
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none   "
           >
             <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <History className="h-4 w-4 text-slate-500" />

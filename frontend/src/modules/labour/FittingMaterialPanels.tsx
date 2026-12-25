@@ -148,7 +148,7 @@ export function FittingItemsTablePanel({
 
   return (
     <div
-      className="flex max-h-[54%] min-h-[195px] shrink-0 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+      className="flex max-h-[54%] min-h-[195px] shrink-0 flex-col overflow-hidden rounded-[3px] border border-slate-200 bg-white"
       data-testid="fitting-items-table-panel"
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2">
@@ -165,7 +165,7 @@ export function FittingItemsTablePanel({
                 "rounded-[4px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
                 categoryTab === tab.key
                   ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-100",
+                  : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-100",
               )}
             >
               {tab.label}
@@ -289,20 +289,20 @@ export function FittingItemsTablePanel({
             No items in this category. Click <strong>Add Other</strong> to give a custom item.
           </div>
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-bold uppercase tracking-[0.04em] text-white">
               <tr>
-                <th className="px-3 py-2">Fitting Item</th>
-                <th className="px-2 py-2 text-right">Needs</th>
-                <th className="px-2 py-2 text-right">Has Now</th>
-                <th className="px-2 py-2 text-center">Status</th>
-                <th className="px-2 py-2 text-right">
+                <th className="h-[36px] min-h-[36px] border-r border-slate-700/70 px-3 py-0 align-middle">Fitting Item</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[68px] max-w-[96px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-right align-middle">Needs</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[74px] max-w-[104px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-right align-middle">Has Now</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[92px] max-w-[128px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-center align-middle">Status</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[88px] max-w-[120px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-right align-middle">
                   {mode === "returned" ? "Return Qty" : "Give Now"}
                 </th>
-                <th className="px-3 py-2 text-right">Action</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[76px] max-w-[108px] whitespace-nowrap px-3 py-0 text-right align-middle">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-300">
               {visibleRows.map((row) => {
                 const rawVal = qtyMap[row.normName] ?? "";
                 const parsed = Number(rawVal.trim());
@@ -444,7 +444,7 @@ export function FittingHistoryPanel({
 
   return (
     <div
-      className="flex min-h-[200px] flex-1 flex-col overflow-hidden rounded-[6px] border border-slate-200 bg-white"
+      className="flex min-h-[200px] flex-1 flex-col overflow-hidden rounded-[3px] border border-slate-200 bg-white"
       data-testid={testId}
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2">
@@ -468,7 +468,7 @@ export function FittingHistoryPanel({
                 "rounded-[4px] px-2 py-0.5 text-[11px] font-semibold transition-colors",
                 categoryTab === tab.key
                   ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-100",
+                  : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-100",
               )}
             >
               {tab.label}
@@ -523,17 +523,17 @@ export function FittingHistoryPanel({
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-bold uppercase tracking-[0.04em] text-white">
               <tr>
-                <th className="w-[122px] px-3 py-2">When</th>
-                <th className="px-2.5 py-2">Item</th>
-                <th className="w-[80px] px-2 py-2">Type</th>
-                <th className="w-[92px] px-2 py-2 text-right">Qty</th>
-                <th className="w-[74px] px-2 py-2 text-center">Actions</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[122px] max-w-[165px] whitespace-nowrap border-r border-slate-700/70 px-3 py-0 align-middle">When</th>
+                <th className="h-[36px] min-h-[36px] border-r border-slate-700/70 px-2.5 py-0 align-middle">Item</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[80px] max-w-[112px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 align-middle">Type</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[80px] max-w-[112px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-right align-middle">Qty</th>
+                <th className="h-[36px] min-h-[36px] w-[1%] min-w-[74px] max-w-[104px] whitespace-nowrap px-2.5 py-0 text-center align-middle">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-300">
               {filteredTransactions.map((tx) => (
                 <tr key={tx.id} className="hover:bg-slate-50/50">
                   <td className="px-3 py-1.5 text-[11.5px] text-slate-500 whitespace-nowrap tabular-nums">

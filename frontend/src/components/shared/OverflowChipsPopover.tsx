@@ -91,7 +91,7 @@ export function OverflowChipsPopover({
         aria-expanded={isOpen}
         data-testid={testId}
         className={cn(
-          "inline-flex h-6 items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
+          "inline-flex h-6 items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none  ",
           isOpen && "border-blue-300 bg-blue-50 text-blue-700",
         )}
       >
@@ -107,7 +107,7 @@ export function OverflowChipsPopover({
               aria-label={title}
               onClick={(e) => e.stopPropagation()}
               style={{ top: coords.top, left: coords.left }}
-              className="fixed z-50 w-[280px] max-w-[calc(100vw-24px)] rounded-[6px] border border-slate-200 bg-white p-2.5 shadow-xl"
+              className="fixed z-50 w-[280px] max-w-[calc(100vw-24px)] rounded-[3px] border border-slate-200 bg-white p-2.5 shadow-xl"
             >
               <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">

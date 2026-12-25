@@ -13,6 +13,13 @@ import type {
 import type { PaginatedResponse } from "@/types/api";
 
 export const authService = {
+  async checkIdentifier(username: string): Promise<{ exists: boolean; detail?: string }> {
+    return apiRequest<{ exists: boolean; detail?: string }>("/auth/check-identifier/", {
+      method: "POST",
+      body: { username },
+    });
+  },
+
   async login(credentials: LoginCredentials): Promise<AuthUser> {
     const data = await apiRequest<LoginResponse>("/auth/login/", {
       method: "POST",
@@ -73,9 +80,40 @@ export const authService = {
     email?: string;
     password: string;
     role: UserRole;
+    can_access_id_card?: boolean;
+    can_access_lanyard?: boolean;
+    can_create_orders?: boolean;
+    can_update_stage?: boolean;
+    can_dispatch_orders?: boolean;
+    can_manage_labour?: boolean;
+    can_manage_clients?: boolean;
+    can_manage_items?: boolean;
   }): Promise<AuthUser> {
     return apiRequest<AuthUser>("/auth/users/", {
       method: "POST",
+      body: payload,
+    });
+  },
+
+  async updateUser(
+    id: string,
+    payload: {
+      full_name?: string;
+      email?: string;
+      role?: UserRole;
+      is_active?: boolean;
+      can_access_id_card?: boolean;
+      can_access_lanyard?: boolean;
+      can_create_orders?: boolean;
+      can_update_stage?: boolean;
+      can_dispatch_orders?: boolean;
+      can_manage_labour?: boolean;
+      can_manage_clients?: boolean;
+      can_manage_items?: boolean;
+    },
+  ): Promise<AuthUser> {
+    return apiRequest<AuthUser>(`/auth/users/${id}/`, {
+      method: "PATCH",
       body: payload,
     });
   },

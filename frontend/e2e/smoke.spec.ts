@@ -50,14 +50,17 @@ test.describe("Pro Office End-to-End Application Verification", () => {
     // 2. Reject invalid credentials cleanly, then sign in as System Administrator
     allowExpectedAuthError = true;
     await page.getByLabel(/Username or Work Email/i).fill("admin");
-    await page.getByLabel(/Password/i).fill("WrongRubbishPass123!");
+    await page.getByRole("button", { name: /^Continue$/i }).click();
+    await page.getByLabel(/^Password$/i).fill("WrongRubbishPass123!");
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page.locator('[role="alert"]')).toContainText(/Invalid username or password/i);
     await expect(page).toHaveURL(/\/login$/);
     allowExpectedAuthError = false;
 
+    await page.getByRole("button", { name: /^Back$/i }).click();
     await page.getByLabel(/Username or Work Email/i).fill("admin");
-    await page.getByLabel(/Password/i).fill("AdarshAdmin#2026");
+    await page.getByRole("button", { name: /^Continue$/i }).click();
+    await page.getByLabel(/^Password$/i).fill("AdarshAdmin#2026");
     await page.getByRole("button", { name: /Sign In to Pro Office/i }).click();
     await expect(page).toHaveURL(/\/orders$/);
     await expect(page.getByTestId("orders-dashboard-panel")).toBeVisible();

@@ -377,25 +377,25 @@ export function ItemsPage(): React.ReactElement {
               stickyHeader
               wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
             >
-              <TableHeader className="border-b border-slate-300 bg-slate-100/90">
-                <TableRow className="border-b border-slate-300 hover:bg-transparent">
-                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+              <TableHeader className="border-b border-slate-800 bg-[#111827]">
+                <TableRow className="border-b border-slate-800 hover:bg-transparent">
+                  <TableHead className="border-r border-slate-700/70 px-3 text-left text-white">
                     Item Name
                   </TableHead>
-                  <TableHead className="border-r border-slate-200 px-3 text-left text-slate-700">
+                  <TableHead className="border-r border-slate-700/70 px-3 text-left text-white">
                     Category
                   </TableHead>
-                  <TableHead className="hidden border-r border-slate-200 px-3 text-left text-slate-700 sm:table-cell">
+                  <TableHead className="hidden border-r border-slate-700/70 px-3 text-left text-white sm:table-cell">
                     Applies To
                   </TableHead>
-                  <TableHead className="w-24 border-r border-slate-200 px-3 text-center text-slate-700">
+                  <TableHead className="w-[1%] min-w-[74px] max-w-[104px] whitespace-nowrap border-r border-slate-700/70 px-3 text-center text-white">
                     Orders
                   </TableHead>
-                  <TableHead className="hidden w-28 border-r border-slate-200 px-3 text-right text-slate-700 md:table-cell">
+                  <TableHead className="hidden w-[1%] min-w-[88px] max-w-[120px] whitespace-nowrap border-r border-slate-700/70 px-3 text-right text-white md:table-cell">
                     Batch Size
                   </TableHead>
                   {canManageItems ? (
-                    <TableHead className="px-3 text-right text-slate-700">Actions</TableHead>
+                    <TableHead className="w-[1%] min-w-[84px] max-w-[120px] whitespace-nowrap px-3 text-right text-white">Actions</TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
@@ -407,13 +407,13 @@ export function ItemsPage(): React.ReactElement {
                       key={item.id}
                       className="border-b border-slate-200 bg-white even:bg-slate-50/55 transition-colors hover:bg-blue-50/45"
                     >
-                      <TableCell className="border-r border-slate-200/80 px-3 py-2 font-semibold text-slate-900">
+                      <TableCell className="border-r border-slate-200/80 px-3 py-1 font-semibold text-slate-900">
                         {item.name}
                       </TableCell>
-                      <TableCell className="border-r border-slate-200/80 px-3 py-2 whitespace-nowrap">
+                      <TableCell className="border-r border-slate-200/80 px-3 py-1 whitespace-nowrap">
                         <span
                           className={cn(
-                            "inline-flex items-center rounded-[4px] px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+                            "inline-flex h-[24px] min-h-[24px] items-center justify-center rounded-[3px] border border-slate-500/70 px-2.5 text-[11px] font-bold leading-none tracking-wide uppercase whitespace-nowrap",
                             catMeta?.pillClass || "bg-slate-200 text-slate-800",
                           )}
                         >

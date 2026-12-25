@@ -16,6 +16,9 @@ from .models import (
 User = get_user_model()
 
 
+DEVICE_OFFLINE_STALE_SECONDS = 75
+
+
 class EmployeeDeviceSerializer(serializers.ModelSerializer):
     live_status = serializers.SerializerMethodField()
 
@@ -43,8 +46,10 @@ class EmployeeDeviceSerializer(serializers.ModelSerializer):
     def get_live_status(self, obj: EmployeeDevice) -> str:
         if not obj.is_active or not obj.last_seen_at:
             return EmployeeDevice.LiveStatus.OFFLINE
+        if obj.current_status == EmployeeDevice.LiveStatus.OFFLINE:
+            return EmployeeDevice.LiveStatus.OFFLINE
         age_s = (timezone.now() - obj.last_seen_at).total_seconds()
-        if age_s > 180:
+        if age_s > DEVICE_OFFLINE_STALE_SECONDS:
             return EmployeeDevice.LiveStatus.OFFLINE
         return obj.current_status or EmployeeDevice.LiveStatus.ACTIVE
 
@@ -120,15 +125,21 @@ class EmployeeSerializer(serializers.ModelSerializer):
         dev = self._active_device(obj)
         if not dev or not dev.last_seen_at:
             return EmployeeDevice.LiveStatus.OFFLINE
-        if (timezone.now() - dev.last_seen_at).total_seconds() > 180:
+        if dev.current_status == EmployeeDevice.LiveStatus.OFFLINE:
+            return EmployeeDevice.LiveStatus.OFFLINE
+        if (timezone.now() - dev.last_seen_at).total_seconds() > DEVICE_OFFLINE_STALE_SECONDS:
             return EmployeeDevice.LiveStatus.OFFLINE
         return dev.current_status or EmployeeDevice.LiveStatus.ACTIVE
 
     def get_current_app(self, obj: Employee) -> str:
+        if self.get_live_status(obj) == EmployeeDevice.LiveStatus.OFFLINE:
+            return ""
         dev = self._active_device(obj)
         return dev.current_app if dev else ""
 
     def get_current_window_title(self, obj: Employee) -> str:
+        if self.get_live_status(obj) == EmployeeDevice.LiveStatus.OFFLINE:
+            return ""
         dev = self._active_device(obj)
         return dev.current_window_title if dev else ""
 

@@ -4,6 +4,7 @@ from django.urls import path
 from .views import (
     AgentDownloadExeView,
     AgentHeartbeatView,
+    AgentOfflineView,
     EmployeeDetailView,
     EmployeeDeviceCreateView,
     EmployeeDeviceDetailView,
@@ -21,6 +22,7 @@ app_name = "employees"
 urlpatterns = [
     path("", EmployeeListCreateView.as_view(), name="employee-list-create"),
     path("agent/heartbeat/", AgentHeartbeatView.as_view(), name="agent-heartbeat"),
+    path("agent/offline/", AgentOfflineView.as_view(), name="agent-offline"),
     path("agent/download/", AgentDownloadExeView.as_view(), name="agent-download"),
     path("rules/", ProductivityRuleListCreateView.as_view(), name="rule-list-create"),
     path("rules/recalculate/", ProductivityRecalculateView.as_view(), name="rule-recalculate"),

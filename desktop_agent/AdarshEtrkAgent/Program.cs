@@ -19,7 +19,7 @@ namespace AdarshEtrkAgent;
 /// </summary>
 internal static class Program
 {
-    private const string AgentVersion = "1.1.0-etrk";
+    private const string AgentVersion = "1.2.0-etrk";
     private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "AdarshEtrkAgent";
@@ -47,7 +47,76 @@ internal static class Program
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int dwProcessId);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandleW(string? lpModuleName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExW(
+        uint dwExStyle,
+        string lpClassName,
+        string lpWindowName,
+        uint dwStyle,
+        int x, int y, int nWidth, int nHeight,
+        IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessageW(ref MSG lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
     private const int AttachParentProcess = -1;
+    private const uint WmQueryEndSession = 0x0011;
+    private const uint WmEndSession = 0x0016;
+    private const uint WmPowerBroadcast = 0x0218;
+    private const uint WmQuit = 0x0012;
+    private const nint PbtApmSuspend = 0x0004;
+
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private static readonly WndProcDelegate PinnedWndProc = PowerWindowProc;
+    private static AgentConfig? _activeConfig;
+    private static IntPtr _powerHwnd;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WNDCLASSEXW
+    {
+        public uint cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int ptX;
+        public int ptY;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LASTINPUTINFO
@@ -196,15 +265,139 @@ internal static class Program
             return 0;
         }
 
+        _activeConfig = config;
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
             e.Cancel = true;
             cts.Cancel();
         };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            SendOfflineSignalSync(config, reason: "process_exit");
+        };
 
-        await RunDaemonAsync(config, cts.Token);
+        var msgThread = StartPowerAndShutdownListenerThread();
+        try
+        {
+            await RunDaemonAsync(config, cts.Token);
+        }
+        finally
+        {
+            if (_powerHwnd != IntPtr.Zero)
+            {
+                PostMessageW(_powerHwnd, WmQuit, IntPtr.Zero, IntPtr.Zero);
+            }
+            SendOfflineSignalSync(config, reason: "daemon_stopped");
+            _ = msgThread;
+        }
         return 0;
+    }
+
+    private static Thread StartPowerAndShutdownListenerThread()
+    {
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var hInstance = GetModuleHandleW(null);
+                var clsName = "AdarshEtrkPowerSinkClass";
+                var wcex = new WNDCLASSEXW
+                {
+                    cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
+                    lpfnWndProc = Marshal.GetFunctionPointerForDelegate(PinnedWndProc),
+                    hInstance = hInstance,
+                    lpszClassName = clsName,
+                };
+                RegisterClassExW(ref wcex);
+                // Top-level hidden message receiver (User32 sends WM_QUERYENDSESSION/WM_ENDSESSION/WM_POWERBROADCAST here)
+                _powerHwnd = CreateWindowExW(
+                    0, clsName, "AdarshEtrkPowerSink", 0,
+                    0, 0, 0, 0,
+                    IntPtr.Zero, IntPtr.Zero, hInstance, IntPtr.Zero);
+
+                while (GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    TranslateMessage(ref msg);
+                    DispatchMessageW(ref msg);
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"Power listener warning: {ex.Message}");
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "PowerAndShutdownListener",
+        };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return t;
+    }
+
+    private static IntPtr PowerWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WmQueryEndSession)
+        {
+            return new IntPtr(1);
+        }
+        if (msg == WmEndSession && wParam != IntPtr.Zero)
+        {
+            if (_activeConfig is not null)
+            {
+                SendOfflineSignalSync(_activeConfig, reason: "windows_shutdown");
+            }
+            return IntPtr.Zero;
+        }
+        if (msg == WmPowerBroadcast && wParam == PbtApmSuspend)
+        {
+            if (_activeConfig is not null)
+            {
+                SendOfflineSignalSync(_activeConfig, reason: "windows_sleep");
+            }
+        }
+        return DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
+
+    private static int _offlineSentRecently;
+
+    private static void SendOfflineSignalSync(AgentConfig config, string reason)
+    {
+        // Guard rapid duplicate shutdown signals within 2 seconds
+        if (Interlocked.Exchange(ref _offlineSentRecently, 1) == 1)
+        {
+            return;
+        }
+        try
+        {
+            var endpoint = $"{config.ServerUrl}/api/v1/employees/agent/offline/";
+            var payload = new HeartbeatPayload
+            {
+                OsVersion = Environment.OSVersion.VersionString,
+                AgentVersion = AgentVersion,
+                MachineGuid = ReadMachineGuid(),
+                CurrentApp = "",
+                CurrentWindowTitle = "",
+                IsIdle = false,
+                Samples = [],
+            };
+            var bodyJson = JsonSerializer.Serialize(payload, AgentJsonContext.Default.HeartbeatPayload);
+            using var shortClient = new HttpClient { Timeout = TimeSpan.FromSeconds(2.5) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.Add("X-Etrk-Token", config.DeviceToken);
+            req.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
+            using var resp = shortClient.Send(req);
+            WriteLog($"Sent offline status ({reason}) -> HTTP {(int)resp.StatusCode}");
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"Offline signal skipped ({reason}): {ex.Message}");
+        }
+        finally
+        {
+            _ = Task.Delay(2000).ContinueWith(_ => Interlocked.Exchange(ref _offlineSentRecently, 0));
+        }
     }
 
     private static void PrintUsage()

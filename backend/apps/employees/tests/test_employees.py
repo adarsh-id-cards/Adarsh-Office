@@ -277,3 +277,19 @@ class EmployeeEtrkTests(APITestCase):
 
         dev.refresh_from_db()
         self.assertEqual(dev.current_status, EmployeeDevice.LiveStatus.ACTIVE)
+
+        # Graceful shutdown / sleep notifies /agent/offline/ and flips status to OFFLINE immediately
+        off_resp = self.client.post(
+            "/api/v1/employees/agent/offline/",
+            {"samples": []},
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(off_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(off_resp.data["status"], EmployeeDevice.LiveStatus.OFFLINE)
+
+        dev.refresh_from_db()
+        self.assertEqual(dev.current_status, EmployeeDevice.LiveStatus.OFFLINE)
+        self.client.force_authenticate(self.admin)
+        emp_resp = self.client.get(f"/api/v1/employees/{emp.id}/")
+        self.assertEqual(emp_resp.data["live_status"], EmployeeDevice.LiveStatus.OFFLINE)

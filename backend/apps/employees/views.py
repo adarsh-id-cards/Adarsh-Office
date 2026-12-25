@@ -674,6 +674,31 @@ class ProductivityRecalculateView(APIView):
         return Response({"ok": True, "reclassified_samples": updated_count})
 
 
+def _authenticate_agent_device(request: Request) -> tuple[EmployeeDevice | None, Response | None]:
+    raw_token = (
+        request.headers.get("X-Etrk-Token")
+        or request.META.get("HTTP_X_ETRK_TOKEN")
+        or ""
+    ).strip()
+    if not raw_token:
+        auth_hdr = (request.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            raw_token = auth_hdr[7:].strip()
+
+    if not raw_token:
+        return None, Response({"detail": "Missing X-Etrk-Token header."}, status=status.HTTP_401_UNAUTHORIZED)
+
+    tok_hash = hash_device_token(raw_token)
+    device = (
+        EmployeeDevice.objects.select_related("employee")
+        .filter(token_hash=tok_hash, is_active=True, employee__is_active=True, employee__is_archived=False)
+        .first()
+    )
+    if device is None:
+        return None, Response({"detail": "Invalid or revoked device token."}, status=status.HTTP_401_UNAUTHORIZED)
+    return device, None
+
+
 class AgentHeartbeatView(APIView):
     """Bearer-token authenticated endpoint for Windows AdarshEtrkAgent background services."""
 
@@ -681,28 +706,29 @@ class AgentHeartbeatView(APIView):
     authentication_classes = []
 
     def post(self, request: Request) -> Response:
-        raw_token = (
-            request.headers.get("X-Etrk-Token")
-            or request.META.get("HTTP_X_ETRK_TOKEN")
-            or ""
-        ).strip()
-        if not raw_token:
-            auth_hdr = (request.headers.get("Authorization") or "").strip()
-            if auth_hdr.lower().startswith("bearer "):
-                raw_token = auth_hdr[7:].strip()
-
-        if not raw_token:
-            return Response({"detail": "Missing X-Etrk-Token header."}, status=status.HTTP_401_UNAUTHORIZED)
-
-        tok_hash = hash_device_token(raw_token)
-        device = (
-            EmployeeDevice.objects.select_related("employee")
-            .filter(token_hash=tok_hash, is_active=True, employee__is_active=True, employee__is_archived=False)
-            .first()
-        )
-        if device is None:
-            return Response({"detail": "Invalid or revoked device token."}, status=status.HTTP_401_UNAUTHORIZED)
-
+        device, err = _authenticate_agent_device(request)
+        if err is not None:
+            return err
         payload = request.data if isinstance(request.data, dict) else {}
         result = ingest_heartbeat(device, payload, get_client_ip(request))
         return Response(result, status=status.HTTP_200_OK)
+
+
+class AgentOfflineView(APIView):
+    """Mark an employee device offline immediately upon Windows shutdown, restart, or sleep."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        device, err = _authenticate_agent_device(request)
+        if err is not None:
+            return err
+        payload = request.data if isinstance(request.data, dict) else {}
+        if payload.get("samples"):
+            ingest_heartbeat(device, payload, get_client_ip(request))
+        device.current_status = EmployeeDevice.LiveStatus.OFFLINE
+        device.current_app = ""
+        device.current_window_title = ""
+        device.save(update_fields=["current_status", "current_app", "current_window_title", "updated_at"])
+        return Response({"ok": True, "status": EmployeeDevice.LiveStatus.OFFLINE}, status=status.HTTP_200_OK)

@@ -252,9 +252,9 @@ class ProductivityRule(TimeStampedUUIDModel):
     """eTRK classification rule matching active process names or window titles."""
 
     class Category(models.TextChoices):
-        PRODUCTIVE = "productive", "Productive"
-        NEUTRAL = "neutral", "Neutral"
-        UNPRODUCTIVE = "unproductive", "Unproductive"
+        PRODUCTIVE = "productive", "Working"
+        NEUTRAL = "neutral", "Not Working"
+        UNPRODUCTIVE = "unproductive", "Time Wasting"
 
     class MatchField(models.TextChoices):
         BOTH = "both", "App Name or Window Title"
@@ -298,10 +298,10 @@ class ActivitySample(TimeStampedUUIDModel):
     """Granular active-window / idle telemetry interval reported by the eTRK desktop agent."""
 
     class Category(models.TextChoices):
-        PRODUCTIVE = "productive", "Productive"
-        NEUTRAL = "neutral", "Neutral"
-        UNPRODUCTIVE = "unproductive", "Unproductive"
-        IDLE = "idle", "Idle"
+        PRODUCTIVE = "productive", "Working"
+        NEUTRAL = "neutral", "Not Working"
+        UNPRODUCTIVE = "unproductive", "Time Wasting"
+        IDLE = "idle", "Not Working"
 
     class WorkQuality(models.TextChoices):
         GENUINE_WORK = "genuine_work", "Real Work"

@@ -525,7 +525,7 @@ export function UsersPage(): React.ReactElement {
             <div className="space-y-2.5" data-testid="manager-permissions-panel">
               {/* Pro Panel-style Dark Header with Master Toggle */}
               <div className="flex h-[38px] items-center justify-between rounded-[3px] bg-[#111827] px-3 text-white">
-                <span className="inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.04em]">
+                <span className="inline-flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.04em]">
                   <ShieldCheck className="h-4 w-4 text-white" />
                   User Permission
                 </span>
@@ -547,7 +547,7 @@ export function UsersPage(): React.ReactElement {
                     className="overflow-hidden rounded-[3px] border border-[#CBD5E1] bg-white"
                   >
                     <div className="flex h-[34px] items-center justify-between border-b border-[#CBD5E1] bg-[#f8fafc] px-3">
-                      <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.04em] text-slate-800">
+                      <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.04em] text-slate-800">
                         <Icon className="h-3.5 w-3.5 text-slate-600" />
                         {category.title}
                       </span>

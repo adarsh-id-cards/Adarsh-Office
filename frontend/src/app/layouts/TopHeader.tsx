@@ -126,7 +126,7 @@ export function TopHeader(): React.ReactElement {
               data-testid="navbar-in-office-totals"
             >
               <span className="hidden font-medium text-slate-600 sm:inline">In Office:</span>
-              <span className="whitespace-nowrap font-semibold text-slate-900">
+              <span className="whitespace-nowrap font-medium text-slate-900">
                 {officeTotals.total.toLocaleString("en-IN")} left
               </span>
               <span className="hidden text-slate-300 sm:inline">&bull;</span>
@@ -154,11 +154,11 @@ export function TopHeader(): React.ReactElement {
                 aria-haspopup="menu"
                 data-testid="user-profile-menu-trigger"
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-blue-100 text-xs font-semibold text-blue-800">
+                <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-blue-100 text-xs font-medium text-blue-800">
                   {user.full_name.charAt(0).toUpperCase()}
                 </div>
                 <div className="hidden sm:block">
-                  <p className="font-semibold leading-tight text-slate-900">{user.full_name}</p>
+                  <p className="font-medium leading-tight text-slate-900">{user.full_name}</p>
                   <p className="text-[0.6875rem] leading-tight text-slate-500">{user.role_label}</p>
                 </div>
               </button>
@@ -169,7 +169,7 @@ export function TopHeader(): React.ReactElement {
                   role="menu"
                 >
                   <div className="border-b border-slate-100 px-3 py-2">
-                    <p className="text-[0.8125rem] font-semibold text-slate-900">{user.full_name}</p>
+                    <p className="text-[0.8125rem] font-medium text-slate-900">{user.full_name}</p>
                     <p className="truncate text-xs text-slate-500">{user.email}</p>
                     <div className="mt-2">
                       <Badge variant={user.is_owner_admin ? "default" : "neutral"}>

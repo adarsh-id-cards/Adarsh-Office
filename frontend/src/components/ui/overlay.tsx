@@ -176,7 +176,7 @@ export function OverlaySurface({
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/80 p-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-[0.9375rem] font-semibold leading-snug text-slate-900">
+            <h2 id={titleId} className="text-[0.9375rem] font-medium leading-snug text-slate-900">
               {title}
             </h2>
             {description ? (

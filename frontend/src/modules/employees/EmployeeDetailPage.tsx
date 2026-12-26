@@ -2,7 +2,6 @@ import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
   AlertTriangle,
   AppWindow,
   ArrowLeft,
@@ -60,11 +59,16 @@ function shiftMonthString(monthStr: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function categoryVariant(cat: ActivityCategory): "success" | "destructive" | "warning" | "neutral" {
+function categoryVariant(cat: ActivityCategory): "success" | "destructive" | "neutral" {
   if (cat === "productive") return "success";
   if (cat === "unproductive") return "destructive";
-  if (cat === "idle") return "warning";
   return "neutral";
+}
+
+function categoryLabel(cat: ActivityCategory): string {
+  if (cat === "productive") return "Working";
+  if (cat === "unproductive") return "Time Wasting";
+  return "Not Working";
 }
 
 function statusBadgeVariant(status: string): "success" | "warning" | "default" | "neutral" {
@@ -75,8 +79,8 @@ function statusBadgeVariant(status: string): "success" | "warning" | "default" |
 }
 
 function statusLabel(status: string): string {
-  if (status === "active") return "Active Now";
-  if (status === "idle") return "Idle";
+  if (status === "active") return "Working";
+  if (status === "idle") return "Not Working";
   if (status === "off_shift") return "Off Shift";
   return "Offline";
 }
@@ -359,12 +363,12 @@ export function EmployeeDetailPage(): React.ReactElement {
         </div>
       </Card>
 
-      {/* SECTION 1: DAILY PRODUCTIVITY */}
+      {/* SECTION 1: DAILY WORK SUMMARY */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
             <Clock className="h-4 w-4 text-slate-500" />
-            <span>Daily Productivity ({selectedDate})</span>
+            <span>Daily Summary ({selectedDate})</span>
           </div>
           <span className="text-xs text-slate-500">Daily Target: {employee.work_shift_hours}h</span>
         </div>
@@ -373,7 +377,7 @@ export function EmployeeDetailPage(): React.ReactElement {
           <Card>
             <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Productive</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Working</span>
                 <MonitorCheck className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-1.5 text-xl font-medium text-emerald-700">
@@ -382,22 +386,23 @@ export function EmployeeDetailPage(): React.ReactElement {
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-slate-200">
                 <div className="h-full bg-emerald-600" style={{ width: `${goalPct}%` }} />
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">{goalPct}% of daily goal</p>
+              <p className="mt-1.5 text-xs text-slate-500">
+                {goalPct}% of goal · {summary.productivity_score.toFixed(0)}% of tracked time
+              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Focus Score</span>
-                <Activity className="h-4 w-4 text-blue-600" />
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Not Working</span>
+                <Clock className="h-4 w-4 text-slate-500" />
               </div>
               <p className="mt-1.5 text-xl font-medium text-slate-900">
-                {summary.productivity_score.toFixed(1)}%
+                {formatDurationSeconds(summary.not_working_seconds ?? (summary.neutral_seconds + summary.idle_seconds))}
               </p>
               <p className="mt-1.5 text-xs text-slate-500">
-                Active {formatDurationSeconds(summary.total_active_seconds)} · Neutral{" "}
-                {formatDurationSeconds(summary.neutral_seconds)}
+                Idle or windows open with no real input
               </p>
             </CardContent>
           </Card>
@@ -405,14 +410,11 @@ export function EmployeeDetailPage(): React.ReactElement {
           <Card>
             <CardContent className="px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Unprod &amp; Idle</span>
-                <Clock className="h-4 w-4 text-amber-600" />
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Time Wasting</span>
+                <AlertTriangle className={summary.unproductive_seconds > 0 ? "h-4 w-4 text-red-600" : "h-4 w-4 text-slate-400"} />
               </div>
-              <p className="mt-1.5 text-xl font-medium text-slate-900">
-                {formatDurationSeconds(summary.unproductive_seconds)}{" "}
-                <span className="text-xs font-normal text-slate-500">
-                  / {formatDurationSeconds(summary.idle_seconds)} idle
-                </span>
+              <p className={`mt-1.5 text-xl font-medium ${summary.unproductive_seconds > 0 ? "text-red-600" : "text-slate-900"}`}>
+                {formatDurationSeconds(summary.unproductive_seconds)}
               </p>
               <p className="mt-1.5 text-xs text-slate-500">
                 Total Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
@@ -536,13 +538,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                   <div className="mb-3 min-h-[54px] rounded-[3px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
                     {hoveredBucket ? (
                       (() => {
-                        const totalSec =
-                          hoveredBucket.productive_seconds +
-                          hoveredBucket.neutral_seconds +
-                          hoveredBucket.unproductive_seconds +
-                          hoveredBucket.idle_seconds;
-                        const genSec = hoveredBucket.genuine_work_seconds ?? 0;
-                        const pasSec = hoveredBucket.passive_seconds ?? 0;
+                        const workSec = hoveredBucket.productive_seconds;
+                        const notWorkSec = hoveredBucket.neutral_seconds + hoveredBucket.idle_seconds;
+                        const wasteSec = hoveredBucket.unproductive_seconds;
+                        const totalSec = workSec + notWorkSec + wasteSec;
                         const acts = hoveredBucket.top_activities ?? [];
                         return (
                           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
@@ -554,27 +553,19 @@ export function EmployeeDetailPage(): React.ReactElement {
                                 {formatDurationSeconds(totalSec)} tracked
                               </span>
                               <span className="text-emerald-700">
-                                Prod {formatDurationSeconds(hoveredBucket.productive_seconds)}
+                                Working {formatDurationSeconds(workSec)}
                               </span>
                               <span className="text-slate-600">
-                                Neut {formatDurationSeconds(hoveredBucket.neutral_seconds)}
+                                Not Working {formatDurationSeconds(notWorkSec)}
                               </span>
                               <span className="text-red-600">
-                                Unprod {formatDurationSeconds(hoveredBucket.unproductive_seconds)}
+                                Time Wasting {formatDurationSeconds(wasteSec)}
                               </span>
-                              <span className="text-amber-700">
-                                Idle {formatDurationSeconds(hoveredBucket.idle_seconds)}
-                              </span>
-                              {genSec + pasSec > 0 ? (
-                                <span className="rounded-[2px] border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] text-slate-700">
-                                  Real Input {formatDurationSeconds(genSec)} · Passive {formatDurationSeconds(pasSec)}
-                                </span>
-                              ) : null}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
                               {acts.length > 0 ? (
                                 <>
-                                  <span className="font-medium text-slate-700">Worked on:</span>
+                                  <span className="font-medium text-slate-700">Used:</span>
                                   {acts.map((a) => (
                                     <span
                                       key={`${a.app}-${a.category}`}
@@ -593,8 +584,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                       })()
                     ) : (
                       <div className="flex items-center justify-between text-slate-500">
-                        <span>Hover over any hourly bar below to inspect apps, Chrome tabs, and active work done in that hour.</span>
-                        <span className="hidden text-[11px] text-slate-400 sm:inline">Live 5s engagement sensor</span>
+                        <span>Hover over any hourly bar below to inspect apps, Chrome tabs, and whether real work happened.</span>
                       </div>
                     )}
                   </div>
@@ -604,12 +594,12 @@ export function EmployeeDetailPage(): React.ReactElement {
                     onMouseLeave={() => setHoveredHour(null)}
                   >
                     {visibleBuckets.map((b) => {
-                      const prodPct = (b.productive_seconds / localMax) * 100;
-                      const neutPct = (b.neutral_seconds / localMax) * 100;
-                      const unprodPct = (b.unproductive_seconds / localMax) * 100;
-                      const idlePct = (b.idle_seconds / localMax) * 100;
+                      const notWorkingTotal = b.neutral_seconds + b.idle_seconds;
+                      const workPct = (b.productive_seconds / localMax) * 100;
+                      const notWorkPct = (notWorkingTotal / localMax) * 100;
+                      const wastePct = (b.unproductive_seconds / localMax) * 100;
                       const totalMin = Math.round(
-                        (b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds) / 60,
+                        (b.productive_seconds + notWorkingTotal + b.unproductive_seconds) / 60,
                       );
                       const isHovered = hoveredHour === b.hour;
                       return (
@@ -629,10 +619,9 @@ export function EmployeeDetailPage(): React.ReactElement {
                               isHovered ? "border-slate-900 ring-2 ring-slate-900/15" : "border-slate-200/80"
                             }`}
                           >
-                            <div className="bg-amber-400" style={{ height: `${idlePct}%` }} />
-                            <div className="bg-red-500" style={{ height: `${unprodPct}%` }} />
-                            <div className="bg-slate-400" style={{ height: `${neutPct}%` }} />
-                            <div className="bg-emerald-600" style={{ height: `${prodPct}%` }} />
+                            <div className="bg-red-500" style={{ height: `${wastePct}%` }} />
+                            <div className="bg-slate-400" style={{ height: `${notWorkPct}%` }} />
+                            <div className="bg-emerald-600" style={{ height: `${workPct}%` }} />
                           </div>
                           <span
                             className={`mt-1.5 text-[11px] font-medium ${
@@ -647,10 +636,9 @@ export function EmployeeDetailPage(): React.ReactElement {
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <div className="flex flex-wrap gap-4">
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-emerald-600" /> Productive</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-slate-400" /> Neutral</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-red-500" /> Unproductive</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-amber-400" /> Idle</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-emerald-600" /> Working</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-slate-400" /> Not Working</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-red-500" /> Time Wasting</span>
                     </div>
                     <span className="text-[11px] text-slate-400">
                       Tracks continuously whenever PC is on
@@ -662,30 +650,28 @@ export function EmployeeDetailPage(): React.ReactElement {
           </CardContent>
         </Card>
 
-        {/* NEW SECTION: WORK PROOF & CONCLUSION (Real Work vs Left Open / Fake Typing) */}
+        {/* WORK CONCLUSION (Strictly Working, Not Working, Time Wasting) */}
         <Card className="overflow-hidden">
           <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <MousePointerClick className="h-4 w-4 text-slate-700" />
               <div>
                 <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                  Work Proof &amp; Conclusion ({selectedDate})
+                  Work Conclusion ({selectedDate})
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-500">
-                  Verifies real keyboard, mouse, and Chrome tab/file activity vs leaving windows open idle or static typing.
+                  Shows whether real work was done, windows stayed open idle (Not Working), or non-office sites were used (Time Wasting).
                 </CardDescription>
               </div>
             </div>
             {work_conclusion ? (
               <Badge
                 variant={
-                  work_conclusion.verdict === "strong_work"
+                  work_conclusion.verdict === "working"
                     ? "success"
-                    : work_conclusion.verdict === "moderate_work"
-                      ? "warning"
-                      : work_conclusion.verdict === "mostly_passive"
-                        ? "destructive"
-                        : "neutral"
+                    : work_conclusion.verdict === "wasting"
+                      ? "destructive"
+                      : "neutral"
                 }
                 dot
               >
@@ -698,40 +684,34 @@ export function EmployeeDetailPage(): React.ReactElement {
               <>
                 <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                   <div className="flex items-start gap-2 text-xs text-slate-800">
-                    {work_conclusion.verdict === "strong_work" ? (
+                    {work_conclusion.verdict === "working" ? (
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : work_conclusion.verdict === "mostly_passive" ? (
+                    ) : work_conclusion.verdict === "wasting" ? (
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                     ) : (
-                      <Activity className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
                     )}
                     <p className="leading-relaxed">{work_conclusion.summary}</p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 border-b border-slate-200 text-center sm:grid-cols-4 sm:divide-y-0">
+                <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 text-center">
                   <div className="px-3 py-2.5">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Real Input Work</p>
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Working</p>
                     <p className="mt-0.5 text-base font-medium text-emerald-700">
-                      {formatDurationSeconds(work_conclusion.genuine_work_seconds)}
+                      {formatDurationSeconds(work_conclusion.working_seconds)}
                     </p>
                   </div>
                   <div className="px-3 py-2.5">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Light / Viewing</p>
-                    <p className="mt-0.5 text-base font-medium text-blue-700">
-                      {formatDurationSeconds(work_conclusion.light_work_seconds)}
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
+                    <p className="mt-0.5 text-base font-medium text-slate-800">
+                      {formatDurationSeconds(work_conclusion.not_working_seconds)}
                     </p>
                   </div>
                   <div className="px-3 py-2.5">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Just Left Open / Trick</p>
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Time Wasting</p>
                     <p className="mt-0.5 text-base font-medium text-red-600">
-                      {formatDurationSeconds(work_conclusion.passive_open_seconds + work_conclusion.repetitive_seconds)}
-                    </p>
-                  </div>
-                  <div className="px-3 py-2.5">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Real Engagement</p>
-                    <p className="mt-0.5 text-base font-medium text-slate-900">
-                      {work_conclusion.engagement_score.toFixed(0)}%
+                      {formatDurationSeconds(work_conclusion.wasting_seconds)}
                     </p>
                   </div>
                 </div>
@@ -743,11 +723,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>APP / CHROME TABS WORKED</TableHead>
-                          <TableHead className="w-[90px]">OPEN</TableHead>
-                          <TableHead className="w-[95px]">REAL INPUT</TableHead>
-                          <TableHead className="w-[155px]">CONCLUSION</TableHead>
-                          <TableHead>WORK DETAILS</TableHead>
+                          <TableHead>APP / CHROME TABS</TableHead>
+                          <TableHead className="w-[90px]">TIME</TableHead>
+                          <TableHead className="w-[140px]">TYPE</TableHead>
+                          <TableHead>NOTES</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -772,19 +751,14 @@ export function EmployeeDetailPage(): React.ReactElement {
                             <TableCell className="whitespace-nowrap text-xs text-slate-700">
                               {formatDurationSeconds(sess.open_seconds)}
                             </TableCell>
-                            <TableCell className="whitespace-nowrap text-xs font-medium text-emerald-700">
-                              {formatDurationSeconds(sess.active_work_seconds)}
-                            </TableCell>
                             <TableCell>
                               <Badge
                                 variant={
-                                  sess.verdict === "real_work"
+                                  sess.verdict === "working"
                                     ? "success"
-                                    : sess.verdict === "light_work"
-                                      ? "default"
-                                      : sess.verdict === "just_open" || sess.verdict === "repetitive_input"
-                                        ? "destructive"
-                                        : "neutral"
+                                    : sess.verdict === "wasting"
+                                      ? "destructive"
+                                      : "neutral"
                                 }
                               >
                                 {sess.verdict_label}
@@ -815,21 +789,21 @@ export function EmployeeDetailPage(): React.ReactElement {
                 <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
               ) : (
                 <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>APP / SITE</TableHead>
-                      <TableHead>CATEGORY</TableHead>
-                      <TableHead>TIME</TableHead>
-                      <TableHead>SHARE</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {top_apps.map((app) => (
-                      <TableRow key={`${app.app}-${app.category}`}>
-                        <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
-                        <TableCell>
-                          <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
-                        </TableCell>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>APP / SITE</TableHead>
+                        <TableHead>TYPE</TableHead>
+                        <TableHead>TIME</TableHead>
+                        <TableHead>SHARE</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {top_apps.map((app) => (
+                        <TableRow key={`${app.app}-${app.category}`}>
+                          <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
+                          <TableCell>
+                            <Badge variant={categoryVariant(app.category)}>{categoryLabel(app.category)}</Badge>
+                          </TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-slate-700">
                           {formatDurationSeconds(app.seconds)}
                         </TableCell>
@@ -875,8 +849,8 @@ export function EmployeeDetailPage(): React.ReactElement {
                             </div>
                           ) : null}
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={categoryVariant(s.category)}>{s.category}</Badge>
+                      <TableCell>
+                          <Badge variant={categoryVariant(s.category)}>{categoryLabel(s.category)}</Badge>
                         </TableCell>
                         <TableCell className="text-right text-xs text-slate-600">{s.duration_seconds}s</TableCell>
                       </TableRow>
@@ -897,7 +871,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             <CalendarRange className="h-4 w-4 text-blue-600" />
             <div>
               <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Weekly Productivity
+                Weekly Report
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
                 {weekly_report.label}
@@ -905,23 +879,25 @@ export function EmployeeDetailPage(): React.ReactElement {
             </div>
           </div>
           <Badge variant={weekly_report.productivity_score >= 70 ? "success" : "neutral"}>
-            {weekly_report.productivity_score.toFixed(0)}% Focus
+            {weekly_report.productivity_score.toFixed(0)}% Working
           </Badge>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Productive Hours</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Working Hours</p>
               <p className="mt-0.5 text-base font-medium text-emerald-700">{weekly_report.productive_hours.toFixed(2)}h</p>
             </div>
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Active Days</p>
-              <p className="mt-0.5 text-base font-medium text-slate-900">{weekly_report.days_active} / 7</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
+              <p className="mt-0.5 text-base font-medium text-slate-900">
+                {formatDurationSeconds(weekly_report.neutral_seconds + weekly_report.idle_seconds)}
+              </p>
             </div>
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Unproductive / Idle</p>
-              <p className="mt-0.5 text-base font-medium text-slate-700">
-                {formatDurationSeconds(weekly_report.unproductive_seconds)} / {formatDurationSeconds(weekly_report.idle_seconds)}
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Time Wasting</p>
+              <p className="mt-0.5 text-base font-medium text-red-600">
+                {formatDurationSeconds(weekly_report.unproductive_seconds)}
               </p>
             </div>
           </div>
@@ -930,9 +906,9 @@ export function EmployeeDetailPage(): React.ReactElement {
             <TableHeader>
               <TableRow>
                 <TableHead>DAY</TableHead>
-                <TableHead>PRODUCTIVE HOURS</TableHead>
-                <TableHead>UNPROD / IDLE</TableHead>
-                <TableHead className="w-[100px]">SCORE</TableHead>
+                <TableHead>WORKING</TableHead>
+                <TableHead>NOT WORKING / WASTING</TableHead>
+                <TableHead className="w-[100px]">WORK %</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -958,7 +934,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-slate-600">
-                      {pt.unproductive_hours.toFixed(1)}h / {pt.idle_hours.toFixed(1)}h
+                      {(pt.neutral_hours + pt.idle_hours).toFixed(1)}h / {pt.unproductive_hours.toFixed(1)}h
                     </TableCell>
                     <TableCell>
                       <Badge variant={pt.productivity_score >= 70 ? "success" : "neutral"}>
@@ -973,14 +949,14 @@ export function EmployeeDetailPage(): React.ReactElement {
         </CardContent>
       </Card>
 
-      {/* SECTION 3: STANDALONE MONTHLY PRODUCTIVITY SECTION */}
+      {/* SECTION 3: STANDALONE MONTHLY REPORT */}
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-emerald-600" />
             <div>
               <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Monthly Productivity
+                Monthly Report
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
                 {monthly_report.label}
@@ -1013,24 +989,26 @@ export function EmployeeDetailPage(): React.ReactElement {
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
             <Badge variant={monthly_report.productivity_score >= 70 ? "success" : "neutral"}>
-              {monthly_report.productivity_score.toFixed(0)}% Focus
+              {monthly_report.productivity_score.toFixed(0)}% Working
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Productive Hours</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Working Hours</p>
               <p className="mt-0.5 text-base font-medium text-emerald-700">{monthly_report.productive_hours.toFixed(2)}h</p>
             </div>
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Days Tracked</p>
-              <p className="mt-0.5 text-base font-medium text-slate-900">{monthly_report.days_active} days</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
+              <p className="mt-0.5 text-base font-medium text-slate-900">
+                {formatDurationSeconds(monthly_report.neutral_seconds + monthly_report.idle_seconds)}
+              </p>
             </div>
             <div className="px-4 py-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Unproductive / Idle</p>
-              <p className="mt-0.5 text-base font-medium text-slate-700">
-                {formatDurationSeconds(monthly_report.unproductive_seconds)} / {formatDurationSeconds(monthly_report.idle_seconds)}
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Time Wasting</p>
+              <p className="mt-0.5 text-base font-medium text-red-600">
+                {formatDurationSeconds(monthly_report.unproductive_seconds)}
               </p>
             </div>
           </div>
@@ -1040,9 +1018,9 @@ export function EmployeeDetailPage(): React.ReactElement {
               <TableRow>
                 <TableHead>WEEK</TableHead>
                 <TableHead>DAYS</TableHead>
-                <TableHead>PRODUCTIVE HOURS</TableHead>
-                <TableHead>UNPROD / IDLE</TableHead>
-                <TableHead className="w-[100px]">SCORE</TableHead>
+                <TableHead>WORKING</TableHead>
+                <TableHead>NOT WORKING / WASTING</TableHead>
+                <TableHead className="w-[100px]">WORK %</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1056,7 +1034,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                   <TableCell className="text-xs text-slate-600">{wk.days_active}d</TableCell>
                   <TableCell className="text-xs font-medium text-emerald-700">{wk.productive_hours.toFixed(2)}h</TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-slate-600">
-                    {wk.unproductive_hours.toFixed(1)}h / {wk.idle_hours.toFixed(1)}h
+                    {((wk.neutral_hours ?? 0) + wk.idle_hours).toFixed(1)}h / {wk.unproductive_hours.toFixed(1)}h
                   </TableCell>
                   <TableCell>
                     <Badge variant={wk.productivity_score >= 70 ? "success" : "neutral"}>

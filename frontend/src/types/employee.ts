@@ -7,9 +7,15 @@ export interface EmployeeDailySummaryDto {
   neutral_seconds: number;
   unproductive_seconds: number;
   idle_seconds: number;
+  working_seconds?: number;
+  not_working_seconds?: number;
+  wasting_seconds?: number;
   total_active_seconds: number;
   total_tracked_seconds: number;
   productive_hours: number;
+  working_hours?: number;
+  not_working_hours?: number;
+  wasting_hours?: number;
   total_hours: number;
   productivity_score: number;
   first_seen_at: string | null;
@@ -110,16 +116,19 @@ export interface WorkConclusionSessionDto {
   engagement_pct: number;
   tabs_count: number;
   tabs_worked: string[];
-  verdict: "real_work" | "light_work" | "just_open" | "repetitive_input" | "legacy";
+  verdict: "working" | "not_working" | "wasting";
   verdict_label: string;
   work_note: string;
 }
 
 export interface WorkConclusionDto {
-  verdict: "strong_work" | "moderate_work" | "mostly_passive" | "legacy" | "no_data";
+  verdict: "working" | "not_working" | "wasting";
   verdict_label: string;
   summary: string;
   engagement_score: number;
+  working_seconds: number;
+  not_working_seconds: number;
+  wasting_seconds: number;
   genuine_work_seconds: number;
   light_work_seconds: number;
   passive_open_seconds: number;
@@ -170,6 +179,7 @@ export interface EmployeeMonthWeekRow {
   days_active: number;
   productive_seconds: number;
   productive_hours: number;
+  neutral_hours?: number;
   unproductive_hours: number;
   idle_hours: number;
   productivity_score: number;

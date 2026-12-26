@@ -35,7 +35,7 @@ export function SidebarNav(): React.ReactElement {
                 "group flex h-[34px] items-center rounded-[3px] border text-[13px] leading-[18px] font-medium transition-all duration-200 focus-visible:outline-none overflow-hidden",
                 isNarrow ? "px-0 justify-center" : "px-[10px]",
                 active
-                  ? "border-[#CBD5E1] bg-[#F1F5F9] font-semibold text-[#0F172A]"
+                  ? "border-[#CBD5E1] bg-[#F1F5F9] font-medium text-[#0F172A]"
                   : "border-transparent text-slate-800 hover:bg-[#E2E8F0]/70 hover:text-[#0F172A]",
               )}
             >
@@ -85,7 +85,7 @@ export function SidebarNav(): React.ReactElement {
                 isNarrow ? "max-w-0 opacity-0 ml-0" : "max-w-[132px] opacity-100 ml-2",
               )}
             >
-              <p className="truncate normal-case text-[15px] font-bold leading-tight tracking-[-0.015em] text-[#111827]">
+              <p className="truncate normal-case text-[15px] font-medium leading-tight tracking-[-0.015em] text-[#111827]">
                 Adarsh Pro Office
               </p>
             </div>
@@ -115,7 +115,7 @@ export function SidebarNav(): React.ReactElement {
                   isNarrow ? "max-h-0 opacity-0 mb-0" : "max-h-6 opacity-100 mb-1",
                 )}
               >
-                <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">
+                <p className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-slate-600 whitespace-nowrap">
                   {section.title === "TODAY" ? "Workspace" : "Operations"}
                 </p>
               </div>
@@ -133,7 +133,7 @@ export function SidebarNav(): React.ReactElement {
                 isNarrow ? "max-h-0 opacity-0 mb-0" : "max-h-6 opacity-100 mb-1",
               )}
             >
-              <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">
+              <p className="px-2.5 text-[11px] font-medium uppercase tracking-wider text-slate-600 whitespace-nowrap">
                 Administration
               </p>
             </div>

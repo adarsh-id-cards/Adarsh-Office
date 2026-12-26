@@ -78,10 +78,16 @@ function statusBadgeVariant(status: EmployeeDto["live_status"]): "success" | "wa
 }
 
 function statusLabel(status: EmployeeDto["live_status"]): string {
-  if (status === "active") return "Active Now";
-  if (status === "idle") return "Idle";
+  if (status === "active") return "Working";
+  if (status === "idle") return "Not Working";
   if (status === "off_shift") return "Off Shift";
   return "Offline";
+}
+
+function ruleCategoryLabel(cat: ProductivityRuleDto["category"]): string {
+  if (cat === "productive") return "Working";
+  if (cat === "unproductive") return "Time Wasting";
+  return "Not Working";
 }
 
 export function EmployeesPage(): React.ReactElement {
@@ -436,11 +442,11 @@ export function EmployeesPage(): React.ReactElement {
         <Card>
           <CardContent className="flex items-center justify-between px-3.5 py-2.5">
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Live Online</p>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Live Status</p>
               <p className="mt-0.5 text-lg font-medium text-slate-900">
-                {teamStats.active_count} Active
+                {teamStats.active_count} Working
                 <span className="ml-1.5 text-xs font-normal text-slate-500">
-                  / {teamStats.idle_count} Idle
+                  / {teamStats.idle_count} Not Working
                 </span>
               </p>
             </div>
@@ -453,7 +459,7 @@ export function EmployeesPage(): React.ReactElement {
         <Card>
           <CardContent className="flex items-center justify-between px-3.5 py-2.5">
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Team Productive Hours</p>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Team Working Hours</p>
               <p className="mt-0.5 text-lg font-medium text-slate-900">
                 {teamStats.total_productive_hours.toFixed(2)} hrs
               </p>
@@ -467,7 +473,7 @@ export function EmployeesPage(): React.ReactElement {
         <Card>
           <CardContent className="flex items-center justify-between px-3.5 py-2.5">
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Team Focus Score</p>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Team Working %</p>
               <p className="mt-0.5 text-lg font-medium text-slate-900">
                 {teamStats.team_productivity_score.toFixed(1)}%
               </p>
@@ -526,9 +532,9 @@ export function EmployeesPage(): React.ReactElement {
                     <TableHead>EMPLOYEE</TableHead>
                     <TableHead>STATUS</TableHead>
                     <TableHead>CURRENT WINDOW / APP</TableHead>
-                    <TableHead className="w-[115px]">PRODUCTIVE</TableHead>
-                    <TableHead className="w-[95px]">UNPROD / IDLE</TableHead>
-                    <TableHead className="w-[95px]">SCORE</TableHead>
+                    <TableHead className="w-[115px]">WORKING</TableHead>
+                    <TableHead className="w-[145px]">NOT WORKING / WASTING</TableHead>
+                    <TableHead className="w-[85px]">WORK %</TableHead>
                     <TableHead className="w-[140px]">LAST SYNC</TableHead>
                     <TableHead className="w-[130px] text-right">ACTIONS</TableHead>
                   </TableRow>
@@ -536,6 +542,8 @@ export function EmployeesPage(): React.ReactElement {
                 <TableBody>
                   {employees.map((emp) => {
                     const summary = emp.today_summary;
+                    const notWorkingSec = summary.not_working_seconds ?? (summary.neutral_seconds + summary.idle_seconds);
+                    const wastingSec = summary.wasting_seconds ?? summary.unproductive_seconds;
                     return (
                       <TableRow
                         key={emp.id}
@@ -576,9 +584,9 @@ export function EmployeesPage(): React.ReactElement {
                           </div>
                         </TableCell>
                         <TableCell className="text-xs text-slate-600">
-                          <div>{formatDurationSeconds(summary.unproductive_seconds)} unprod</div>
-                          <div className="text-[11px] text-slate-400">
-                            {formatDurationSeconds(summary.idle_seconds)} idle
+                          <div>{formatDurationSeconds(notWorkingSec)} not working</div>
+                          <div className="text-[11px] text-red-600">
+                            {formatDurationSeconds(wastingSec)} time wasting
                           </div>
                         </TableCell>
                         <TableCell>
@@ -826,12 +834,12 @@ export function EmployeesPage(): React.ReactElement {
         </form>
       </Drawer>
 
-      {/* Productivity Rules Drawer */}
+      {/* Activity Rules Drawer */}
       <Drawer
         open={rulesDrawerOpen}
         onOpenChange={setRulesDrawerOpen}
-        title="eTRK Productivity Classification Rules"
-        description="Define which Windows apps and website titles count as Productive, Neutral, or Unproductive hours."
+        title="Activity Classification Rules"
+        description="Assign apps and website titles into Working, Not Working, or Time Wasting."
         size="lg"
       >
         <div className="space-y-4">
@@ -880,9 +888,9 @@ export function EmployeesPage(): React.ReactElement {
                     value={ruleCategory}
                     onChange={(e) => setRuleCategory(e.target.value as ProductivityRuleDto["category"])}
                   >
-                    <option value="productive">Productive</option>
-                    <option value="neutral">Neutral</option>
-                    <option value="unproductive">Unproductive</option>
+                    <option value="productive">Working</option>
+                    <option value="neutral">Not Working</option>
+                    <option value="unproductive">Time Wasting</option>
                   </Select>
                 </div>
                 <div className="sm:col-span-1">
@@ -922,7 +930,7 @@ export function EmployeesPage(): React.ReactElement {
                     <TableHead>LABEL</TableHead>
                     <TableHead>PATTERN</TableHead>
                     <TableHead>MATCH</TableHead>
-                    <TableHead>CATEGORY</TableHead>
+                    <TableHead>TYPE</TableHead>
                     {canManage ? <TableHead className="w-[60px] text-right">DEL</TableHead> : null}
                   </TableRow>
                 </TableHeader>
@@ -943,7 +951,7 @@ export function EmployeesPage(): React.ReactElement {
                                 : "neutral"
                           }
                         >
-                          {r.category}
+                          {ruleCategoryLabel(r.category)}
                         </Badge>
                       </TableCell>
                       {canManage ? (

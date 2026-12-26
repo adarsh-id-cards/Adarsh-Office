@@ -125,19 +125,41 @@ def extract_app_or_domain(process_name: str, window_title: str) -> str:
     return "Desktop"
 
 
-def classify_activity(
+PASSIVE_SYSTEM_PROCESSES = {
+    "desktop",
+    "lockapp",
+    "searchhost",
+    "shellexperiencehost",
+    "startmenuexperiencehost",
+    "taskmgr",
+    "applicationframehost",
+}
+
+PASSIVE_TITLE_MARKERS = (
+    "new tab",
+    "program manager",
+    "task switching",
+    "windows desktop",
+    "lock screen",
+)
+
+
+def classify_with_engagement(
     process_name: str,
     window_title: str,
     is_idle: bool,
+    work_quality: str,
     rules: list[ProductivityRule],
 ) -> tuple[str, str]:
-    """Classify a single telemetry sample into productive/neutral/unproductive/idle."""
-    if is_idle:
-        return ActivitySample.Category.IDLE, "Idle"
+    """Classify every sample strictly into Working (productive), Not Working (neutral/idle), or Time Wasting (unproductive)."""
+    if is_idle or work_quality == ActivitySample.WorkQuality.IDLE:
+        return ActivitySample.Category.IDLE, "Not Working"
 
     proc_l = normalize_process_name(process_name)
     title_l = (window_title or "").strip().lower()
 
+    matched_cat = None
+    matched_label = ""
     for rule in rules:
         if not rule.is_active:
             continue
@@ -153,18 +175,63 @@ def classify_activity(
         else:
             matched = (pat in proc_l) or (pat in title_l)
         if matched:
-            return rule.category, rule.label
+            matched_cat = rule.category
+            matched_label = rule.label
+            break
 
-    return ActivitySample.Category.NEUTRAL, ""
+    if matched_cat == ProductivityRule.Category.UNPRODUCTIVE:
+        return ActivitySample.Category.UNPRODUCTIVE, matched_label or "Time Wasting"
+
+    if matched_cat == ProductivityRule.Category.NEUTRAL:
+        return ActivitySample.Category.NEUTRAL, matched_label or "Not Working"
+
+    is_passive_shell = (proc_l in PASSIVE_SYSTEM_PROCESSES) or any(
+        m in title_l for m in PASSIVE_TITLE_MARKERS
+    )
+    if is_passive_shell:
+        return ActivitySample.Category.NEUTRAL, "Not Working"
+
+    if matched_cat == ProductivityRule.Category.PRODUCTIVE:
+        # If the v1.3 engagement sensor reports zero input / fake static input, mark Not Working
+        if work_quality in (
+            ActivitySample.WorkQuality.JUST_OPEN,
+            ActivitySample.WorkQuality.REPETITIVE_INPUT,
+        ):
+            return ActivitySample.Category.NEUTRAL, f"{matched_label or 'App'} (Not Working)"
+        return ActivitySample.Category.PRODUCTIVE, matched_label or "Working"
+
+    # Unlisted apps/websites: active genuine/light keyboard+mouse work -> Working; just open -> Not Working
+    if work_quality in (
+        ActivitySample.WorkQuality.GENUINE_WORK,
+        ActivitySample.WorkQuality.LIGHT_ENGAGEMENT,
+    ):
+        return ActivitySample.Category.PRODUCTIVE, "Working"
+
+    return ActivitySample.Category.NEUTRAL, "Not Working"
 
 
-def compute_productivity_score(productive_s: int, neutral_s: int, unproductive_s: int) -> float:
+def classify_activity(
+    process_name: str,
+    window_title: str,
+    is_idle: bool,
+    rules: list[ProductivityRule],
+    work_quality: str = ActivitySample.WorkQuality.UNCLASSIFIED,
+) -> tuple[str, str]:
+    """Classify a single telemetry sample into Working (productive), Not Working (neutral/idle), or Time Wasting (unproductive)."""
+    return classify_with_engagement(process_name, window_title, is_idle, work_quality, rules)
+
+
+def compute_productivity_score(
+    productive_s: int,
+    neutral_s: int,
+    unproductive_s: int,
+    idle_s: int = 0,
+) -> float:
     active_total = productive_s + neutral_s + unproductive_s
-    if active_total <= 0:
+    if active_total <= 0 and idle_s <= 0:
         return 0.0
-    # Count productive directly and give neutral half weight? No: eTRK standard is productive / active_total * 100
-    # Wait: if an employee works in categorized productive tools, score = productive / active_total * 100
-    return round((productive_s / active_total) * 100.0, 1)
+    total = active_total + max(0, idle_s)
+    return round((productive_s / total) * 100.0, 1)
 
 
 def rebuild_daily_summary(employee: Employee, target_date: date) -> EmployeeDailySummary:
@@ -200,7 +267,7 @@ def rebuild_daily_summary(employee: Employee, target_date: date) -> EmployeeDail
 
     active_s = prod_s + neut_s + unprod_s
     total_s = active_s + idle_s
-    score = compute_productivity_score(prod_s, neut_s, unprod_s)
+    score = compute_productivity_score(prod_s, neut_s, unprod_s, idle_s)
     top_apps = [
         {"app": app_name, "category": cat, "seconds": secs}
         for (app_name, cat), secs in sorted(app_buckets.items(), key=lambda kv: -kv[1])[:12]
@@ -271,7 +338,6 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         proc = normalize_process_name(str(raw.get("process_name") or ""))
         title = str(raw.get("window_title") or "").replace("\x00", "").strip()[:300]
         app_or_dom = str(raw.get("app_or_domain") or "").replace("\x00", "").strip()[:180] or extract_app_or_domain(proc, title)
-        cat, matched_label = classify_activity(proc, title, is_idle, rules)
 
         has_engagement_fields = any(
             k in raw for k in ("active_input_seconds", "input_events_count", "mouse_distance_px", "focus_changes")
@@ -307,6 +373,8 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             wq = ActivitySample.WorkQuality.LIGHT_ENGAGEMENT
         else:
             wq = ActivitySample.WorkQuality.JUST_OPEN
+
+        cat, matched_label = classify_with_engagement(proc, title, is_idle, wq, rules)
 
         samples_to_create.append(
             ActivitySample(
@@ -401,7 +469,10 @@ def recalculate_rules_for_dates(days: int = 7) -> int:
     to_update: list[ActivitySample] = []
 
     for s in samples:
-        new_cat, new_label = classify_activity(s.process_name, s.window_title, s.is_idle, rules)
+        wq = getattr(s, "work_quality", ActivitySample.WorkQuality.UNCLASSIFIED)
+        new_cat, new_label = classify_with_engagement(
+            s.process_name, s.window_title, s.is_idle, wq, rules
+        )
         if new_cat != s.category or new_label != s.matched_rule_label:
             s.category = new_cat
             s.matched_rule_label = new_label
@@ -437,13 +508,16 @@ def _clean_tab_label(process_name: str, window_title: str) -> str:
 
 
 def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
-    """Analyze real keyboard/mouse/cursor/tab activity to distinguish genuine work from passive open windows."""
+    """Classify day's work proof strictly into 3 outcomes: Working, Not Working, Time Wasting."""
     if not samples:
         return {
-            "verdict": "no_data",
-            "verdict_label": "No Activity Yet",
-            "summary": "No tracked activity recorded for this day yet.",
+            "verdict": "not_working",
+            "verdict_label": "Not Working",
+            "summary": "No activity recorded yet.",
             "engagement_score": 0.0,
+            "working_seconds": 0,
+            "not_working_seconds": 0,
+            "wasting_seconds": 0,
             "genuine_work_seconds": 0,
             "light_work_seconds": 0,
             "passive_open_seconds": 0,
@@ -459,11 +533,21 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
     repetitive_s = 0
     measured_s = 0
     total_active_in_s = 0
+    working_total_s = 0
+    not_working_total_s = 0
+    wasting_total_s = 0
 
     for s in samples:
+        dur = int(s.duration_seconds or 0)
+        if s.category == ActivitySample.Category.UNPRODUCTIVE:
+            wasting_total_s += dur
+        elif s.category == ActivitySample.Category.PRODUCTIVE and not s.is_idle:
+            working_total_s += dur
+        else:
+            not_working_total_s += dur
+
         if s.category == ActivitySample.Category.IDLE or s.is_idle:
             continue
-        dur = int(s.duration_seconds or 0)
         app_label = s.app_or_domain or FRIENDLY_PROCESS_NAMES.get(s.process_name, s.process_name.title() or "Desktop")
         key = (app_label, s.process_name or "")
         entry = grouped.setdefault(
@@ -473,6 +557,9 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
                 "process_name": s.process_name or "",
                 "is_browser": (s.process_name or "").lower() in BROWSER_PROCESSES,
                 "category": s.category,
+                "working_seconds": 0,
+                "not_working_seconds": 0,
+                "wasting_seconds": 0,
                 "open_seconds": 0,
                 "measured_seconds": 0,
                 "active_input_seconds": 0,
@@ -486,6 +573,12 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
             },
         )
         entry["open_seconds"] += dur
+        if s.category == ActivitySample.Category.UNPRODUCTIVE:
+            entry["wasting_seconds"] += dur
+        elif s.category == ActivitySample.Category.PRODUCTIVE:
+            entry["working_seconds"] += dur
+        else:
+            entry["not_working_seconds"] += dur
 
         tab = _clean_tab_label(s.process_name, s.window_title)
         if tab and tab not in entry["_tab_set"] and len(entry["tabs"]) < 6:
@@ -521,15 +614,24 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
         tabs = entry["tabs"]
         tabs_count = len(entry["_tab_set"])
 
-        if not entry["has_measured"] or entry["measured_seconds"] <= 0:
-            verdict = "legacy"
-            verdict_label = "Tracked (Pre-Sensor)"
+        if entry["wasting_seconds"] > 0 and entry["wasting_seconds"] >= entry["working_seconds"]:
+            verdict = "wasting"
+            verdict_label = "Time Wasting"
             eng_pct = 0.0
-            work_note = "Recorded before input sensor v1.3; upgrade agent on PC for work-proof metrics."
+            work_note = "Non-office / time-wasting site or entertainment app used."
+        elif not entry["has_measured"] or entry["measured_seconds"] <= 0:
+            eng_pct = 100.0 if entry["working_seconds"] > 0 else 0.0
+            if entry["working_seconds"] > entry["not_working_seconds"]:
+                verdict = "working"
+                verdict_label = "Working"
+                work_note = f"Work active in {tabs_count} tab/window(s)." if entry["is_browser"] else "Work app active."
+            else:
+                verdict = "not_working"
+                verdict_label = "Not Working"
+                work_note = "No meaningful work activity detected."
         else:
             measured_entry_s = max(entry["measured_seconds"], 1)
             eng_pct = round((entry["genuine_work_seconds"] / measured_entry_s) * 100.0, 1)
-            # Detect trick: sustained window >= 3 min with key input but ~0 mouse movement and 0 tab/window shifts
             if (
                 measured_entry_s >= 180
                 and entry["active_input_seconds"] > 0
@@ -537,27 +639,23 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
                 and entry["focus_changes"] == 0
                 and tabs_count <= 1
             ):
-                verdict = "repetitive_input"
-                verdict_label = "No-Mouse / Static Typing"
-                work_note = "Same screen stayed frozen with zero mouse or tab changes."
+                verdict = "not_working"
+                verdict_label = "Not Working"
+                work_note = "Static screen with no mouse movement or tab activity."
                 repetitive_s += entry["genuine_work_seconds"]
                 genuine_s = max(0, genuine_s - entry["genuine_work_seconds"])
-            elif eng_pct >= 45.0 or (tabs_count >= 2 and entry["genuine_work_seconds"] >= 60):
-                verdict = "real_work"
-                verdict_label = "Real Work"
+            elif entry["working_seconds"] > 0 and (eng_pct >= 25.0 or (tabs_count >= 2 and entry["genuine_work_seconds"] >= 60)):
+                verdict = "working"
+                verdict_label = "Working"
                 work_note = (
-                    f"Active typing/mouse across {tabs_count} tab/page(s) ({eng_pct:.0f}% engaged)."
+                    f"Real typing/mouse work across {tabs_count} tab(s) ({eng_pct:.0f}% active)."
                     if entry["is_browser"]
-                    else f"Active work with keyboard & cursor ({eng_pct:.0f}% engaged)."
+                    else f"Real keyboard & mouse work ({eng_pct:.0f}% active)."
                 )
-            elif eng_pct >= 15.0:
-                verdict = "light_work"
-                verdict_label = "Light / Viewing"
-                work_note = f"Mostly reading or browsing ({eng_pct:.0f}% active input)."
             else:
-                verdict = "just_open"
-                verdict_label = "Just Left Open"
-                work_note = f"Kept window open {round(measured_entry_s / 60, 1)}m with almost no input."
+                verdict = "not_working"
+                verdict_label = "Not Working"
+                work_note = f"Window kept open {round(measured_entry_s / 60, 1)}m with almost no input."
 
         session_rows.append(
             {
@@ -577,37 +675,44 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
             }
         )
 
-    if measured_s == 0:
-        eng_score = 0.0
-        overall_verdict = "legacy"
-        verdict_label = "Waiting for v1.3 Sensor Data"
-        summary = "Update the PC agent (or wait for the next sync) to see real input engagement vs passive screen time."
+    total_all_s = max(working_total_s + not_working_total_s + wasting_total_s, 1)
+    eng_score = (
+        round(((genuine_s + light_s) / measured_s) * 100.0, 1)
+        if measured_s > 0
+        else round((working_total_s / total_all_s) * 100.0, 1)
+    )
+    if wasting_total_s > working_total_s and wasting_total_s >= 60:
+        overall_verdict = "wasting"
+        verdict_label = "Time Wasting"
+    elif working_total_s > 0 and (eng_score >= 40.0 or working_total_s >= not_working_total_s):
+        overall_verdict = "working"
+        verdict_label = "Working"
     else:
-        eng_score = round(((genuine_s + light_s) / measured_s) * 100.0, 1)
-        real_apps = [r["app"] for r in session_rows if r["verdict"] == "real_work"][:3]
-        passive_apps = [r["app"] for r in session_rows if r["verdict"] in ("just_open", "repetitive_input")][:2]
-        if eng_score >= 55.0:
-            overall_verdict = "strong_work"
-            verdict_label = "Genuine Work Confirmed"
-        elif eng_score >= 25.0:
-            overall_verdict = "moderate_work"
-            verdict_label = "Mixed Work & Passive Viewing"
-        else:
-            overall_verdict = "mostly_passive"
-            verdict_label = "Mostly Left Open / Low Input"
+        overall_verdict = "not_working"
+        verdict_label = "Not Working"
 
-        parts = [f"{round((genuine_s + light_s) / 60)}m real keyboard/mouse work out of {round(measured_s / 60)}m measured ({eng_score:.0f}%)."]
-        if real_apps:
-            parts.append(f"Active work in: {', '.join(real_apps)}.")
-        if passive_apps:
-            parts.append(f"Left open with low input: {', '.join(passive_apps)}.")
-        summary = " ".join(parts)
+    work_apps = [r["app"] for r in session_rows if r["verdict"] == "working"][:3]
+    waste_apps = [r["app"] for r in session_rows if r["verdict"] == "wasting"][:2]
+    idle_apps = [r["app"] for r in session_rows if r["verdict"] == "not_working"][:2]
+    parts = [
+        f"Working {round(working_total_s / 60)}m · Not Working {round(not_working_total_s / 60)}m · Time Wasting {round(wasting_total_s / 60)}m."
+    ]
+    if work_apps:
+        parts.append(f"Working on: {', '.join(work_apps)}.")
+    if waste_apps:
+        parts.append(f"Time Wasting on: {', '.join(waste_apps)}.")
+    if idle_apps and overall_verdict != "working":
+        parts.append(f"Left open idle: {', '.join(idle_apps)}.")
+    summary = " ".join(parts)
 
     return {
         "verdict": overall_verdict,
         "verdict_label": verdict_label,
         "summary": summary,
         "engagement_score": eng_score,
+        "working_seconds": working_total_s,
+        "not_working_seconds": not_working_total_s,
+        "wasting_seconds": wasting_total_s,
         "genuine_work_seconds": genuine_s,
         "light_work_seconds": light_s,
         "passive_open_seconds": passive_s,

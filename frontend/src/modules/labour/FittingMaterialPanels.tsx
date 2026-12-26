@@ -309,7 +309,7 @@ export function FittingItemsTablePanel({
           </div>
         ) : (
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-bold uppercase tracking-[0.04em] text-white">
+            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-medium uppercase tracking-[0.04em] text-white">
               <tr>
                 <th className="h-[36px] min-h-[36px] border-r border-slate-700/70 px-3 py-0 align-middle">Fitting Item</th>
                 <th className="h-[36px] min-h-[36px] w-[1%] min-w-[68px] max-w-[96px] whitespace-nowrap border-r border-slate-700/70 px-2.5 py-0 text-right align-middle">Needs</th>
@@ -543,7 +543,7 @@ export function FittingHistoryPanel({
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-bold uppercase tracking-[0.04em] text-white">
+            <thead className="sticky top-0 z-10 border-b border-slate-800 bg-[#111827] text-[11px] font-medium uppercase tracking-[0.04em] text-white">
               <tr>
                 <th className="h-[36px] min-h-[36px] w-[1%] min-w-[122px] max-w-[165px] whitespace-nowrap border-r border-slate-700/70 px-3 py-0 align-middle">When</th>
                 <th className="h-[36px] min-h-[36px] border-r border-slate-700/70 px-2.5 py-0 align-middle">Item</th>

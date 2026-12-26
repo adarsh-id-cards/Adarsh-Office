@@ -132,6 +132,18 @@ class EmployeeEtrkTests(APITestCase):
                         "window_title": "YouTube - Music Video - Google Chrome",
                         "is_idle": False,
                         "idle_seconds": 0,
+                        "active_input_seconds": 60,
+                        "input_events_count": 10,
+                        "mouse_distance_px": 250,
+                        "focus_changes": 1,
+                    },
+                    {
+                        "recorded_at": (now - timedelta(seconds=5)).isoformat(),
+                        "duration_seconds": 60,
+                        "process_name": "winword.exe",
+                        "window_title": "Proposal.docx - Microsoft Word",
+                        "is_idle": False,
+                        "idle_seconds": 0,
                         "active_input_seconds": 0,
                         "input_events_count": 0,
                         "mouse_distance_px": 0,
@@ -151,7 +163,7 @@ class EmployeeEtrkTests(APITestCase):
             HTTP_X_ETRK_TOKEN=bundle_token,
         )
         self.assertEqual(hb_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(hb_resp.data["ingested_samples"], 3)
+        self.assertEqual(hb_resp.data["ingested_samples"], 4)
 
         emp = Employee.objects.get(id=employee_id)
         dev = EmployeeDevice.objects.get(id=device_id)
@@ -160,31 +172,34 @@ class EmployeeEtrkTests(APITestCase):
 
         local_day = timezone.localdate(now)
         summary = EmployeeDailySummary.objects.get(employee=emp, work_date=local_day)
+        # CorelDRAW (active) = 300s Working; Word kept open with 0 input = 60s Not Working; YouTube = 120s Time Wasting; Idle = 60s Not Working
         self.assertEqual(summary.productive_seconds, 300)
+        self.assertEqual(summary.neutral_seconds, 60)
         self.assertEqual(summary.unproductive_seconds, 120)
         self.assertEqual(summary.idle_seconds, 60)
-        self.assertEqual(summary.total_tracked_seconds, 480)
-        self.assertEqual(summary.total_active_seconds, 420)
-        # 300 / 420 = 71.4%
-        self.assertAlmostEqual(summary.productivity_score, 71.4, places=1)
+        self.assertEqual(summary.total_tracked_seconds, 540)
+        # 300 / 540 = 55.6%
+        self.assertAlmostEqual(summary.productivity_score, 55.6, places=1)
 
         # Verify employee detailed report & custom rule recalculation
         self.client.force_authenticate(self.admin)
         rep_resp = self.client.get(f"/api/v1/employees/{employee_id}/report/?date={local_day.isoformat()}&days=7")
         self.assertEqual(rep_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(rep_resp.data["top_apps"]), 2)
-        self.assertTrue(len(rep_resp.data["recent_samples"]) >= 3)
+        self.assertEqual(len(rep_resp.data["top_apps"]), 3)
+        self.assertTrue(len(rep_resp.data["recent_samples"]) >= 4)
         self.assertEqual(len(rep_resp.data["weekly_report"]["days"]), 7)
         self.assertEqual(rep_resp.data["weekly_report"]["productive_seconds"], 300)
         self.assertEqual(rep_resp.data["monthly_report"]["productive_seconds"], 300)
         self.assertEqual(rep_resp.data["monthly_report"]["days_active"], 1)
         wc = rep_resp.data["work_conclusion"]
-        self.assertEqual(wc["verdict"], "strong_work")
-        self.assertEqual(wc["genuine_work_seconds"], 300)
-        self.assertEqual(wc["passive_open_seconds"], 120)
-        self.assertTrue(len(wc["sessions"]) >= 2)
+        self.assertEqual(wc["verdict"], "working")
+        self.assertEqual(wc["verdict_label"], "Working")
+        self.assertEqual(wc["working_seconds"], 300)
+        self.assertEqual(wc["not_working_seconds"], 120)
+        self.assertEqual(wc["wasting_seconds"], 120)
+        self.assertTrue(len(wc["sessions"]) >= 3)
 
-        # Add custom productive rule matching YouTube for tutorial review & recalculate
+        # Add custom Working rule matching tutorial video & recalculate
         rule_resp = self.client.post(
             "/api/v1/employees/rules/",
             {
@@ -203,6 +218,7 @@ class EmployeeEtrkTests(APITestCase):
 
         summary.refresh_from_db()
         self.assertEqual(summary.productive_seconds, 420)
+        self.assertEqual(summary.neutral_seconds, 60)
         self.assertEqual(summary.unproductive_seconds, 0)
 
     def test_token_rotation_invalidates_old_token(self):

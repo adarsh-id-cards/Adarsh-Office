@@ -1263,7 +1263,7 @@ export function OrdersWorkflowCard({
 
                         <TableCell
                           className={cn(
-                            "px-1 py-1.5 text-right text-[12.5px] font-bold text-slate-900 tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
+                            "px-1 py-1.5 text-right text-[12.5px] font-medium text-slate-900 tabular-nums whitespace-nowrap xl:px-1.5 2xl:px-2",
                             itemToneBg,
                             itemCellDivider,
                           )}
@@ -1325,7 +1325,7 @@ export function OrdersWorkflowCard({
                               }}
                               title="Click to dispatch remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 transition-colors hover:bg-amber-300 tabular-nums whitespace-nowrap focus-visible:outline-none  "
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-medium text-slate-950 transition-colors hover:bg-amber-300 tabular-nums whitespace-nowrap focus-visible:outline-none  "
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </button>
@@ -1333,7 +1333,7 @@ export function OrdersWorkflowCard({
                             <span
                               title="Remaining items in office"
                               data-testid={`in-office-badge-${order.order_number}-${item.category}`}
-                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-bold text-slate-950 tabular-nums whitespace-nowrap"
+                              className="inline-flex h-7 w-[3.75rem] xl:w-[4.25rem] 2xl:w-[4.75rem] items-center justify-center rounded-[4px] border border-amber-200 bg-amber-400 px-1.5 text-[11px] xl:text-[11.5px] font-medium text-slate-950 tabular-nums whitespace-nowrap"
                             >
                               {itemOffice.left.toLocaleString("en-IN")} left
                             </span>
@@ -1417,7 +1417,7 @@ export function OrdersWorkflowCard({
                                 disabled={!isLanyardNeedsLabour}
                                 className={
                                   isLanyardNeedsLabour
-                                    ? "h-7 gap-1 border-amber-500 bg-amber-400 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-bold text-slate-950 hover:bg-amber-300"
+                                    ? "h-7 gap-1 border-amber-500 bg-amber-400 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px] font-medium text-slate-950 hover:bg-amber-300"
                                     : cn("h-7 gap-1 px-1.5 xl:px-2 text-[11px] xl:text-[11.5px]", lightInactiveBtnClass)
                                 }
                                 onClick={() =>

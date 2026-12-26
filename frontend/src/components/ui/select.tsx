@@ -328,7 +328,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
               return (
                 <React.Fragment key={`${opt.group || "root"}-${opt.value}-${idx}`}>
                   {showGroupHeader ? (
-                    <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="px-2.5 pt-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       {opt.group}
                     </div>
                   ) : null}

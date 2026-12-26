@@ -357,7 +357,7 @@ export function ClientsListPage(): React.ReactElement {
                       )}
                     </TableCell>
                     <TableCell className="border-r border-slate-200/80 px-2.5 py-1 text-center text-[0.8125rem] tabular-nums whitespace-nowrap">
-                      <span className="inline-flex h-[24px] min-h-[24px] min-w-[26px] items-center justify-center rounded-[3px] border border-[#475569] bg-[#f1f5f9] px-1.5 text-[11px] font-bold leading-none text-[#0f172a]">
+                      <span className="inline-flex h-[24px] min-h-[24px] min-w-[26px] items-center justify-center rounded-[3px] border border-[#475569] bg-[#f1f5f9] px-1.5 text-[11px] font-medium leading-none text-[#0f172a]">
                         {client.order_count}
                       </span>
                     </TableCell>

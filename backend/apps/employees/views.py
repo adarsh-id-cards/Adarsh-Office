@@ -118,7 +118,7 @@ class EmployeeListCreateView(APIView):
         off_shift_count = sum(1 for r in rows if r["live_status"] == "off_shift")
         offline_count = sum(1 for r in rows if r["live_status"] == "offline")
         total_prod_s = sum(r["today_summary"]["productive_seconds"] for r in rows)
-        total_active_s = sum(r["today_summary"]["total_active_seconds"] for r in rows)
+        total_tracked_s = sum(r["today_summary"]["total_tracked_seconds"] for r in rows)
 
         return Response(
             {
@@ -132,8 +132,8 @@ class EmployeeListCreateView(APIView):
                     "offline_count": offline_count,
                     "total_productive_hours": round(total_prod_s / 3600.0, 2),
                     "avg_productive_hours": round((total_prod_s / 3600.0) / max(len(rows), 1), 2),
-                    "team_productivity_score": round((total_prod_s / total_active_s) * 100.0, 1)
-                    if total_active_s > 0
+                    "team_productivity_score": round((total_prod_s / total_tracked_s) * 100.0, 1)
+                    if total_tracked_s > 0
                     else 0.0,
                 },
                 "results": rows,
@@ -415,7 +415,7 @@ class EmployeeReportView(APIView):
             "total_active_seconds": w_active_s,
             "total_tracked_seconds": w_tracked_s,
             "productive_hours": round(w_prod_s / 3600.0, 2),
-            "productivity_score": round((w_prod_s / w_active_s) * 100.0, 1) if w_active_s > 0 else 0.0,
+            "productivity_score": round((w_prod_s / w_tracked_s) * 100.0, 1) if w_tracked_s > 0 else 0.0,
             "days_active": w_days_active,
             "days": week_days,
         }
@@ -454,9 +454,10 @@ class EmployeeReportView(APIView):
         while cur_w_start <= month_end:
             cur_w_end = min(month_end, cur_w_start + timedelta(days=6 - cur_w_start.weekday()))
             wk_prod_s = 0
+            wk_neut_s = 0
             wk_unprod_s = 0
             wk_idle_s = 0
-            wk_active_s = 0
+            wk_tracked_s = 0
             wk_days = 0
             d_ptr = cur_w_start
             while d_ptr <= cur_w_end:
@@ -464,9 +465,10 @@ class EmployeeReportView(APIView):
                 if st and st.total_tracked_seconds > 0:
                     wk_days += 1
                     wk_prod_s += st.productive_seconds
+                    wk_neut_s += st.neutral_seconds
                     wk_unprod_s += st.unproductive_seconds
                     wk_idle_s += st.idle_seconds
-                    wk_active_s += st.total_active_seconds
+                    wk_tracked_s += st.total_tracked_seconds
                 d_ptr += timedelta(days=1)
             month_weeks.append(
                 {
@@ -476,9 +478,10 @@ class EmployeeReportView(APIView):
                     "days_active": wk_days,
                     "productive_seconds": wk_prod_s,
                     "productive_hours": round(wk_prod_s / 3600.0, 2),
+                    "neutral_hours": round(wk_neut_s / 3600.0, 2),
                     "unproductive_hours": round(wk_unprod_s / 3600.0, 2),
                     "idle_hours": round(wk_idle_s / 3600.0, 2),
-                    "productivity_score": round((wk_prod_s / wk_active_s) * 100.0, 1) if wk_active_s > 0 else 0.0,
+                    "productivity_score": round((wk_prod_s / wk_tracked_s) * 100.0, 1) if wk_tracked_s > 0 else 0.0,
                 }
             )
             cur_w_start = cur_w_end + timedelta(days=1)
@@ -495,7 +498,7 @@ class EmployeeReportView(APIView):
             "total_active_seconds": m_active_s,
             "total_tracked_seconds": m_tracked_s,
             "productive_hours": round(m_prod_s / 3600.0, 2),
-            "productivity_score": round((m_prod_s / m_active_s) * 100.0, 1) if m_active_s > 0 else 0.0,
+            "productivity_score": round((m_prod_s / m_tracked_s) * 100.0, 1) if m_tracked_s > 0 else 0.0,
             "days_active": m_days_active,
             "weeks": month_weeks,
         }

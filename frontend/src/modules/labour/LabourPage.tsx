@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Edit3,
   HardHat,
-  Layers,
   PackagePlus,
   Phone,
   Plus,
@@ -18,6 +17,8 @@ import { labourService } from "@/services/labourService";
 import { ApiClientError } from "@/services/apiClient";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useUiShellStore } from "@/hooks/useToastStore";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Drawer } from "@/components/ui/drawer";
@@ -34,7 +35,11 @@ import {
 import { FormField } from "@/components/forms/FormField";
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { OverflowChipsPopover } from "@/components/shared/OverflowChipsPopover";
-import type { LabourerActiveJobSummary, LabourerRecord } from "@/types/labour";
+import type {
+  LabourMaterialBalance,
+  LabourerActiveJobSummary,
+  LabourerRecord,
+} from "@/types/labour";
 
 export function LabourPage(): React.ReactElement {
   const navigate = useNavigate();
@@ -237,295 +242,337 @@ export function LabourPage(): React.ReactElement {
               embedded
               stickyHeader
               wrapperClassName="lg:min-h-0 lg:flex-1 overflow-y-auto"
+              className="[&_tbody_tr:last-child_td]:!border-b [&_tbody_tr:last-child_td]:!border-b-slate-300"
             >
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-2.5 xl:px-3.5">Labourer</TableHead>
                   <TableHead className="px-2.5 xl:px-3">Assigned Orders</TableHead>
-                  <TableHead className="px-2.5 xl:px-3">Raw Materials</TableHead>
-                  <TableHead className="px-2.5 xl:px-3 text-right">Done</TableHead>
-                  <TableHead className="px-2.5 xl:px-3.5 text-right">Actions</TableHead>
+                  <TableHead className="px-2.5 xl:px-3">Raw Material</TableHead>
+                  <TableHead className="w-[1%] min-w-[120px] whitespace-nowrap px-2.5 xl:px-3 text-right">Qty / Status</TableHead>
+                  <TableHead className="w-[1%] min-w-[90px] whitespace-nowrap px-2.5 xl:px-3 text-center">Give</TableHead>
+                  <TableHead className="w-[1%] min-w-[64px] whitespace-nowrap px-2.5 xl:px-3 text-right">Done</TableHead>
+                  <TableHead className="w-[1%] min-w-[140px] whitespace-nowrap px-2.5 xl:px-3.5 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody className={isFetching && !isLoading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
-                {labourers.map((lab) => {
+              <TableBody
+                className={
+                  isFetching && !isLoading
+                    ? "opacity-70 transition-opacity duration-150"
+                    : "transition-opacity duration-150"
+                }
+              >
+                {labourers.map((lab, labIdx) => {
                   const activeJobs: LabourerActiveJobSummary[] = lab.active_jobs || [];
-                  const nonLanyardBalances = (lab.material_balances || []).filter(
-                    (b) => !b.name.trim().toLowerCase().startsWith("printed lanyards"),
+                  const allMaterials: LabourMaterialBalance[] = (lab.material_balances || []).filter(
+                    (b) =>
+                      !b.name.trim().toLowerCase().startsWith("printed lanyards") &&
+                      (b.more_to_give_quantity > 0 ||
+                        b.on_hand_quantity > 0 ||
+                        b.required_quantity > 0),
                   );
-                  const lowMaterials = nonLanyardBalances.filter(
-                    (b) => b.more_to_give_quantity > 0,
-                  );
-                  const onHandMaterials = nonLanyardBalances.filter(
-                    (b) => b.on_hand_quantity > 0,
-                  );
-                  return (
-                    <TableRow
-                      key={lab.id}
-                      onClick={() => navigate(`/labour/${lab.id}`)}
-                      className="cursor-pointer transition-colors hover:bg-slate-50/90"
-                    >
-                      <TableCell className="px-2.5 xl:px-3.5 align-middle">
-                        <Link
-                          to={`/labour/${lab.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="block max-w-[13rem] xl:max-w-[16rem] whitespace-normal break-words text-[13px] font-semibold leading-snug text-blue-700 hover:underline"
-                        >
-                          {lab.name}
-                        </Link>
-                        {lab.contact_number || lab.notes ? (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            {lab.contact_number ? (
-                              <span className="inline-flex items-center gap-1">
-                                <Phone className="h-3 w-3 text-slate-400" />
-                                {lab.contact_number}
-                              </span>
-                            ) : null}
-                            {lab.notes ? <span className="break-words">&middot; {lab.notes}</span> : null}
-                          </div>
-                        ) : null}
-                      </TableCell>
+                  // Keep at most 5 subdivided rows per labourer (1 primary + up to 4 subrows below it)
+                  const visibleMaterials = allMaterials.slice(0, 5);
+                  const overflowCount = Math.max(0, allMaterials.length - visibleMaterials.length);
+                  const subRows: Array<LabourMaterialBalance | null> =
+                    visibleMaterials.length > 0 ? visibleMaterials : [null];
+                  const isStripedGroup = labIdx % 2 === 1;
+                  const groupBg = isStripedGroup ? "bg-slate-50/85" : "bg-white";
+                  const groupBottomBorder = "!border-b !border-b-slate-300";
 
-                      <TableCell className="px-2.5 align-middle">
-                        {activeJobs.length === 0 ? (
-                          <span className="text-xs text-slate-400">—</span>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {activeJobs.slice(0, 3).map((aj) => (
-                              <Link
-                                key={aj.assignment_id}
-                                to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
-                                onClick={(e) => e.stopPropagation()}
-                                title={`${aj.order_number} · ${aj.item_name} (${aj.assigned_quantity.toLocaleString("en-IN")} pcs)`}
-                                className="rounded-[4px] border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-blue-600 tabular-nums hover:border-blue-300 hover:bg-blue-50"
-                              >
-                                {aj.order_number}
-                              </Link>
-                            ))}
-                            {activeJobs.length > 3 ? (
-                              <OverflowChipsPopover
-                                remainingCount={activeJobs.length - 3}
-                                title={`More Orders (${activeJobs.length - 3})`}
-                                triggerLabel={`Show ${activeJobs.length - 3} more assigned orders`}
-                                testId={`labour-orders-more-${lab.id}`}
-                              >
-                                {(close) =>
-                                  activeJobs.slice(3).map((aj) => (
-                                    <Link
-                                      key={aj.assignment_id}
-                                      to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
-                                      onClick={() => close()}
-                                      className="flex items-center justify-between rounded-[4px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs hover:border-blue-300 hover:bg-blue-50"
-                                    >
-                                      <span className="font-semibold text-blue-600 tabular-nums">
-                                        {aj.order_number}
-                                      </span>
-                                      <span className="truncate pl-2 text-[11px] text-slate-500">
-                                        {aj.assigned_quantity.toLocaleString("en-IN")} pcs
-                                      </span>
-                                    </Link>
-                                  ))
-                                }
-                              </OverflowChipsPopover>
-                            ) : null}
-                          </div>
+                  return subRows.map((mat, subIdx) => {
+                    const isFirstSubRow = subIdx === 0;
+                    const isLastSubRow = subIdx === subRows.length - 1;
+                    const rowTopBorder = isFirstSubRow
+                      ? labIdx > 0
+                        ? "[&>td]:border-t [&>td]:border-t-slate-300"
+                        : ""
+                      : "[&>td]:border-t [&>td]:border-t-slate-200";
+                    const subRowCellBottom = isLastSubRow
+                      ? groupBottomBorder
+                      : "border-b border-slate-200";
+
+                    return (
+                      <TableRow
+                        key={`${lab.id}-${mat ? mat.key : "none"}-${subIdx}`}
+                        onClick={() => navigate(`/labour/${lab.id}`)}
+                        data-testid={isFirstSubRow ? `labour-row-${lab.id}` : `labour-subrow-${lab.id}-${subIdx}`}
+                        className={cn(
+                          "cursor-pointer transition-colors hover:bg-slate-100/70",
+                          groupBg,
+                          rowTopBorder,
                         )}
-                      </TableCell>
-
-                      <TableCell className="px-2.5 align-middle">
-                        {lowMaterials.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {lowMaterials.slice(0, 3).map((b) => (
-                              <button
-                                key={b.key}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMaterialTarget({
-                                    labourer: lab,
-                                    prefill: {
-                                      materialName: b.name,
-                                      unit: b.unit,
-                                      quantity: b.more_to_give_quantity,
-                                      transactionType: "given",
-                                    },
-                                  });
-                                }}
-                                title={`Has ${b.on_hand_quantity} / ${b.required_quantity} ${b.unit} — Click to give ${b.more_to_give_quantity}`}
-                                className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.71875rem] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
-                              >
-                                <Layers className="h-3 w-3 shrink-0 text-amber-700" />
-                                <span className="font-semibold text-amber-900">
-                                  Need +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
-                                </span>
-                                <span className="text-amber-800">{b.name}</span>
-                              </button>
-                            ))}
-                            {lowMaterials.length > 3 ? (
-                              <OverflowChipsPopover
-                                remainingCount={lowMaterials.length - 3}
-                                title={`More Raw Materials (${lowMaterials.length - 3})`}
-                                triggerLabel={`Show ${lowMaterials.length - 3} more fitting materials`}
-                                testId={`labour-materials-more-${lab.id}`}
-                              >
-                                {(close) =>
-                                  lowMaterials.slice(3).map((b) => (
-                                    <button
-                                      key={b.key}
-                                      type="button"
-                                      onClick={() => {
-                                        close();
-                                        setMaterialTarget({
-                                          labourer: lab,
-                                          prefill: {
-                                            materialName: b.name,
-                                            unit: b.unit,
-                                            quantity: b.more_to_give_quantity,
-                                            transactionType: "given",
-                                          },
-                                        });
-                                      }}
-                                      className="flex w-full items-center justify-between gap-2 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left text-[11.5px] text-amber-950 tabular-nums transition hover:border-amber-500 hover:bg-amber-100"
-                                    >
-                                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                                        <Layers className="h-3 w-3 shrink-0 text-amber-700" />
-                                        <span className="truncate font-medium text-amber-900">
-                                          {b.name}
-                                        </span>
-                                      </span>
-                                      <span className="shrink-0 font-semibold text-amber-900">
-                                        +{b.more_to_give_quantity.toLocaleString("en-IN")} {b.unit}
-                                      </span>
-                                    </button>
-                                  ))
-                                }
-                              </OverflowChipsPopover>
-                            ) : null}
-                          </div>
-                        ) : onHandMaterials.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {onHandMaterials.slice(0, 3).map((b) => (
-                              <button
-                                key={b.key}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMaterialTarget({
-                                    labourer: lab,
-                                    prefill: {
-                                      materialName: b.name,
-                                      unit: b.unit,
-                                      transactionType: "given",
-                                    },
-                                  });
-                                }}
-                                title={`Currently holding ${b.on_hand_quantity} ${b.unit} — click to give more or record return`}
-                                className="inline-flex items-center gap-1 rounded-[4px] border border-blue-200 bg-blue-50/80 px-2 py-0.5 text-[0.71875rem] text-blue-950 tabular-nums transition hover:border-blue-400 hover:bg-blue-100/80"
-                              >
-                                <span className="font-semibold text-blue-800">
-                                  Has {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
-                                </span>
-                                <span className="text-slate-700">{b.name}</span>
-                              </button>
-                            ))}
-                            {onHandMaterials.length > 3 ? (
-                              <OverflowChipsPopover
-                                remainingCount={onHandMaterials.length - 3}
-                                title={`More Stock On Hand (${onHandMaterials.length - 3})`}
-                                triggerLabel={`Show ${onHandMaterials.length - 3} more stock items`}
-                                testId={`labour-onhand-more-${lab.id}`}
-                              >
-                                {(close) =>
-                                  onHandMaterials.slice(3).map((b) => (
-                                    <button
-                                      key={b.key}
-                                      type="button"
-                                      onClick={() => {
-                                        close();
-                                        setMaterialTarget({
-                                          labourer: lab,
-                                          prefill: {
-                                            materialName: b.name,
-                                            unit: b.unit,
-                                            transactionType: "given",
-                                          },
-                                        });
-                                      }}
-                                      className="flex w-full items-center justify-between gap-2 rounded-[4px] border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-left text-[11.5px] text-blue-950 tabular-nums transition hover:border-blue-400 hover:bg-blue-100"
-                                    >
-                                      <span className="truncate font-medium">{b.name}</span>
-                                      <span className="shrink-0 font-semibold text-blue-800">
-                                        {b.on_hand_quantity.toLocaleString("en-IN")} {b.unit}
-                                      </span>
-                                    </button>
-                                  ))
-                                }
-                              </OverflowChipsPopover>
-                            ) : null}
-                          </div>
-                        ) : activeJobs.length > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            Sufficient
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </TableCell>
-
-                      <TableCell className="px-3 align-middle text-right text-xs font-medium text-slate-600 tabular-nums">
-                        {lab.completed_jobs_count}
-                      </TableCell>
-
-                      <TableCell
-                        className="px-3 xl:px-4 align-middle text-right"
-                        onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-1.5">
+                        {isFirstSubRow ? (
+                          <TableCell
+                            rowSpan={subRows.length}
+                            className={cn(
+                              "px-2.5 xl:px-3.5 py-2 align-middle border-r border-slate-200",
+                              groupBg,
+                              groupBottomBorder,
+                            )}
+                          >
+                            <Link
+                              to={`/labour/${lab.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="block max-w-[13rem] xl:max-w-[16rem] whitespace-normal break-words text-[13.5px] font-medium leading-snug text-blue-700 hover:underline"
+                            >
+                              {lab.name}
+                            </Link>
+                            {lab.contact_number || lab.notes ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                {lab.contact_number ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Phone className="h-3 w-3 text-slate-400" />
+                                    {lab.contact_number}
+                                  </span>
+                                ) : null}
+                                {lab.notes ? <span className="break-words">&middot; {lab.notes}</span> : null}
+                              </div>
+                            ) : null}
+                          </TableCell>
+                        ) : null}
+
+                        {isFirstSubRow ? (
+                          <TableCell
+                            rowSpan={subRows.length}
+                            className={cn(
+                              "px-2.5 py-2 align-middle border-r border-slate-200",
+                              groupBg,
+                              groupBottomBorder,
+                            )}
+                          >
+                            {activeJobs.length === 0 ? (
+                              <span className="text-xs text-slate-400">—</span>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {activeJobs.slice(0, 3).map((aj) => (
+                                  <Link
+                                    key={aj.assignment_id}
+                                    to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={`${aj.order_number} · ${aj.item_name} (${aj.assigned_quantity.toLocaleString("en-IN")} pcs)`}
+                                    className="rounded-[3px] border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-medium text-blue-700 tabular-nums hover:border-blue-400 hover:bg-blue-50"
+                                  >
+                                    {aj.order_number}
+                                  </Link>
+                                ))}
+                                {activeJobs.length > 3 ? (
+                                  <OverflowChipsPopover
+                                    remainingCount={activeJobs.length - 3}
+                                    title={`More Orders (${activeJobs.length - 3})`}
+                                    triggerLabel={`Show ${activeJobs.length - 3} more assigned orders`}
+                                    testId={`labour-orders-more-${lab.id}`}
+                                  >
+                                    {(close) =>
+                                      activeJobs.slice(3).map((aj) => (
+                                        <Link
+                                          key={aj.assignment_id}
+                                          to={`/orders?search=${encodeURIComponent(aj.order_number)}`}
+                                          onClick={() => close()}
+                                          className="flex items-center justify-between rounded-[3px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs hover:border-blue-300 hover:bg-blue-50"
+                                        >
+                                          <span className="font-medium text-blue-600 tabular-nums">
+                                            {aj.order_number}
+                                          </span>
+                                          <span className="truncate pl-2 text-[11px] text-slate-500">
+                                            {aj.assigned_quantity.toLocaleString("en-IN")} pcs
+                                          </span>
+                                        </Link>
+                                      ))
+                                    }
+                                  </OverflowChipsPopover>
+                                ) : null}
+                              </div>
+                            )}
+                          </TableCell>
+                        ) : null}
+
+                        {/* Subdivided Raw Material Item Name */}
+                        <TableCell
+                          className={cn(
+                            "px-2.5 py-1.5 align-middle border-r border-slate-200",
+                            subRowCellBottom,
+                          )}
+                        >
+                          {mat ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-medium text-slate-900">
+                                {mat.name}
+                              </span>
+                              {isLastSubRow && overflowCount > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setMaterialTarget({ labourer: lab });
+                                  }}
+                                  className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
+                                >
+                                  +{overflowCount} more
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : activeJobs.length > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              All materials sufficient
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">No active raw material</span>
+                          )}
+                        </TableCell>
+
+                        {/* Subdivided Raw Material Qty / Status */}
+                        <TableCell
+                          className={cn(
+                            "px-2.5 py-1.5 align-middle text-right whitespace-nowrap border-r border-slate-200 tabular-nums",
+                            subRowCellBottom,
+                          )}
+                        >
+                          {mat ? (
+                            mat.more_to_give_quantity > 0 ? (
+                              <div className="inline-flex flex-col items-end gap-0.5">
+                                <Badge variant="warning" className="tabular-nums">
+                                  Need +{mat.more_to_give_quantity.toLocaleString("en-IN")} {mat.unit}
+                                </Badge>
+                                <span className="text-[11px] text-slate-500">
+                                  Has {mat.on_hand_quantity.toLocaleString("en-IN")} / {mat.required_quantity.toLocaleString("en-IN")}
+                                </span>
+                              </div>
+                            ) : mat.on_hand_quantity > 0 ? (
+                              <div className="inline-flex flex-col items-end gap-0.5">
+                                <Badge variant="info" className="tabular-nums">
+                                  Has {mat.on_hand_quantity.toLocaleString("en-IN")} {mat.unit}
+                                </Badge>
+                                {mat.required_quantity > 0 ? (
+                                  <span className="text-[11px] text-slate-500">
+                                    Req {mat.required_quantity.toLocaleString("en-IN")}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <Badge variant="success" className="tabular-nums">
+                                {mat.required_quantity.toLocaleString("en-IN")} {mat.unit} Ready
+                              </Badge>
+                            )
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </TableCell>
+
+                        {/* Subdivided Give Action */}
+                        <TableCell
+                          className={cn(
+                            "px-2.5 py-1.5 align-middle text-center whitespace-nowrap border-r border-slate-200",
+                            subRowCellBottom,
+                          )}
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 gap-1 px-2 text-xs text-blue-700 hover:border-blue-300 hover:bg-blue-50"
-                            title="Give / Record Raw Material"
-                            data-testid={`give-material-btn-${lab.id}`}
-                            onClick={() => setMaterialTarget({ labourer: lab })}
+                            className={cn(
+                              "h-7 gap-1 px-2 text-xs",
+                              mat && mat.more_to_give_quantity > 0
+                                ? "border-amber-300 bg-amber-50/70 text-amber-900 hover:border-amber-400 hover:bg-amber-100"
+                                : "text-blue-700 hover:border-blue-300 hover:bg-blue-50",
+                            )}
+                            title={
+                              mat
+                                ? `Give ${mat.name}${mat.more_to_give_quantity > 0 ? ` (+${mat.more_to_give_quantity})` : ""}`
+                                : "Give / Record Raw Material"
+                            }
+                            data-testid={
+                              mat
+                                ? `give-material-subbtn-${lab.id}-${subIdx}`
+                                : `give-material-btn-${lab.id}`
+                            }
+                            onClick={() =>
+                              setMaterialTarget({
+                                labourer: lab,
+                                prefill: mat
+                                  ? {
+                                      materialName: mat.name,
+                                      unit: mat.unit,
+                                      quantity:
+                                        mat.more_to_give_quantity > 0
+                                          ? mat.more_to_give_quantity
+                                          : undefined,
+                                      transactionType: "given",
+                                    }
+                                  : undefined,
+                              })
+                            }
                           >
                             <PackagePlus className="h-3 w-3" />
-                            <span>Give</span>
+                            <span>
+                              {mat && mat.more_to_give_quantity > 0
+                                ? `Give +${mat.more_to_give_quantity.toLocaleString("en-IN")}`
+                                : "Give"}
+                            </span>
                           </Button>
-                          <Link
-                            to={`/labour/${lab.id}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-[3px] border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        </TableCell>
+
+                        {isFirstSubRow ? (
+                          <TableCell
+                            rowSpan={subRows.length}
+                            className={cn(
+                              "px-3 py-2 align-middle text-right text-xs font-medium text-slate-600 tabular-nums border-r border-slate-200",
+                              groupBg,
+                              groupBottomBorder,
+                            )}
                           >
-                            <span>Open</span>
-                            <ArrowRight className="h-3 w-3" />
-                          </Link>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 text-xs"
-                            title="Edit Labourer"
-                            onClick={() => openEditDialog(lab)}
+                            {lab.completed_jobs_count}
+                          </TableCell>
+                        ) : null}
+
+                        {isFirstSubRow ? (
+                          <TableCell
+                            rowSpan={subRows.length}
+                            className={cn(
+                              "px-3 xl:px-4 py-2 align-middle text-right",
+                              groupBg,
+                              groupBottomBorder,
+                            )}
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <Edit3 className="h-3 w-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 text-xs text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-                            title="Remove Labourer"
-                            data-testid={`remove-labourer-btn-${lab.id}`}
-                            onClick={() => {
-                              setRemoveError(null);
-                              setRemovingLabourer(lab);
-                            }}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
+                            <div className="inline-flex items-center gap-1.5">
+                              <Link
+                                to={`/labour/${lab.id}`}
+                                className="inline-flex h-7 items-center gap-1 rounded-[3px] border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                <span>Open</span>
+                                <ArrowRight className="h-3 w-3" />
+                              </Link>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                title="Edit Labourer"
+                                onClick={() => openEditDialog(lab)}
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                                title="Remove Labourer"
+                                data-testid={`remove-labourer-btn-${lab.id}`}
+                                onClick={() => {
+                                  setRemoveError(null);
+                                  setRemovingLabourer(lab);
+                                }}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        ) : null}
+                      </TableRow>
+                    );
+                  });
                 })}
               </TableBody>
             </Table>

@@ -92,6 +92,8 @@ interface FittingItemsTablePanelProps {
   onSubmitCustom: (name: string, qty: number) => void;
   onValidationError: (msg: string | null) => void;
   headerBadge?: React.ReactNode;
+  prefillMaterialName?: string;
+  prefillQuantity?: number;
 }
 
 /** Restored Fitting Items table layout with category filter pills, Give/Return toggle, + Add Other, & row inputs. */
@@ -105,12 +107,29 @@ export function FittingItemsTablePanel({
   onSubmitCustom,
   onValidationError,
   headerBadge,
+  prefillMaterialName,
+  prefillQuantity,
 }: FittingItemsTablePanelProps): React.ReactElement {
   const [categoryTab, setCategoryTab] = React.useState<ItemCategoryTab>("all");
   const [qtyMap, setQtyMap] = React.useState<Record<string, string>>({});
   const [showOtherInput, setShowOtherInput] = React.useState(false);
   const [customName, setCustomName] = React.useState("");
   const [customQty, setCustomQty] = React.useState("");
+  const prefillNorm = React.useMemo(
+    () => (prefillMaterialName ? normalizeFittingKey(prefillMaterialName) : ""),
+    [prefillMaterialName],
+  );
+
+  React.useEffect(() => {
+    if (!prefillNorm) return;
+    setCategoryTab("all");
+    if (typeof prefillQuantity === "number" && prefillQuantity > 0) {
+      setQtyMap((prev) => ({
+        ...prev,
+        [prefillNorm]: String(prefillQuantity),
+      }));
+    }
+  }, [prefillNorm, prefillQuantity]);
 
   const tabs = React.useMemo(() => {
     const base: Array<{ key: ItemCategoryTab; label: string }> = [

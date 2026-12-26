@@ -359,6 +359,8 @@ export function GiveMaterialDrawer({
                 onModeChange={setMode}
                 isSubmitting={materialMutation.isPending}
                 onValidationError={setErrorMsg}
+                prefillMaterialName={prefill?.materialName}
+                prefillQuantity={prefill?.quantity}
                 onSubmitRow={(item, qty) => {
                   materialMutation.mutate({
                     material_name: item.name,

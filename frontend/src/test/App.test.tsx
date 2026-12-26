@@ -10,6 +10,7 @@ import { systemService } from "@/services/systemService";
 import { clientService } from "@/services/clientService";
 import { orderService } from "@/services/orderService";
 import { catalogService } from "@/services/catalogService";
+import { labourService } from "@/services/labourService";
 import { ApiClientError } from "@/services/apiClient";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -788,5 +789,159 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     await waitFor(() => {
       expect(catalogService.deleteOption).toHaveBeenCalledWith("hk-1");
     });
+  });
+
+  it("renders /labour with subdivided raw material rows (up to 5 per labourer), qty/status, and per-row Give prefill", async () => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
+    vi.mocked(labourService.listLabourers).mockResolvedValue({
+      count: 1,
+      results: [
+        {
+          id: "lab-1",
+          name: "Ramesh Kumar",
+          contact_number: "9876543210",
+          is_active: true,
+          is_archived: false,
+          joined_date: "2026-11-01",
+          notes: "",
+          active_jobs_count: 1,
+          completed_jobs_count: 4,
+          active_pieces_count: 500,
+          active_jobs: [
+            {
+              assignment_id: "asg-1",
+              job_id: "job-1",
+              order_id: "ord-1",
+              order_number: "ORD-3001",
+              client_name: "Sunrise Academy",
+              item_name: "16 mm Lanyard",
+              assigned_quantity: 500,
+              ordered_quantity: 500,
+              printing_status: "completed",
+              printing_status_label: "Printed",
+              making_status: "in_progress",
+              making_status_label: "In Progress",
+              making_assigned_at: "2026-12-20T10:00:00+05:30",
+              updated_at: "2026-12-20T10:00:00+05:30",
+            },
+          ],
+          material_balances: [
+            {
+              key: "jointer (16 mm)::pcs",
+              name: "Jointer (16 mm)",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 100,
+              total_given_quantity: 100,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 400,
+              extra_on_hand_quantity: 0,
+            },
+            {
+              key: "dog hook::pcs",
+              name: "Dog Hook",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 200,
+              total_given_quantity: 200,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 300,
+              extra_on_hand_quantity: 0,
+            },
+            {
+              key: "rigid holder::pcs",
+              name: "Rigid Holder",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 500,
+              total_given_quantity: 500,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 0,
+              extra_on_hand_quantity: 0,
+            },
+            {
+              key: "rivet::pcs",
+              name: "Rivet",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 500,
+              total_given_quantity: 500,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 0,
+              extra_on_hand_quantity: 0,
+            },
+            {
+              key: "safety clip::pcs",
+              name: "Safety Clip",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 500,
+              total_given_quantity: 500,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 0,
+              extra_on_hand_quantity: 0,
+            },
+            {
+              key: "extra buckle::pcs",
+              name: "Extra Buckle",
+              unit: "pcs",
+              is_custom: false,
+              required_quantity: 500,
+              on_hand_quantity: 500,
+              total_given_quantity: 500,
+              total_returned_quantity: 0,
+              total_used_quantity: 0,
+              more_to_give_quantity: 0,
+              extra_on_hand_quantity: 0,
+            },
+          ],
+          created_at: "2026-11-01T10:00:00+05:30",
+          updated_at: "2026-12-20T10:00:00+05:30",
+        },
+      ],
+    });
+    vi.mocked(labourService.getLabourerMaterials).mockResolvedValue({
+      balances: [
+        {
+          key: "jointer (16 mm)::pcs",
+          name: "Jointer (16 mm)",
+          unit: "pcs",
+          is_custom: false,
+          required_quantity: 500,
+          on_hand_quantity: 100,
+          total_given_quantity: 100,
+          total_returned_quantity: 0,
+          total_used_quantity: 0,
+          more_to_give_quantity: 400,
+          extra_on_hand_quantity: 0,
+        },
+      ],
+      transactions: [],
+      suggested_units: ["pcs"],
+    });
+
+    const user = userEvent.setup();
+    renderWithRouter(["/labour"]);
+
+    expect(await screen.findByTestId("labour-row-lab-1")).toBeInTheDocument();
+    expect(screen.getByTestId("labour-subrow-lab-1-4")).toBeInTheDocument();
+    expect(screen.queryByTestId("labour-subrow-lab-1-5")).not.toBeInTheDocument();
+    expect(screen.getByText("Jointer (16 mm)")).toBeInTheDocument();
+    expect(screen.getByText("Need +400 pcs")).toBeInTheDocument();
+    expect(screen.getByText("+1 more")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("give-material-subbtn-lab-1-0"));
+    expect(await screen.findByText(/Give Fitting Items — Ramesh Kumar/i)).toBeInTheDocument();
+    expect(screen.getByTestId("fitting-row-qty-jointer-16-mm-")).toHaveValue(400);
   });
 });

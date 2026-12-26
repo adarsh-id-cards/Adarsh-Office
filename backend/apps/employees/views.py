@@ -254,7 +254,7 @@ class EmployeeReportView(APIView):
             .order_by("-recorded_at")[:500]
         )
 
-        # Hourly buckets 00..23 in local time with activity breakdown for rich hover details
+        # Hourly buckets 00..23 in local time with 60-min breakdown & per-color reason explanations
         hourly_map: dict[int, dict] = {
             h: {
                 "hour": h,
@@ -262,18 +262,27 @@ class EmployeeReportView(APIView):
                 "neutral_seconds": 0,
                 "unproductive_seconds": 0,
                 "idle_seconds": 0,
+                "untracked_seconds": 3600,
                 "genuine_work_seconds": 0,
                 "passive_seconds": 0,
                 "top_activities": [],
+                "working_reasons": [],
+                "not_working_reasons": [],
+                "wasting_reasons": [],
             }
             for h in range(24)
         }
         hourly_apps: dict[int, dict[tuple[str, str], int]] = {h: defaultdict(int) for h in range(24)}
+        hourly_working_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
+        hourly_not_working_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
+        hourly_wasting_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
+
         all_day_samples = list(
             ActivitySample.objects.filter(employee=employee, work_date=target_date).only(
                 "recorded_at",
                 "duration_seconds",
                 "category",
+                "matched_rule_label",
                 "app_or_domain",
                 "process_name",
                 "window_title",
@@ -281,6 +290,7 @@ class EmployeeReportView(APIView):
                 "active_input_seconds",
                 "mouse_distance_px",
                 "focus_changes",
+                "background_work_active",
                 "work_quality",
             )
         )
@@ -288,17 +298,40 @@ class EmployeeReportView(APIView):
         for s in all_day_samples:
             h = timezone.localtime(s.recorded_at).hour
             dur = int(s.duration_seconds or 0)
+            app_label = s.app_or_domain or "Desktop"
+            rule_lbl = (s.matched_rule_label or "").strip()
+
             if s.category == ActivitySample.Category.PRODUCTIVE:
                 hourly_map[h]["productive_seconds"] += dur
+                if rule_lbl == "YouTube (Music)":
+                    reason = "YouTube Music (background)"
+                elif s.background_work_active or rule_lbl == "Background Process":
+                    reason = f"{app_label} (background process)"
+                else:
+                    reason = app_label
+                hourly_working_reasons[h][reason] += dur
             elif s.category == ActivitySample.Category.UNPRODUCTIVE:
                 hourly_map[h]["unproductive_seconds"] += dur
-            elif s.category == ActivitySample.Category.IDLE:
+                reason = rule_lbl if rule_lbl and rule_lbl != "Time Wasting" else app_label
+                if app_label and reason != app_label and app_label.lower() not in reason.lower():
+                    reason = f"{app_label} ({reason})"
+                hourly_wasting_reasons[h][reason] += dur
+            elif s.category == ActivitySample.Category.IDLE or s.is_idle:
                 hourly_map[h]["idle_seconds"] += dur
+                hourly_not_working_reasons[h]["PC Idle (no mouse/keyboard)"] += dur
             else:
                 hourly_map[h]["neutral_seconds"] += dur
+                if s.work_quality == ActivitySample.WorkQuality.JUST_OPEN:
+                    reason = f"{app_label} (left open idle)"
+                elif s.work_quality == ActivitySample.WorkQuality.REPETITIVE_INPUT:
+                    reason = f"{app_label} (static / no mouse)"
+                elif app_label == "Desktop":
+                    reason = "Desktop / Lock screen"
+                else:
+                    reason = f"{app_label} (not working)"
+                hourly_not_working_reasons[h][reason] += dur
 
             if s.category != ActivitySample.Category.IDLE:
-                app_label = s.app_or_domain or "Desktop"
                 app_totals[(app_label, s.category)] += dur
                 hourly_apps[h][(app_label, s.category)] += dur
                 if s.work_quality in (
@@ -313,6 +346,13 @@ class EmployeeReportView(APIView):
                     hourly_map[h]["passive_seconds"] += dur
 
         for h in range(24):
+            tracked_h = (
+                hourly_map[h]["productive_seconds"]
+                + hourly_map[h]["neutral_seconds"]
+                + hourly_map[h]["unproductive_seconds"]
+                + hourly_map[h]["idle_seconds"]
+            )
+            hourly_map[h]["untracked_seconds"] = max(0, 3600 - min(3600, tracked_h))
             hourly_map[h]["top_activities"] = [
                 {
                     "app": app_name,
@@ -320,7 +360,19 @@ class EmployeeReportView(APIView):
                     "seconds": secs,
                     "minutes": round(secs / 60.0, 1),
                 }
-                for (app_name, cat), secs in sorted(hourly_apps[h].items(), key=lambda kv: -kv[1])[:3]
+                for (app_name, cat), secs in sorted(hourly_apps[h].items(), key=lambda kv: -kv[1])[:4]
+            ]
+            hourly_map[h]["working_reasons"] = [
+                {"reason": r, "seconds": secs}
+                for r, secs in sorted(hourly_working_reasons[h].items(), key=lambda kv: -kv[1])[:4]
+            ]
+            hourly_map[h]["not_working_reasons"] = [
+                {"reason": r, "seconds": secs}
+                for r, secs in sorted(hourly_not_working_reasons[h].items(), key=lambda kv: -kv[1])[:4]
+            ]
+            hourly_map[h]["wasting_reasons"] = [
+                {"reason": r, "seconds": secs}
+                for r, secs in sorted(hourly_wasting_reasons[h].items(), key=lambda kv: -kv[1])[:4]
             ]
 
         work_conclusion = build_work_conclusion(all_day_samples)

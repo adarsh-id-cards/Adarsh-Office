@@ -96,15 +96,24 @@ export interface EmployeeHourlyActivityItem {
   minutes: number;
 }
 
+export interface EmployeeHourlyReason {
+  reason: string;
+  seconds: number;
+}
+
 export interface EmployeeHourlyBucket {
   hour: number;
   productive_seconds: number;
   neutral_seconds: number;
   unproductive_seconds: number;
   idle_seconds: number;
+  untracked_seconds?: number;
   genuine_work_seconds?: number;
   passive_seconds?: number;
   top_activities?: EmployeeHourlyActivityItem[];
+  working_reasons?: EmployeeHourlyReason[];
+  not_working_reasons?: EmployeeHourlyReason[];
+  wasting_reasons?: EmployeeHourlyReason[];
 }
 
 export interface WorkConclusionSessionDto {

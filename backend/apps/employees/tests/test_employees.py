@@ -198,6 +198,13 @@ class EmployeeEtrkTests(APITestCase):
         self.assertEqual(wc["not_working_seconds"], 120)
         self.assertEqual(wc["wasting_seconds"], 120)
         self.assertTrue(len(wc["sessions"]) >= 3)
+        non_empty_buckets = [b for b in rep_resp.data["hourly_breakdown"] if b["productive_seconds"] > 0]
+        self.assertTrue(len(non_empty_buckets) >= 1)
+        hb0 = non_empty_buckets[0]
+        self.assertTrue(any("CorelDRAW" in x["reason"] for x in hb0["working_reasons"]))
+        self.assertTrue(len(hb0["not_working_reasons"]) >= 1)
+        self.assertTrue(len(hb0["wasting_reasons"]) >= 1)
+        self.assertLess(hb0["untracked_seconds"], 3600)
 
         # Add custom Working rule matching tutorial video & recalculate
         rule_resp = self.client.post(

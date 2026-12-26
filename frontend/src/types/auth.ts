@@ -16,6 +16,7 @@ export interface AuthUser {
   can_access_id_card?: boolean;
   can_access_lanyard?: boolean;
   can_create_orders?: boolean;
+  can_delete_orders?: boolean;
   can_update_stage?: boolean;
   can_dispatch_orders?: boolean;
   can_manage_labour?: boolean;

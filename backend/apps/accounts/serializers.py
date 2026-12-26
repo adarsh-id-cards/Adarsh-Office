@@ -29,6 +29,7 @@ class UserSerializer(serializers.ModelSerializer):
             "can_access_id_card",
             "can_access_lanyard",
             "can_create_orders",
+            "can_delete_orders",
             "can_update_stage",
             "can_dispatch_orders",
             "can_manage_labour",
@@ -68,6 +69,10 @@ class UserSerializer(serializers.ModelSerializer):
                     effective.add("orders.create")
                 else:
                     effective.discard("orders.create")
+                if obj.can_delete_orders:
+                    effective.add("orders.delete")
+                else:
+                    effective.discard("orders.delete")
                 if obj.can_update_stage:
                     effective.add("production.manage")
                 else:
@@ -116,6 +121,7 @@ class CreateUserSerializer(serializers.Serializer):
     can_access_id_card = serializers.BooleanField(required=False, default=True)
     can_access_lanyard = serializers.BooleanField(required=False, default=True)
     can_create_orders = serializers.BooleanField(required=False, default=True)
+    can_delete_orders = serializers.BooleanField(required=False, default=True)
     can_update_stage = serializers.BooleanField(required=False, default=True)
     can_dispatch_orders = serializers.BooleanField(required=False, default=False)
     can_manage_labour = serializers.BooleanField(required=False, default=True)
@@ -130,6 +136,7 @@ class CreateUserSerializer(serializers.Serializer):
                 "can_access_id_card",
                 "can_access_lanyard",
                 "can_create_orders",
+                "can_delete_orders",
                 "can_update_stage",
                 "can_dispatch_orders",
                 "can_manage_labour",
@@ -176,6 +183,7 @@ class CreateUserSerializer(serializers.Serializer):
             can_access_id_card=bool(validated_data.get("can_access_id_card", True)),
             can_access_lanyard=bool(validated_data.get("can_access_lanyard", True)),
             can_create_orders=bool(validated_data.get("can_create_orders", True)),
+            can_delete_orders=bool(validated_data.get("can_delete_orders", True)),
             can_update_stage=bool(validated_data.get("can_update_stage", True)),
             can_dispatch_orders=bool(validated_data.get("can_dispatch_orders", False)),
             can_manage_labour=bool(validated_data.get("can_manage_labour", True)),
@@ -195,6 +203,7 @@ class UpdateUserSerializer(serializers.Serializer):
     can_access_id_card = serializers.BooleanField(required=False)
     can_access_lanyard = serializers.BooleanField(required=False)
     can_create_orders = serializers.BooleanField(required=False)
+    can_delete_orders = serializers.BooleanField(required=False)
     can_update_stage = serializers.BooleanField(required=False)
     can_dispatch_orders = serializers.BooleanField(required=False)
     can_manage_labour = serializers.BooleanField(required=False)
@@ -206,6 +215,7 @@ class UpdateUserSerializer(serializers.Serializer):
         "can_access_id_card",
         "can_access_lanyard",
         "can_create_orders",
+        "can_delete_orders",
         "can_update_stage",
         "can_dispatch_orders",
         "can_manage_labour",

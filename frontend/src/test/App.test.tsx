@@ -121,6 +121,10 @@ const mockAdminUser: AuthUser = {
     "clients.manage",
     "orders.view",
     "orders.manage",
+    "orders.create",
+    "orders.delete",
+    "catalog.manage",
+    "employees.view",
     "production.view",
     "production.manage",
     "labour.view",
@@ -295,7 +299,7 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByLabelText(/Username or Work Email/i)).toBeInTheDocument();
   });
 
-  it("renders Orders home page cleanly, hides delete buttons & audience badges, and supports PIN-confirmed Order Details editing + timeline reversal", async () => {
+  it("renders Orders home page cleanly, shows order delete only with permission & hides item delete / audience badges, and supports PIN-confirmed Order Details editing + timeline reversal", async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(mockAdminUser);
     vi.mocked(orderService.updateOrder).mockResolvedValue({} as never);
     vi.mocked(orderService.getOrder).mockResolvedValue({
@@ -438,9 +442,9 @@ describe("Pro Office Application Shell & Phase 3-4 Placeholders", () => {
     expect(screen.getByTestId("navbar-in-office-totals")).toHaveTextContent("Lanyards 150");
     expect(screen.getByTestId("navbar-in-office-totals")).not.toHaveTextContent(/Students/i);
 
-    // Both Delete buttons and Students/Staff audience badges are removed from Orders table
+    // Item-level Delete buttons and Students/Staff audience badges stay hidden; Order Delete shows for orders.delete permission
     expect(screen.queryByTestId("delete-item-btn-ORD-2001-id_card")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("delete-order-btn-ORD-2001")).not.toBeInTheDocument();
+    expect(screen.getByTestId("delete-order-btn-ORD-2001")).toBeInTheDocument();
     expect(screen.queryByTestId("order-audience-badge-ORD-2001")).not.toBeInTheDocument();
 
     // Stats cards are removed from Orders home page

@@ -37,7 +37,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     icon: Building2,
     section: "OPERATIONS",
     description: "Client directory, profiles, and order history.",
-    requiredPermission: "clients.view",
+    requiredPermission: "clients.manage",
   },
   {
     id: "labour",
@@ -67,7 +67,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     icon: Package,
     section: "OPERATIONS",
     description: "Unique item options connected with orders and labour fitting.",
-    requiredPermission: "orders.view",
+    requiredPermission: "catalog.manage",
   },
   {
     id: "users",
@@ -94,7 +94,8 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
 
 export function canAccessNavigationItem(item: NavigationItem, user: AuthUser | null): boolean {
   if (!user) return false;
-  if (item.ownerAdminOnly && !user.is_owner_admin) return false;
+  if (user.is_owner_admin) return true;
+  if (item.ownerAdminOnly) return false;
   if (item.requiredPermission && !user.permissions.includes(item.requiredPermission)) {
     return false;
   }

@@ -206,6 +206,14 @@ class EmployeeDevice(TimeStampedUUIDModel):
         OFF_SHIFT = "off_shift", "Off Shift"
         OFFLINE = "offline", "Offline"
 
+    class WorkQuality(models.TextChoices):
+        GENUINE_WORK = "genuine_work", "Real Work"
+        LIGHT_ENGAGEMENT = "light_engagement", "Light Activity"
+        JUST_OPEN = "just_open", "Just Left Open"
+        REPETITIVE_INPUT = "repetitive_input", "Repetitive Input"
+        IDLE = "idle", "Idle"
+        UNCLASSIFIED = "unclassified", "Legacy"
+
     employee = models.ForeignKey(
         Employee,
         on_delete=models.CASCADE,
@@ -295,6 +303,14 @@ class ActivitySample(TimeStampedUUIDModel):
         UNPRODUCTIVE = "unproductive", "Unproductive"
         IDLE = "idle", "Idle"
 
+    class WorkQuality(models.TextChoices):
+        GENUINE_WORK = "genuine_work", "Real Work"
+        LIGHT_ENGAGEMENT = "light_engagement", "Light Activity"
+        JUST_OPEN = "just_open", "Just Left Open"
+        REPETITIVE_INPUT = "repetitive_input", "Repetitive Input"
+        IDLE = "idle", "Idle"
+        UNCLASSIFIED = "unclassified", "Legacy"
+
     employee = models.ForeignKey(
         Employee,
         on_delete=models.CASCADE,
@@ -320,6 +336,16 @@ class ActivitySample(TimeStampedUUIDModel):
     matched_rule_label = models.CharField(max_length=100, blank=True, default="")
     is_idle = models.BooleanField(default=False, db_index=True)
     idle_seconds = models.PositiveIntegerField(default=0)
+    active_input_seconds = models.PositiveIntegerField(default=0)
+    input_events_count = models.PositiveIntegerField(default=0)
+    mouse_distance_px = models.PositiveIntegerField(default=0)
+    focus_changes = models.PositiveIntegerField(default=0)
+    work_quality = models.CharField(
+        max_length=24,
+        choices=WorkQuality.choices,
+        default=WorkQuality.UNCLASSIFIED,
+        db_index=True,
+    )
 
     class Meta:
         db_table = "pro_office_employee_activity_samples"
@@ -334,6 +360,14 @@ class ActivitySample(TimeStampedUUIDModel):
 
 class EmployeeDailySummary(TimeStampedUUIDModel):
     """Pre-aggregated daily productivity rollup per employee for fast team reporting."""
+
+    class WorkQuality(models.TextChoices):
+        GENUINE_WORK = "genuine_work", "Real Work"
+        LIGHT_ENGAGEMENT = "light_engagement", "Light Activity"
+        JUST_OPEN = "just_open", "Just Left Open"
+        REPETITIVE_INPUT = "repetitive_input", "Repetitive Input"
+        IDLE = "idle", "Idle"
+        UNCLASSIFIED = "unclassified", "Legacy"
 
     employee = models.ForeignKey(
         Employee,

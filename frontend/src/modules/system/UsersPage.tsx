@@ -40,6 +40,7 @@ type PermKey =
   | "can_access_id_card"
   | "can_access_lanyard"
   | "can_create_orders"
+  | "can_delete_orders"
   | "can_update_stage"
   | "can_dispatch_orders"
   | "can_manage_labour"
@@ -53,6 +54,7 @@ const DEFAULT_MANAGER_PERMS: PermState = {
   can_access_id_card: true,
   can_access_lanyard: true,
   can_create_orders: true,
+  can_delete_orders: false,
   can_update_stage: true,
   can_dispatch_orders: false,
   can_manage_labour: true,
@@ -65,6 +67,7 @@ const ALL_TRUE_PERMS: PermState = {
   can_access_id_card: true,
   can_access_lanyard: true,
   can_create_orders: true,
+  can_delete_orders: true,
   can_update_stage: true,
   can_dispatch_orders: true,
   can_manage_labour: true,
@@ -93,7 +96,8 @@ const PERMISSION_CATEGORIES: Array<{
     title: "Order Workflow Steps",
     icon: ListChecks,
     items: [
-      { key: "can_create_orders", label: "Create / Delete Orders" },
+      { key: "can_create_orders", label: "Create Orders" },
+      { key: "can_delete_orders", label: "Delete Orders" },
       { key: "can_update_stage", label: "Update Production Stage" },
       { key: "can_dispatch_orders", label: "Final Dispatch" },
     ],
@@ -212,6 +216,7 @@ export function UsersPage(): React.ReactElement {
       can_access_id_card: account.can_access_id_card ?? true,
       can_access_lanyard: account.can_access_lanyard ?? true,
       can_create_orders: account.can_create_orders ?? true,
+      can_delete_orders: account.can_delete_orders ?? false,
       can_update_stage: account.can_update_stage ?? true,
       can_dispatch_orders: account.can_dispatch_orders ?? false,
       can_manage_labour: account.can_manage_labour ?? true,

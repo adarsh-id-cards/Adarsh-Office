@@ -399,6 +399,7 @@ export function OrdersWorkflowCard({
   const canViewOrders = hasPermission("orders.view");
   const canManageOrders = hasPermission("orders.manage");
   const canCreateOrders = hasPermission("orders.create");
+  const canDeleteOrders = hasPermission("orders.delete");
   const canDispatchOrders = hasPermission("orders.dispatch");
   const canManageProduction = hasPermission("production.manage");
 
@@ -1119,7 +1120,7 @@ export function OrdersWorkflowCard({
                   <TableHead className="w-[1%] min-w-[64px] max-w-[84px] whitespace-nowrap px-1 text-center xl:px-1.5 2xl:px-2">
                     Details
                   </TableHead>
-                  {allowOrderDelete && canManageOrders ? (
+                  {allowOrderDelete && canDeleteOrders ? (
                     <TableHead className="w-[1%] min-w-[54px] max-w-[70px] whitespace-nowrap px-1 text-center xl:px-1.5">Delete</TableHead>
                   ) : null}
                 </TableRow>
@@ -1495,7 +1496,7 @@ export function OrdersWorkflowCard({
                           className={cn(
                             "px-1 py-1.5 text-center align-middle whitespace-nowrap 2xl:px-2",
                             itemToneBg,
-                            allowOrderDelete && canManageOrders ? itemCellDivider : "",
+                            allowOrderDelete && canDeleteOrders ? itemCellDivider : "",
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -1519,7 +1520,7 @@ export function OrdersWorkflowCard({
                           </Button>
                         </TableCell>
 
-                        {allowOrderDelete && canManageOrders ? (
+                        {allowOrderDelete && canDeleteOrders ? (
                           <TableCell
                             className={cn(
                               "px-1 py-1.5 text-center align-middle whitespace-nowrap",

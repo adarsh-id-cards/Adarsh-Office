@@ -30,6 +30,7 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "orders.view",
         "orders.manage",
         "orders.create",
+        "orders.delete",
         "orders.dispatch",
         "catalog.manage",
         "production.view",
@@ -51,6 +52,7 @@ ROLE_DEFAULT_PERMISSIONS: dict[str, list[str]] = {
         "orders.view",
         "orders.manage",
         "orders.create",
+        "orders.delete",
         "catalog.manage",
         "production.view",
         "production.manage",
@@ -159,7 +161,11 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
     )
     can_create_orders = models.BooleanField(
         default=True,
-        help_text="Allows Manager users to create and delete orders.",
+        help_text="Allows Manager users to create orders.",
+    )
+    can_delete_orders = models.BooleanField(
+        default=True,
+        help_text="Allows Manager users to delete orders.",
     )
     can_update_stage = models.BooleanField(
         default=True,
@@ -262,6 +268,11 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedUUIDModel):
                 effective.add("orders.create")
             else:
                 effective.discard("orders.create")
+
+            if self.can_delete_orders:
+                effective.add("orders.delete")
+            else:
+                effective.discard("orders.delete")
 
             if self.can_update_stage:
                 effective.add("production.manage")

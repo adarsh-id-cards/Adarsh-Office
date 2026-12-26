@@ -273,6 +273,41 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         app_or_dom = str(raw.get("app_or_domain") or "").replace("\x00", "").strip()[:180] or extract_app_or_domain(proc, title)
         cat, matched_label = classify_activity(proc, title, is_idle, rules)
 
+        has_engagement_fields = any(
+            k in raw for k in ("active_input_seconds", "input_events_count", "mouse_distance_px", "focus_changes")
+        )
+        try:
+            active_in_s = min(dur, max(0, int(raw.get("active_input_seconds") or 0)))
+        except (TypeError, ValueError):
+            active_in_s = 0
+        try:
+            in_events = max(0, int(raw.get("input_events_count") or 0))
+        except (TypeError, ValueError):
+            in_events = 0
+        try:
+            mouse_px = max(0, int(raw.get("mouse_distance_px") or 0))
+        except (TypeError, ValueError):
+            mouse_px = 0
+        try:
+            focus_ch = max(0, int(raw.get("focus_changes") or 0))
+        except (TypeError, ValueError):
+            focus_ch = 0
+
+        if is_idle:
+            active_in_s = 0
+            in_events = 0
+            mouse_px = 0
+            focus_ch = 0
+            wq = ActivitySample.WorkQuality.IDLE
+        elif not has_engagement_fields:
+            wq = ActivitySample.WorkQuality.UNCLASSIFIED
+        elif active_in_s >= 2 or (active_in_s >= 1 and (mouse_px >= 20 or focus_ch >= 1)):
+            wq = ActivitySample.WorkQuality.GENUINE_WORK
+        elif active_in_s >= 1 or mouse_px >= 10 or focus_ch >= 1:
+            wq = ActivitySample.WorkQuality.LIGHT_ENGAGEMENT
+        else:
+            wq = ActivitySample.WorkQuality.JUST_OPEN
+
         samples_to_create.append(
             ActivitySample(
                 employee=employee,
@@ -287,6 +322,11 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
                 matched_rule_label=matched_label,
                 is_idle=is_idle,
                 idle_seconds=idle_sec,
+                active_input_seconds=active_in_s,
+                input_events_count=in_events,
+                mouse_distance_px=mouse_px,
+                focus_changes=focus_ch,
+                work_quality=wq,
             )
         )
         affected_dates.add(w_date)
@@ -377,6 +417,202 @@ def recalculate_rules_for_dates(days: int = 7) -> int:
             rebuild_daily_summary(emp_map[eid], d)
 
     return len(to_update)
+
+
+def _clean_tab_label(process_name: str, window_title: str) -> str:
+    title = (window_title or "").strip()
+    if not title:
+        return ""
+    for suffix in (
+        " - Google Chrome",
+        " - Microsoft\u200b Edge",
+        " - Microsoft Edge",
+        " - Brave",
+        " - Mozilla Firefox",
+        " - Opera",
+    ):
+        if title.endswith(suffix):
+            title = title[: -len(suffix)].strip()
+    return title[:110]
+
+
+def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
+    """Analyze real keyboard/mouse/cursor/tab activity to distinguish genuine work from passive open windows."""
+    if not samples:
+        return {
+            "verdict": "no_data",
+            "verdict_label": "No Activity Yet",
+            "summary": "No tracked activity recorded for this day yet.",
+            "engagement_score": 0.0,
+            "genuine_work_seconds": 0,
+            "light_work_seconds": 0,
+            "passive_open_seconds": 0,
+            "repetitive_seconds": 0,
+            "measured_seconds": 0,
+            "sessions": [],
+        }
+
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    genuine_s = 0
+    light_s = 0
+    passive_s = 0
+    repetitive_s = 0
+    measured_s = 0
+    total_active_in_s = 0
+
+    for s in samples:
+        if s.category == ActivitySample.Category.IDLE or s.is_idle:
+            continue
+        dur = int(s.duration_seconds or 0)
+        app_label = s.app_or_domain or FRIENDLY_PROCESS_NAMES.get(s.process_name, s.process_name.title() or "Desktop")
+        key = (app_label, s.process_name or "")
+        entry = grouped.setdefault(
+            key,
+            {
+                "app": app_label,
+                "process_name": s.process_name or "",
+                "is_browser": (s.process_name or "").lower() in BROWSER_PROCESSES,
+                "category": s.category,
+                "open_seconds": 0,
+                "active_input_seconds": 0,
+                "genuine_work_seconds": 0,
+                "passive_seconds": 0,
+                "mouse_distance_px": 0,
+                "focus_changes": 0,
+                "tabs": [],
+                "_tab_set": set(),
+                "has_measured": False,
+            },
+        )
+        entry["open_seconds"] += dur
+
+        tab = _clean_tab_label(s.process_name, s.window_title)
+        if tab and tab not in entry["_tab_set"] and len(entry["tabs"]) < 6:
+            entry["_tab_set"].add(tab)
+            entry["tabs"].append(tab)
+
+        wq = getattr(s, "work_quality", ActivitySample.WorkQuality.UNCLASSIFIED)
+        if wq != ActivitySample.WorkQuality.UNCLASSIFIED:
+            entry["has_measured"] = True
+            measured_s += dur
+            in_s = int(getattr(s, "active_input_seconds", 0) or 0)
+            entry["active_input_seconds"] += in_s
+            total_active_in_s += in_s
+            entry["mouse_distance_px"] += int(getattr(s, "mouse_distance_px", 0) or 0)
+            entry["focus_changes"] += int(getattr(s, "focus_changes", 0) or 0)
+
+            if wq == ActivitySample.WorkQuality.GENUINE_WORK:
+                genuine_s += dur
+                entry["genuine_work_seconds"] += dur
+            elif wq == ActivitySample.WorkQuality.LIGHT_ENGAGEMENT:
+                light_s += dur
+                entry["genuine_work_seconds"] += dur
+            elif wq == ActivitySample.WorkQuality.JUST_OPEN:
+                passive_s += dur
+                entry["passive_seconds"] += dur
+            elif wq == ActivitySample.WorkQuality.REPETITIVE_INPUT:
+                repetitive_s += dur
+                entry["passive_seconds"] += dur
+
+    session_rows: list[dict[str, Any]] = []
+    for entry in sorted(grouped.values(), key=lambda x: -x["open_seconds"])[:20]:
+        open_s = max(entry["open_seconds"], 1)
+        tabs = entry["tabs"]
+        tabs_count = len(entry["_tab_set"])
+
+        if not entry["has_measured"]:
+            verdict = "legacy"
+            verdict_label = "Tracked (Pre-Sensor)"
+            eng_pct = 0.0
+            work_note = "Recorded before input sensor v1.3; upgrade agent on PC for work-proof metrics."
+        else:
+            eng_pct = round((entry["genuine_work_seconds"] / open_s) * 100.0, 1)
+            # Detect trick: sustained window >= 3 min with key input but ~0 mouse movement and 0 tab/window shifts
+            if (
+                open_s >= 180
+                and entry["active_input_seconds"] > 0
+                and entry["mouse_distance_px"] < 25
+                and entry["focus_changes"] == 0
+                and tabs_count <= 1
+            ):
+                verdict = "repetitive_input"
+                verdict_label = "No-Mouse / Static Typing"
+                work_note = "Same screen stayed frozen with zero mouse or tab changes."
+                repetitive_s += entry["genuine_work_seconds"]
+                genuine_s = max(0, genuine_s - entry["genuine_work_seconds"])
+            elif eng_pct >= 45.0 or (tabs_count >= 2 and entry["genuine_work_seconds"] >= 60):
+                verdict = "real_work"
+                verdict_label = "Real Work"
+                work_note = (
+                    f"Active typing/mouse across {tabs_count} tab/page(s) ({eng_pct:.0f}% engaged)."
+                    if entry["is_browser"]
+                    else f"Active work with keyboard & cursor ({eng_pct:.0f}% engaged)."
+                )
+            elif eng_pct >= 15.0:
+                verdict = "light_work"
+                verdict_label = "Light / Viewing"
+                work_note = f"Mostly reading or browsing ({eng_pct:.0f}% active input)."
+            else:
+                verdict = "just_open"
+                verdict_label = "Just Left Open"
+                work_note = f"Kept window open {round(open_s / 60, 1)}m with almost no input."
+
+        session_rows.append(
+            {
+                "app": entry["app"],
+                "process_name": entry["process_name"],
+                "is_browser": entry["is_browser"],
+                "category": entry["category"],
+                "open_seconds": entry["open_seconds"],
+                "active_work_seconds": entry["genuine_work_seconds"],
+                "passive_seconds": entry["passive_seconds"],
+                "engagement_pct": eng_pct,
+                "tabs_count": tabs_count,
+                "tabs_worked": tabs,
+                "verdict": verdict,
+                "verdict_label": verdict_label,
+                "work_note": work_note,
+            }
+        )
+
+    if measured_s == 0:
+        eng_score = 0.0
+        overall_verdict = "legacy"
+        verdict_label = "Waiting for v1.3 Sensor Data"
+        summary = "Update the PC agent (or wait for the next sync) to see real input engagement vs passive screen time."
+    else:
+        eng_score = round(((genuine_s + light_s) / measured_s) * 100.0, 1)
+        real_apps = [r["app"] for r in session_rows if r["verdict"] == "real_work"][:3]
+        passive_apps = [r["app"] for r in session_rows if r["verdict"] in ("just_open", "repetitive_input")][:2]
+        if eng_score >= 55.0:
+            overall_verdict = "strong_work"
+            verdict_label = "Genuine Work Confirmed"
+        elif eng_score >= 25.0:
+            overall_verdict = "moderate_work"
+            verdict_label = "Mixed Work & Passive Viewing"
+        else:
+            overall_verdict = "mostly_passive"
+            verdict_label = "Mostly Left Open / Low Input"
+
+        parts = [f"{round((genuine_s + light_s) / 60)}m real keyboard/mouse work out of {round(measured_s / 60)}m measured ({eng_score:.0f}%)."]
+        if real_apps:
+            parts.append(f"Active work in: {', '.join(real_apps)}.")
+        if passive_apps:
+            parts.append(f"Left open with low input: {', '.join(passive_apps)}.")
+        summary = " ".join(parts)
+
+    return {
+        "verdict": overall_verdict,
+        "verdict_label": verdict_label,
+        "summary": summary,
+        "engagement_score": eng_score,
+        "genuine_work_seconds": genuine_s,
+        "light_work_seconds": light_s,
+        "passive_open_seconds": passive_s,
+        "repetitive_seconds": repetitive_s,
+        "measured_seconds": measured_s,
+        "sessions": session_rows,
+    }
 
 
 def resolve_agent_exe_path() -> Path | None:

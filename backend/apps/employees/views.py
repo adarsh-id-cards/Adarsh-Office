@@ -39,6 +39,7 @@ from .serializers import (
 )
 from .services import (
     build_windows_installer_zip,
+    build_work_conclusion,
     ensure_default_rules,
     ingest_heartbeat,
     recalculate_rules_for_dates,
@@ -251,13 +252,35 @@ class EmployeeReportView(APIView):
             .order_by("-recorded_at")[:500]
         )
 
-        # Hourly buckets 00..23 in local time
-        hourly_map: dict[int, dict[str, int]] = {
-            h: {"hour": h, "productive_seconds": 0, "neutral_seconds": 0, "unproductive_seconds": 0, "idle_seconds": 0}
+        # Hourly buckets 00..23 in local time with activity breakdown for rich hover details
+        hourly_map: dict[int, dict] = {
+            h: {
+                "hour": h,
+                "productive_seconds": 0,
+                "neutral_seconds": 0,
+                "unproductive_seconds": 0,
+                "idle_seconds": 0,
+                "genuine_work_seconds": 0,
+                "passive_seconds": 0,
+                "top_activities": [],
+            }
             for h in range(24)
         }
-        all_day_samples = ActivitySample.objects.filter(employee=employee, work_date=target_date).only(
-            "recorded_at", "duration_seconds", "category", "app_or_domain"
+        hourly_apps: dict[int, dict[tuple[str, str], int]] = {h: defaultdict(int) for h in range(24)}
+        all_day_samples = list(
+            ActivitySample.objects.filter(employee=employee, work_date=target_date).only(
+                "recorded_at",
+                "duration_seconds",
+                "category",
+                "app_or_domain",
+                "process_name",
+                "window_title",
+                "is_idle",
+                "active_input_seconds",
+                "mouse_distance_px",
+                "focus_changes",
+                "work_quality",
+            )
         )
         app_totals: dict[tuple[str, str], int] = defaultdict(int)
         for s in all_day_samples:
@@ -273,7 +296,32 @@ class EmployeeReportView(APIView):
                 hourly_map[h]["neutral_seconds"] += dur
 
             if s.category != ActivitySample.Category.IDLE:
-                app_totals[(s.app_or_domain or "Desktop", s.category)] += dur
+                app_label = s.app_or_domain or "Desktop"
+                app_totals[(app_label, s.category)] += dur
+                hourly_apps[h][(app_label, s.category)] += dur
+                if s.work_quality in (
+                    ActivitySample.WorkQuality.GENUINE_WORK,
+                    ActivitySample.WorkQuality.LIGHT_ENGAGEMENT,
+                ):
+                    hourly_map[h]["genuine_work_seconds"] += dur
+                elif s.work_quality in (
+                    ActivitySample.WorkQuality.JUST_OPEN,
+                    ActivitySample.WorkQuality.REPETITIVE_INPUT,
+                ):
+                    hourly_map[h]["passive_seconds"] += dur
+
+        for h in range(24):
+            hourly_map[h]["top_activities"] = [
+                {
+                    "app": app_name,
+                    "category": cat,
+                    "seconds": secs,
+                    "minutes": round(secs / 60.0, 1),
+                }
+                for (app_name, cat), secs in sorted(hourly_apps[h].items(), key=lambda kv: -kv[1])[:3]
+            ]
+
+        work_conclusion = build_work_conclusion(all_day_samples)
 
         total_active_s = sum(app_totals.values())
         top_apps = [
@@ -464,6 +512,7 @@ class EmployeeReportView(APIView):
                 "employee": emp_data,
                 "devices": devices,
                 "hourly_breakdown": [hourly_map[h] for h in range(24)],
+                "work_conclusion": work_conclusion,
                 "top_apps": top_apps,
                 "trend": trend,
                 "weekly_report": weekly_report,

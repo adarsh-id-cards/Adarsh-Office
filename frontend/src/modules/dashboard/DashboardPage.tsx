@@ -219,6 +219,7 @@ export function DashboardPage(): React.ReactElement {
         isError={isOrdersError}
         onRetry={() => void refetchOrders()}
         showClientColumn
+        allowOrderDelete
         searchValue={orderSearch}
         onSearchChange={setOrderSearch}
         onClearSearch={handleClearSearch}

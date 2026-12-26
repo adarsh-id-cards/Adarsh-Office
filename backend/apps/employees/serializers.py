@@ -263,6 +263,11 @@ class ActivitySampleSerializer(serializers.ModelSerializer):
             "matched_rule_label",
             "is_idle",
             "idle_seconds",
+            "active_input_seconds",
+            "input_events_count",
+            "mouse_distance_px",
+            "focus_changes",
+            "work_quality",
             "device_name",
         ]
         read_only_fields = fields

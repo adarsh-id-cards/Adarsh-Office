@@ -475,7 +475,7 @@ class OrderRetrieveUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
         return Response(OrderDetailSerializer(refreshed).data, status=status.HTTP_200_OK)
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:
-        if not request.user.has_module_permission("orders.create"):
+        if not request.user.has_module_permission("orders.delete"):
             raise PermissionDenied("You do not have permission to delete orders.")
         order: Order = self.get_object()
         delete_order(order=order, actor=request.user, request=request)

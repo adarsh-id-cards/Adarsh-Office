@@ -78,7 +78,7 @@ export function ItemsPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const addToast = useUiShellStore((s) => s.addToast);
-  const canManageItems = hasPermission("orders.manage");
+  const canManageItems = hasPermission("catalog.manage");
 
   const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>("all");
   const [search, setSearch] = React.useState("");

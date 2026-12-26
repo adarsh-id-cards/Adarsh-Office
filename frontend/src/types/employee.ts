@@ -81,12 +81,51 @@ export interface EmployeeListResponse {
   results: EmployeeDto[];
 }
 
+export interface EmployeeHourlyActivityItem {
+  app: string;
+  category: ActivityCategory;
+  seconds: number;
+  minutes: number;
+}
+
 export interface EmployeeHourlyBucket {
   hour: number;
   productive_seconds: number;
   neutral_seconds: number;
   unproductive_seconds: number;
   idle_seconds: number;
+  genuine_work_seconds?: number;
+  passive_seconds?: number;
+  top_activities?: EmployeeHourlyActivityItem[];
+}
+
+export interface WorkConclusionSessionDto {
+  app: string;
+  process_name: string;
+  is_browser: boolean;
+  category: ActivityCategory;
+  open_seconds: number;
+  active_work_seconds: number;
+  passive_seconds: number;
+  engagement_pct: number;
+  tabs_count: number;
+  tabs_worked: string[];
+  verdict: "real_work" | "light_work" | "just_open" | "repetitive_input" | "legacy";
+  verdict_label: string;
+  work_note: string;
+}
+
+export interface WorkConclusionDto {
+  verdict: "strong_work" | "moderate_work" | "mostly_passive" | "legacy" | "no_data";
+  verdict_label: string;
+  summary: string;
+  engagement_score: number;
+  genuine_work_seconds: number;
+  light_work_seconds: number;
+  passive_open_seconds: number;
+  repetitive_seconds: number;
+  measured_seconds: number;
+  sessions: WorkConclusionSessionDto[];
 }
 
 export interface EmployeeTopApp {
@@ -173,6 +212,7 @@ export interface EmployeeReportResponse {
   employee: EmployeeDto;
   devices: EmployeeDeviceDto[];
   hourly_breakdown: EmployeeHourlyBucket[];
+  work_conclusion?: WorkConclusionDto;
   top_apps: EmployeeTopApp[];
   trend: EmployeeTrendPoint[];
   weekly_report: EmployeeWeeklyReportDto;

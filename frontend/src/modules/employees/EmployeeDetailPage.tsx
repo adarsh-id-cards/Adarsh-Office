@@ -3,10 +3,12 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  AlertTriangle,
   AppWindow,
   ArrowLeft,
   CalendarDays,
   CalendarRange,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -14,6 +16,7 @@ import {
   Download,
   Laptop,
   MonitorCheck,
+  MousePointerClick,
   Plus,
   RefreshCw,
   RotateCw,
@@ -106,7 +109,8 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [schedStart, setSchedStart] = React.useState("10:00");
   const [schedEnd, setSchedEnd] = React.useState("19:00");
   const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
-  const [chartScope, setChartScope] = React.useState<"shift" | "active" | "all">("shift");
+  const [chartScope, setChartScope] = React.useState<"shift" | "active">("shift");
+  const [hoveredHour, setHoveredHour] = React.useState<number | null>(null);
 
   const reportQuery = useQuery({
     queryKey: ["employees", "report", employeeId, selectedDate, selectedMonth],
@@ -237,6 +241,7 @@ export function EmployeeDetailPage(): React.ReactElement {
     employee,
     devices,
     hourly_breakdown,
+    work_conclusion,
     top_apps,
     weekly_report,
     monthly_report,
@@ -431,7 +436,7 @@ export function EmployeeDetailPage(): React.ReactElement {
           </Card>
         </div>
 
-        {/* Full-width Spacious Hourly Activity Breakdown Chart (Focused on Active / Shift Hours) */}
+        {/* Full-width Spacious Hourly Activity Breakdown Chart (Work Hours & Active Hours Only + Hover Inspector) */}
         <Card className="overflow-hidden">
           <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -441,9 +446,8 @@ export function EmployeeDetailPage(): React.ReactElement {
               <CardDescription className="text-xs text-slate-500">
                 {chartScope === "shift" && employee.track_only_shift_hours
                   ? `Showing configured work hours (${employee.shift_start_time} – ${employee.shift_end_time})`
-                  : chartScope === "active"
-                    ? "Showing active tracked hours today"
-                    : "Showing full 24-hour timeline"}
+                  : "Showing active tracked hours today"}
+                {" · Hover any bar for full hour activity"}
               </CardDescription>
             </div>
             <div className="inline-flex rounded-[3px] border border-slate-300 bg-slate-100 p-0.5 text-xs">
@@ -464,23 +468,12 @@ export function EmployeeDetailPage(): React.ReactElement {
                 type="button"
                 onClick={() => setChartScope("active")}
                 className={
-                  chartScope === "active" || (!employee.track_only_shift_hours && chartScope === "shift")
+                  chartScope === "active" || !employee.track_only_shift_hours
                     ? "rounded-[2px] bg-white px-2.5 py-1 font-medium text-slate-900 shadow-xs"
                     : "px-2.5 py-1 text-slate-600 hover:text-slate-900"
                 }
               >
                 Active Hours
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartScope("all")}
-                className={
-                  chartScope === "all"
-                    ? "rounded-[2px] bg-white px-2.5 py-1 font-medium text-slate-900 shadow-xs"
-                    : "px-2.5 py-1 text-slate-600 hover:text-slate-900"
-                }
-              >
-                24h
               </button>
             </div>
           </CardHeader>
@@ -504,7 +497,6 @@ export function EmployeeDetailPage(): React.ReactElement {
                   (b) =>
                     b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
                 );
-                // If active samples exist outside shift too and shift has none yet, still include active hours gracefully
                 visibleBuckets = anyInShift
                   ? shiftOnly
                   : hourly_breakdown.filter(
@@ -512,7 +504,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                         isHourInShift(b.hour) ||
                         b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
                     );
-              } else if (effectiveScope === "active") {
+              } else {
                 const activeOnes = hourly_breakdown.filter(
                   (b) =>
                     b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds > 0,
@@ -533,9 +525,84 @@ export function EmployeeDetailPage(): React.ReactElement {
                 ),
               );
 
+              const hoveredBucket =
+                hoveredHour !== null
+                  ? visibleBuckets.find((b) => b.hour === hoveredHour) ?? null
+                  : null;
+
               return (
                 <>
-                  <div className="flex h-64 items-end gap-2.5 overflow-x-auto pb-1 sm:h-72">
+                  {/* Interactive Hover Inspector Panel */}
+                  <div className="mb-3 min-h-[54px] rounded-[3px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+                    {hoveredBucket ? (
+                      (() => {
+                        const totalSec =
+                          hoveredBucket.productive_seconds +
+                          hoveredBucket.neutral_seconds +
+                          hoveredBucket.unproductive_seconds +
+                          hoveredBucket.idle_seconds;
+                        const genSec = hoveredBucket.genuine_work_seconds ?? 0;
+                        const pasSec = hoveredBucket.passive_seconds ?? 0;
+                        const acts = hoveredBucket.top_activities ?? [];
+                        return (
+                          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <span className="rounded-[2px] bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-medium text-white">
+                                {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
+                              </span>
+                              <span className="font-medium text-slate-900">
+                                {formatDurationSeconds(totalSec)} tracked
+                              </span>
+                              <span className="text-emerald-700">
+                                Prod {formatDurationSeconds(hoveredBucket.productive_seconds)}
+                              </span>
+                              <span className="text-slate-600">
+                                Neut {formatDurationSeconds(hoveredBucket.neutral_seconds)}
+                              </span>
+                              <span className="text-red-600">
+                                Unprod {formatDurationSeconds(hoveredBucket.unproductive_seconds)}
+                              </span>
+                              <span className="text-amber-700">
+                                Idle {formatDurationSeconds(hoveredBucket.idle_seconds)}
+                              </span>
+                              {genSec + pasSec > 0 ? (
+                                <span className="rounded-[2px] border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] text-slate-700">
+                                  Real Input {formatDurationSeconds(genSec)} · Passive {formatDurationSeconds(pasSec)}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                              {acts.length > 0 ? (
+                                <>
+                                  <span className="font-medium text-slate-700">Worked on:</span>
+                                  {acts.map((a) => (
+                                    <span
+                                      key={`${a.app}-${a.category}`}
+                                      className="rounded-[2px] border border-slate-300 bg-white px-1.5 py-0.5 text-slate-800"
+                                    >
+                                      {a.app} ({formatDurationSeconds(a.seconds)})
+                                    </span>
+                                  ))}
+                                </>
+                              ) : (
+                                <span>No activity recorded in this hour</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="flex items-center justify-between text-slate-500">
+                        <span>Hover over any hourly bar below to inspect apps, Chrome tabs, and active work done in that hour.</span>
+                        <span className="hidden text-[11px] text-slate-400 sm:inline">Live 5s engagement sensor</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div
+                    className="flex h-72 items-end gap-2.5 overflow-x-auto pb-1 sm:h-80"
+                    onMouseLeave={() => setHoveredHour(null)}
+                  >
                     {visibleBuckets.map((b) => {
                       const prodPct = (b.productive_seconds / localMax) * 100;
                       const neutPct = (b.neutral_seconds / localMax) * 100;
@@ -544,25 +611,37 @@ export function EmployeeDetailPage(): React.ReactElement {
                       const totalMin = Math.round(
                         (b.productive_seconds + b.neutral_seconds + b.unproductive_seconds + b.idle_seconds) / 60,
                       );
+                      const isHovered = hoveredHour === b.hour;
                       return (
-                        <div
+                        <button
                           key={b.hour}
-                          className="flex h-full min-w-[36px] flex-1 flex-col items-center justify-end"
-                          title={`${String(b.hour).padStart(2, "0")}:00 — ${totalMin}m tracked (${Math.round(b.productive_seconds / 60)}m productive)`}
+                          type="button"
+                          onMouseEnter={() => setHoveredHour(b.hour)}
+                          onFocus={() => setHoveredHour(b.hour)}
+                          onClick={() => setHoveredHour(b.hour)}
+                          className="group flex h-full min-w-[38px] flex-1 flex-col items-center justify-end text-left focus:outline-none"
                         >
                           <span className="mb-1 text-[11px] font-medium text-slate-500">
                             {totalMin > 0 ? `${totalMin}m` : ""}
                           </span>
-                          <div className="flex w-full max-w-[56px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border border-slate-200/80 bg-slate-100">
+                          <div
+                            className={`flex w-full max-w-[58px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border bg-slate-100 transition-all ${
+                              isHovered ? "border-slate-900 ring-2 ring-slate-900/15" : "border-slate-200/80"
+                            }`}
+                          >
                             <div className="bg-amber-400" style={{ height: `${idlePct}%` }} />
                             <div className="bg-red-500" style={{ height: `${unprodPct}%` }} />
                             <div className="bg-slate-400" style={{ height: `${neutPct}%` }} />
                             <div className="bg-emerald-600" style={{ height: `${prodPct}%` }} />
                           </div>
-                          <span className="mt-1.5 text-[11px] font-medium text-slate-600">
+                          <span
+                            className={`mt-1.5 text-[11px] font-medium ${
+                              isHovered ? "text-slate-900 underline" : "text-slate-600"
+                            }`}
+                          >
                             {String(b.hour).padStart(2, "0")}:00
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -583,93 +662,235 @@ export function EmployeeDetailPage(): React.ReactElement {
           </CardContent>
         </Card>
 
-        {/* Separate Top Apps & Websites Section */}
+        {/* NEW SECTION: WORK PROOF & CONCLUSION (Real Work vs Left Open / Fake Typing) */}
         <Card className="overflow-hidden">
-          <CardHeader className="border-b border-slate-200 px-4 py-3">
-            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-              Top Apps &amp; Websites ({top_apps.length})
-            </CardTitle>
+          <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <MousePointerClick className="h-4 w-4 text-slate-700" />
+              <div>
+                <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                  Work Proof &amp; Conclusion ({selectedDate})
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Verifies real keyboard, mouse, and Chrome tab/file activity vs leaving windows open idle or static typing.
+                </CardDescription>
+              </div>
+            </div>
+            {work_conclusion ? (
+              <Badge
+                variant={
+                  work_conclusion.verdict === "strong_work"
+                    ? "success"
+                    : work_conclusion.verdict === "moderate_work"
+                      ? "warning"
+                      : work_conclusion.verdict === "mostly_passive"
+                        ? "destructive"
+                        : "neutral"
+                }
+                dot
+              >
+                {work_conclusion.verdict_label}
+              </Badge>
+            ) : null}
           </CardHeader>
-          <CardContent className="max-h-96 overflow-auto p-0">
-            {top_apps.length === 0 ? (
-              <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>APP / SITE</TableHead>
-                    <TableHead>CATEGORY</TableHead>
-                    <TableHead>TIME</TableHead>
-                    <TableHead>SHARE</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {top_apps.map((app) => (
-                    <TableRow key={`${app.app}-${app.category}`}>
-                      <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
-                      <TableCell>
-                        <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-slate-700">
-                        {formatDurationSeconds(app.seconds)}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">{app.share_percent.toFixed(1)}%</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+          <CardContent className="p-0">
+            {work_conclusion ? (
+              <>
+                <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+                  <div className="flex items-start gap-2 text-xs text-slate-800">
+                    {work_conclusion.verdict === "strong_work" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    ) : work_conclusion.verdict === "mostly_passive" ? (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                    ) : (
+                      <Activity className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                    )}
+                    <p className="leading-relaxed">{work_conclusion.summary}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 border-b border-slate-200 text-center sm:grid-cols-4 sm:divide-y-0">
+                  <div className="px-3 py-2.5">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Real Input Work</p>
+                    <p className="mt-0.5 text-base font-medium text-emerald-700">
+                      {formatDurationSeconds(work_conclusion.genuine_work_seconds)}
+                    </p>
+                  </div>
+                  <div className="px-3 py-2.5">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Light / Viewing</p>
+                    <p className="mt-0.5 text-base font-medium text-blue-700">
+                      {formatDurationSeconds(work_conclusion.light_work_seconds)}
+                    </p>
+                  </div>
+                  <div className="px-3 py-2.5">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Just Left Open / Trick</p>
+                    <p className="mt-0.5 text-base font-medium text-red-600">
+                      {formatDurationSeconds(work_conclusion.passive_open_seconds + work_conclusion.repetitive_seconds)}
+                    </p>
+                  </div>
+                  <div className="px-3 py-2.5">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Real Engagement</p>
+                    <p className="mt-0.5 text-base font-medium text-slate-900">
+                      {work_conclusion.engagement_score.toFixed(0)}%
+                    </p>
+                  </div>
+                </div>
+
+                <div className="max-h-80 overflow-auto">
+                  {work_conclusion.sessions.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-xs text-slate-500">No session work data recorded yet.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>APP / CHROME TABS WORKED</TableHead>
+                          <TableHead className="w-[90px]">OPEN</TableHead>
+                          <TableHead className="w-[95px]">REAL INPUT</TableHead>
+                          <TableHead className="w-[155px]">CONCLUSION</TableHead>
+                          <TableHead>WORK DETAILS</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {work_conclusion.sessions.map((sess) => (
+                          <TableRow key={`${sess.app}-${sess.process_name}`}>
+                            <TableCell className="max-w-[280px]">
+                              <div className="text-xs font-medium text-slate-900">{sess.app}</div>
+                              {sess.tabs_worked.length > 0 ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {sess.tabs_worked.slice(0, 3).map((t) => (
+                                    <span
+                                      key={t}
+                                      className="max-w-[240px] truncate rounded-[2px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600"
+                                      title={t}
+                                    >
+                                      {t}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-xs text-slate-700">
+                              {formatDurationSeconds(sess.open_seconds)}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-xs font-medium text-emerald-700">
+                              {formatDurationSeconds(sess.active_work_seconds)}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  sess.verdict === "real_work"
+                                    ? "success"
+                                    : sess.verdict === "light_work"
+                                      ? "default"
+                                      : sess.verdict === "just_open" || sess.verdict === "repetitive_input"
+                                        ? "destructive"
+                                        : "neutral"
+                                }
+                              >
+                                {sess.verdict_label}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-600">{sess.work_note}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+              </>
+            ) : null}
           </CardContent>
         </Card>
 
-        {/* Separate Recent Activity Samples Section */}
-        <Card className="overflow-hidden">
-          <CardHeader className="border-b border-slate-200 px-4 py-3">
-            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-              Recent Activity Samples ({recent_samples.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="max-h-96 overflow-auto p-0">
-            {recent_samples.length === 0 ? (
-              <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>TIME</TableHead>
-                    <TableHead>ACTIVITY</TableHead>
-                    <TableHead>STATUS</TableHead>
-                    <TableHead className="w-[80px] text-right">DURATION</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recent_samples.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell className="whitespace-nowrap text-xs text-slate-500">
-                        {formatDateTimeIST(s.recorded_at)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-xs font-medium text-slate-800">{s.app_or_domain || s.process_name}</div>
-                        {s.window_title && s.window_title !== s.app_or_domain ? (
-                          <div className="max-w-xl truncate text-[11px] text-slate-500" title={s.window_title}>
-                            {s.window_title}
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={categoryVariant(s.category)}>{s.category}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right text-xs text-slate-600">{s.duration_seconds}s</TableCell>
+        {/* Side-by-Side Top Apps & Websites + Recent Activity Samples */}
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-slate-200 px-4 py-3">
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Top Apps &amp; Websites ({top_apps.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="max-h-80 overflow-auto p-0">
+              {top_apps.length === 0 ? (
+                <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>APP / SITE</TableHead>
+                      <TableHead>CATEGORY</TableHead>
+                      <TableHead>TIME</TableHead>
+                      <TableHead>SHARE</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {top_apps.map((app) => (
+                      <TableRow key={`${app.app}-${app.category}`}>
+                        <TableCell className="text-xs font-medium text-slate-900">{app.app}</TableCell>
+                        <TableCell>
+                          <Badge variant={categoryVariant(app.category)}>{app.category}</Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-slate-700">
+                          {formatDurationSeconds(app.seconds)}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">{app.share_percent.toFixed(1)}%</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-slate-200 px-4 py-3">
+              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+                Recent Activity Samples ({recent_samples.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="max-h-80 overflow-auto p-0">
+              {recent_samples.length === 0 ? (
+                <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>TIME</TableHead>
+                      <TableHead>ACTIVITY</TableHead>
+                      <TableHead>STATUS</TableHead>
+                      <TableHead className="w-[70px] text-right">DUR</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recent_samples.map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell className="whitespace-nowrap text-xs text-slate-500">
+                          {formatDateTimeIST(s.recorded_at)}
+                        </TableCell>
+                        <TableCell className="max-w-[220px]">
+                          <div className="truncate text-xs font-medium text-slate-800">{s.app_or_domain || s.process_name}</div>
+                          {s.window_title && s.window_title !== s.app_or_domain ? (
+                            <div className="truncate text-[11px] text-slate-500" title={s.window_title}>
+                              {s.window_title}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={categoryVariant(s.category)}>{s.category}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-slate-600">{s.duration_seconds}s</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
-      {/* SECTION 2: STANDALONE WEEKLY PRODUCTIVITY SECTION */}
+      {/* SECTION 2 & 3: SIDE-BY-SIDE WEEKLY AND MONTHLY PRODUCTIVITY */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -848,6 +1069,7 @@ export function EmployeeDetailPage(): React.ReactElement {
           </Table>
         </CardContent>
       </Card>
+      </div>
 
       {/* Registered Windows PCs */}
       <Card className="overflow-hidden">

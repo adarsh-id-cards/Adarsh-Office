@@ -32,7 +32,9 @@ export const useUiShellStore = create<UiShellState>((set) => ({
   toggleMobileSidebar: () =>
     set((state) => ({ isMobileSidebarOpen: !state.isMobileSidebarOpen })),
   isSidebarCollapsed:
-    typeof window !== "undefined" && window.localStorage.getItem("officeSidebarCollapsed") === "true",
+    typeof window !== "undefined" &&
+    typeof window.localStorage?.getItem === "function" &&
+    window.localStorage.getItem("officeSidebarCollapsed") === "true",
   toggleSidebarCollapsed: () =>
     set((state) => {
       const next = !state.isSidebarCollapsed;

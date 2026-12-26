@@ -120,6 +120,10 @@ class EmployeeEtrkTests(APITestCase):
                         "window_title": "ID-Card-Batch.cdr - CorelDRAW",
                         "is_idle": False,
                         "idle_seconds": 0,
+                        "active_input_seconds": 240,
+                        "input_events_count": 48,
+                        "mouse_distance_px": 1800,
+                        "focus_changes": 3,
                     },
                     {
                         "recorded_at": (now - timedelta(seconds=10)).isoformat(),
@@ -128,6 +132,10 @@ class EmployeeEtrkTests(APITestCase):
                         "window_title": "YouTube - Music Video - Google Chrome",
                         "is_idle": False,
                         "idle_seconds": 0,
+                        "active_input_seconds": 0,
+                        "input_events_count": 0,
+                        "mouse_distance_px": 0,
+                        "focus_changes": 0,
                     },
                     {
                         "recorded_at": now.isoformat(),
@@ -170,6 +178,11 @@ class EmployeeEtrkTests(APITestCase):
         self.assertEqual(rep_resp.data["weekly_report"]["productive_seconds"], 300)
         self.assertEqual(rep_resp.data["monthly_report"]["productive_seconds"], 300)
         self.assertEqual(rep_resp.data["monthly_report"]["days_active"], 1)
+        wc = rep_resp.data["work_conclusion"]
+        self.assertEqual(wc["verdict"], "strong_work")
+        self.assertEqual(wc["genuine_work_seconds"], 300)
+        self.assertEqual(wc["passive_open_seconds"], 120)
+        self.assertTrue(len(wc["sessions"]) >= 2)
 
         # Add custom productive rule matching YouTube for tutorial review & recalculate
         rule_resp = self.client.post(
@@ -293,3 +306,22 @@ class EmployeeEtrkTests(APITestCase):
         self.client.force_authenticate(self.admin)
         emp_resp = self.client.get(f"/api/v1/employees/{emp.id}/")
         self.assertEqual(emp_resp.data["live_status"], EmployeeDevice.LiveStatus.OFFLINE)
+
+    def test_separate_create_and_delete_order_permissions(self):
+        mgr_create_only = User.objects.create_user(
+            username="mgr_create_only",
+            email="mgr_create@adarshbhopal.in",
+            password="Password@123",
+            role="office_worker",
+            full_name="Creator Manager",
+            can_create_orders=True,
+            can_delete_orders=False,
+            can_manage_clients=False,
+            can_manage_items=False,
+            is_active=True,
+        )
+        perms = set(mgr_create_only.get_effective_permissions())
+        self.assertIn("orders.create", perms)
+        self.assertNotIn("orders.delete", perms)
+        self.assertNotIn("clients.manage", perms)
+        self.assertNotIn("catalog.manage", perms)

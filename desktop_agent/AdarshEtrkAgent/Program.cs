@@ -19,7 +19,7 @@ namespace AdarshEtrkAgent;
 /// </summary>
 internal static class Program
 {
-    private const string AgentVersion = "1.2.0-etrk";
+    private const string AgentVersion = "1.3.0-etrk";
     private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "AdarshEtrkAgent";
@@ -40,6 +40,12 @@ internal static class Program
 
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessShutdownParameters(uint dwLevel, uint dwFlags);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);
@@ -116,6 +122,13 @@ internal static class Program
         public uint time;
         public int ptX;
         public int ptY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -266,6 +279,7 @@ internal static class Program
         }
 
         _activeConfig = config;
+        try { SetProcessShutdownParameters(0x4FF, 0); } catch { }
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
@@ -791,8 +805,8 @@ internal static class Program
                     lastLoopWallClock = DateTimeOffset.UtcNow;
                 }
 
-                // Always track continuously while the PC is powered on
-                var sample = CaptureSample(config.PollIntervalSeconds, config.IdleThresholdSeconds);
+                // Capture real 5s window engagement (500ms input, cursor movement, and focus/tab changes)
+                var sample = await CaptureWindowIntervalAsync(config.PollIntervalSeconds, config.IdleThresholdSeconds, ct);
                 buffer.Add(sample);
                 if (buffer.Count > 2500)
                 {
@@ -848,15 +862,14 @@ internal static class Program
             catch (Exception ex)
             {
                 WriteLog($"Loop error: {ex.Message}");
-            }
-
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(config.PollIntervalSeconds), ct);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(config.PollIntervalSeconds), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
 
@@ -864,46 +877,134 @@ internal static class Program
         WriteLog("Stopped AdarshEtrkAgent cleanly.");
     }
 
-    private static ActivitySamplePayload CaptureSample(int durationSeconds, int idleThresholdSeconds)
+    private static async Task<ActivitySamplePayload> CaptureWindowIntervalAsync(
+        int durationSeconds,
+        int idleThresholdSeconds,
+        CancellationToken ct)
     {
+        int subTicks = Math.Max(1, durationSeconds * 2); // 500ms ticks
+        int inputActiveTicks = 0;
+        long mouseDistPx = 0;
+        int focusChanges = 0;
+
+        uint prevInputTime = ReadLastInputTick();
+        GetCursorPos(out var prevPt);
+        var (lastProc, lastTitle) = ReadForegroundAppAndTitle();
+
+        for (int i = 0; i < subTicks; i++)
+        {
+            await Task.Delay(500, ct);
+
+            uint curInputTime = ReadLastInputTick();
+            if (curInputTime != prevInputTime)
+            {
+                inputActiveTicks++;
+                prevInputTime = curInputTime;
+            }
+
+            if (GetCursorPos(out var curPt))
+            {
+                long dist = Math.Abs((long)curPt.X - prevPt.X) + Math.Abs((long)curPt.Y - prevPt.Y);
+                if (dist >= 4)
+                {
+                    mouseDistPx += Math.Min(dist, 5000);
+                }
+                prevPt = curPt;
+            }
+
+            var (curProc, curTitle) = ReadForegroundAppAndTitle();
+            if (!string.Equals(curProc, lastProc, StringComparison.Ordinal) ||
+                !string.Equals(curTitle, lastTitle, StringComparison.Ordinal))
+            {
+                focusChanges++;
+                lastProc = curProc;
+                lastTitle = curTitle;
+            }
+        }
+
         uint idleSeconds = ReadIdleSeconds();
         bool isIdle = idleSeconds >= (uint)idleThresholdSeconds;
-        string procName = "idle";
-        string windowTitle = isIdle ? "Idle / Away from keyboard" : "";
-
-        if (!isIdle)
+        string procName = isIdle ? "idle" : lastProc;
+        string windowTitle = isIdle ? "Idle / Away from keyboard" : lastTitle;
+        if (windowTitle.Length > 290)
         {
-            IntPtr hwnd = GetForegroundWindow();
-            if (hwnd != IntPtr.Zero)
-            {
-                int len = GetWindowTextLength(hwnd);
-                if (len > 0)
-                {
-                    var sb = new StringBuilder(len + 2);
-                    GetWindowText(hwnd, sb, sb.Capacity);
-                    windowTitle = sb.ToString().Trim();
-                }
+            windowTitle = windowTitle[..290];
+        }
 
-                GetWindowThreadProcessId(hwnd, out uint pid);
-                if (pid > 0)
+        int activeInputSec = isIdle
+            ? 0
+            : Math.Clamp((int)Math.Round(inputActiveTicks * 0.5), 0, durationSeconds);
+
+        return new ActivitySamplePayload
+        {
+            RecordedAt = DateTimeOffset.Now.ToString("o"),
+            DurationSeconds = durationSeconds,
+            ProcessName = procName,
+            WindowTitle = windowTitle,
+            AppOrDomain = "",
+            IsIdle = isIdle,
+            IdleSeconds = (int)Math.Min(idleSeconds, int.MaxValue),
+            ActiveInputSeconds = activeInputSec,
+            InputEventsCount = isIdle ? 0 : inputActiveTicks,
+            MouseDistancePx = isIdle ? 0 : (int)Math.Min(mouseDistPx, 100000),
+            FocusChanges = isIdle ? 0 : focusChanges,
+        };
+    }
+
+    private static (string procName, string windowTitle) ReadForegroundAppAndTitle()
+    {
+        string procName = "desktop";
+        string windowTitle = "Windows Desktop / Lock Screen";
+
+        IntPtr hwnd = GetForegroundWindow();
+        if (hwnd != IntPtr.Zero)
+        {
+            int len = GetWindowTextLength(hwnd);
+            windowTitle = "";
+            if (len > 0)
+            {
+                var sb = new StringBuilder(len + 2);
+                GetWindowText(hwnd, sb, sb.Capacity);
+                windowTitle = sb.ToString().Trim();
+            }
+
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid > 0)
+            {
+                try
                 {
-                    try
-                    {
-                        using var proc = Process.GetProcessById((int)pid);
-                        procName = (proc.ProcessName ?? "unknown").Trim().ToLowerInvariant();
-                    }
-                    catch
-                    {
-                        procName = "unknown";
-                    }
+                    using var proc = Process.GetProcessById((int)pid);
+                    procName = (proc.ProcessName ?? "unknown").Trim().ToLowerInvariant();
+                }
+                catch
+                {
+                    procName = "unknown";
                 }
             }
             else
             {
-                procName = "desktop";
-                windowTitle = "Windows Desktop / Lock Screen";
+                procName = "unknown";
             }
         }
+        return (procName, windowTitle);
+    }
+
+    private static uint ReadLastInputTick()
+    {
+        var lii = new LASTINPUTINFO
+        {
+            cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>(),
+        };
+        return GetLastInputInfo(ref lii) ? lii.dwTime : 0;
+    }
+
+    private static ActivitySamplePayload CaptureSample(int durationSeconds, int idleThresholdSeconds)
+    {
+        uint idleSeconds = ReadIdleSeconds();
+        bool isIdle = idleSeconds >= (uint)idleThresholdSeconds;
+        var (procName, windowTitle) = isIdle
+            ? ("idle", "Idle / Away from keyboard")
+            : ReadForegroundAppAndTitle();
 
         if (windowTitle.Length > 290)
         {
@@ -919,6 +1020,10 @@ internal static class Program
             AppOrDomain = "",
             IsIdle = isIdle,
             IdleSeconds = (int)Math.Min(idleSeconds, int.MaxValue),
+            ActiveInputSeconds = isIdle ? 0 : durationSeconds,
+            InputEventsCount = isIdle ? 0 : 1,
+            MouseDistancePx = 0,
+            FocusChanges = 0,
         };
     }
 
@@ -1216,6 +1321,18 @@ internal sealed class ActivitySamplePayload
 
     [JsonPropertyName("idle_seconds")]
     public int IdleSeconds { get; set; }
+
+    [JsonPropertyName("active_input_seconds")]
+    public int ActiveInputSeconds { get; set; }
+
+    [JsonPropertyName("input_events_count")]
+    public int InputEventsCount { get; set; }
+
+    [JsonPropertyName("mouse_distance_px")]
+    public int MouseDistancePx { get; set; }
+
+    [JsonPropertyName("focus_changes")]
+    public int FocusChanges { get; set; }
 }
 
 internal sealed class HeartbeatPayload

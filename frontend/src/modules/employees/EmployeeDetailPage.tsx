@@ -44,7 +44,14 @@ import {
 } from "@/components/ui/table";
 import { FormField } from "@/components/forms/FormField";
 import { formatDateTimeIST } from "@/lib/utils";
-import type { ActivityCategory, DeviceEnrollmentResponse, EmployeeDeviceDto } from "@/types/employee";
+import type {
+  ActivityCategory,
+  DeviceEnrollmentResponse,
+  EmployeeDeviceDto,
+  EmployeeHourlyBucket,
+  EmployeeHourlyReason,
+  EmployeeHourlyTimelineSegment,
+} from "@/types/employee";
 
 function todayIsoLocal(): string {
   const now = new Date();
@@ -135,7 +142,12 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [chartScope, setChartScope] = React.useState<"shift" | "active">("shift");
   const [hoveredSegment, setHoveredSegment] = React.useState<{
     hour: number;
-    segment: "working" | "not_working" | "wasting" | "untracked";
+    segIndex: number;
+    segment: "working" | "not_working" | "wasting" | "off";
+    startMinute: number;
+    endMinute: number;
+    seconds: number;
+    reasons: EmployeeHourlyReason[];
     leftPx: number;
     topPx: number;
   } | null>(null);
@@ -150,17 +162,28 @@ export function EmployeeDetailPage(): React.ReactElement {
 
   const handleSegmentHover = (
     hour: number,
-    segment: "working" | "not_working" | "wasting" | "untracked",
+    segIndex: number,
+    seg: EmployeeHourlyTimelineSegment,
     segEl: HTMLDivElement | null,
   ) => {
     if (!segEl || !chartAreaRef.current) {
-      setHoveredSegment({ hour, segment, leftPx: 140, topPx: 24 });
+      setHoveredSegment({
+        hour,
+        segIndex,
+        segment: seg.status,
+        startMinute: seg.start_minute,
+        endMinute: seg.end_minute,
+        seconds: seg.seconds,
+        reasons: seg.reasons,
+        leftPx: 140,
+        topPx: 24,
+      });
       return;
     }
     const containerRect = chartAreaRef.current.getBoundingClientRect();
     const segRect = segEl.getBoundingClientRect();
     const modalWidth = 264;
-    const modalHeight = segment === "untracked" ? 78 : 132;
+    const modalHeight = seg.status === "off" ? 78 : 132;
     const spaceOnRight = containerRect.right - segRect.right;
     const rawLeft =
       spaceOnRight >= modalWidth + 14
@@ -169,7 +192,17 @@ export function EmployeeDetailPage(): React.ReactElement {
     const clampedLeft = Math.max(8, Math.min(containerRect.width - modalWidth - 8, rawLeft));
     const segCenterY = segRect.top - containerRect.top + segRect.height / 2;
     const clampedTop = Math.max(4, Math.min(Math.max(4, containerRect.height - modalHeight - 8), segCenterY - 36));
-    setHoveredSegment({ hour, segment, leftPx: clampedLeft, topPx: clampedTop });
+    setHoveredSegment({
+      hour,
+      segIndex,
+      segment: seg.status,
+      startMinute: seg.start_minute,
+      endMinute: seg.end_minute,
+      seconds: seg.seconds,
+      reasons: seg.reasons,
+      leftPx: clampedLeft,
+      topPx: clampedTop,
+    });
   };
 
   const reportQuery = useQuery({
@@ -633,10 +666,50 @@ export function EmployeeDetailPage(): React.ReactElement {
                 }
               }
 
+              const buildFallbackSegments = (b: EmployeeHourlyBucket): EmployeeHourlyTimelineSegment[] => {
+                const segs: EmployeeHourlyTimelineSegment[] = [];
+                let cursor = 0;
+                const pushPart = (
+                  status: EmployeeHourlyTimelineSegment["status"],
+                  sec: number,
+                  reasons: EmployeeHourlyReason[],
+                ) => {
+                  const mins = Math.min(60 - cursor, Math.max(sec > 0 ? 1 : 0, Math.round(sec / 60)));
+                  if (mins <= 0) return;
+                  segs.push({
+                    start_minute: cursor,
+                    end_minute: cursor + mins,
+                    minutes: mins,
+                    status,
+                    seconds: sec,
+                    reasons,
+                  });
+                  cursor += mins;
+                };
+                pushPart("working", b.productive_seconds, b.working_reasons ?? []);
+                pushPart("not_working", b.neutral_seconds + b.idle_seconds, b.not_working_reasons ?? []);
+                pushPart("wasting", b.unproductive_seconds, b.wasting_reasons ?? []);
+                if (cursor < 60) {
+                  segs.push({
+                    start_minute: cursor,
+                    end_minute: 60,
+                    minutes: 60 - cursor,
+                    status: "off",
+                    seconds: (60 - cursor) * 60,
+                    reasons: [],
+                  });
+                }
+                return segs;
+              };
+
               const hoveredBucket =
                 hoveredSegment !== null
                   ? visibleBuckets.find((b) => b.hour === hoveredSegment.hour) ?? null
                   : null;
+
+              const pad2 = (n: number) => String(n).padStart(2, "0");
+              const formatMinuteClock = (hr: number, minVal: number) =>
+                minVal >= 60 ? `${pad2((hr + 1) % 24)}:00` : `${pad2(hr)}:${pad2(minVal)}`;
 
               return (
                 <div
@@ -644,57 +717,44 @@ export function EmployeeDetailPage(): React.ReactElement {
                   className="relative flex min-h-0 flex-1 flex-col"
                   onMouseLeave={() => setHoveredSegment(null)}
                 >
-                  {/* Floating Mini-Modal Showing ONLY the Hovered Segment */}
+                  {/* Floating Mini-Modal Showing ONLY the Hovered Chronological Slice */}
                   {hoveredBucket && hoveredSegment ? (
                     (() => {
-                      const workSec = hoveredBucket.productive_seconds;
-                      const notWorkSec = hoveredBucket.neutral_seconds + hoveredBucket.idle_seconds;
-                      const wasteSec = hoveredBucket.unproductive_seconds;
-                      const totalSec = workSec + notWorkSec + wasteSec;
-                      const untrackedSec =
-                        hoveredBucket.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalSec));
                       const seg = hoveredSegment.segment;
-
                       const segMeta =
                         seg === "working"
                           ? {
                               title: "Working",
-                              seconds: workSec,
                               dotClass: "bg-emerald-600",
                               titleClass: "text-emerald-700",
                               borderClass: "border-emerald-300",
-                              reasons: hoveredBucket.working_reasons ?? [],
                               fallback: "Active work detected",
                             }
                           : seg === "wasting"
                             ? {
                                 title: "Time Wasting",
-                                seconds: wasteSec,
                                 dotClass: "bg-red-500",
                                 titleClass: "text-red-700",
                                 borderClass: "border-red-300",
-                                reasons: hoveredBucket.wasting_reasons ?? [],
-                                fallback: "Non-work / time wasting activity",
+                                fallback: "On PC, not working",
                               }
                             : seg === "not_working"
                               ? {
                                   title: "Not Working",
-                                  seconds: notWorkSec,
                                   dotClass: "bg-orange-500",
                                   titleClass: "text-orange-700",
                                   borderClass: "border-orange-300",
-                                  reasons: hoveredBucket.not_working_reasons ?? [],
                                   fallback: "Not using PC / idle",
                                 }
                               : {
-                                  title: "PC Off / Untracked",
-                                  seconds: untrackedSec,
-                                  dotClass: "border border-slate-300 bg-slate-100",
+                                  title: "PC Off",
+                                  dotClass: "bg-slate-300 border border-slate-400",
                                   titleClass: "text-slate-600",
                                   borderClass: "border-slate-300",
-                                  reasons: [],
-                                  fallback: "PC off or no activity tracked in this gap.",
+                                  fallback: "PC was off or no activity tracked in this span.",
                                 };
+
+                      const spanMins = Math.max(1, hoveredSegment.endMinute - hoveredSegment.startMinute);
 
                       return (
                         <div
@@ -712,19 +772,20 @@ export function EmployeeDetailPage(): React.ReactElement {
                               {segMeta.title}
                             </span>
                             <span className="font-mono text-[11px] font-medium text-slate-900">
-                              {formatDurationSeconds(segMeta.seconds)}
+                              {formatDurationSeconds(hoveredSegment.seconds)}
                             </span>
                           </div>
-                          <div className="mt-1 flex items-center justify-between text-[10.5px] text-slate-400">
-                            <span>
-                              {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
+                          <div className="mt-1 flex items-center justify-between text-[10.5px] text-slate-500">
+                            <span className="font-mono">
+                              {formatMinuteClock(hoveredBucket.hour, hoveredSegment.startMinute)} –{" "}
+                              {formatMinuteClock(hoveredBucket.hour, hoveredSegment.endMinute)}
                             </span>
-                            <span>{Math.round((segMeta.seconds / 3600) * 100)}% of 60m</span>
+                            <span>{spanMins}m slot</span>
                           </div>
 
                           <div className="mt-1.5 space-y-1 text-[11px]">
-                            {segMeta.reasons.length > 0 ? (
-                              segMeta.reasons.slice(0, 4).map((r) => (
+                            {hoveredSegment.reasons.length > 0 ? (
+                              hoveredSegment.reasons.slice(0, 4).map((r) => (
                                 <div key={r.reason} className="flex items-center justify-between gap-2 text-slate-700">
                                   <span className="truncate">{r.reason}</span>
                                   <span className="shrink-0 font-mono text-[10.5px] text-slate-500">
@@ -741,9 +802,9 @@ export function EmployeeDetailPage(): React.ReactElement {
                     })()
                   ) : null}
 
-                  {/* 60-Min Scale Chart Area */}
+                  {/* 60-Min Scattered Chronological Timeline Scale Area */}
                   <div className="relative flex min-h-[240px] flex-1 gap-2">
-                    {/* Left 60-min Y-Axis Labels */}
+                    {/* Left 60-min Y-Axis Labels (Bottom :00 -> Top :60) */}
                     <div className="hidden w-8 shrink-0 flex-col justify-between pt-5 pb-6 text-right font-mono text-[10px] text-slate-400 sm:flex">
                       <span>60m</span>
                       <span>45m</span>
@@ -768,15 +829,13 @@ export function EmployeeDetailPage(): React.ReactElement {
                           const notWorkSec = b.neutral_seconds + b.idle_seconds;
                           const wasteSec = b.unproductive_seconds;
                           const totalTrackedSec = workSec + notWorkSec + wasteSec;
-                          const untrackedSec = b.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalTrackedSec));
-                          const barCap = Math.max(3600, totalTrackedSec);
-                          const workPct = (workSec / barCap) * 100;
-                          const notWorkPct = (notWorkSec / barCap) * 100;
-                          const wastePct = (wasteSec / barCap) * 100;
                           const workMin = Math.round(workSec / 60);
                           const totalMin = Math.min(60, Math.round(totalTrackedSec / 60));
-                          const activeSeg =
-                            hoveredSegment?.hour === b.hour ? hoveredSegment.segment : null;
+                          const segments =
+                            b.segments && b.segments.length > 0 ? b.segments : buildFallbackSegments(b);
+                          const seenStatus = new Set<string>();
+                          const isColHovered = hoveredSegment?.hour === b.hour;
+
                           return (
                             <div
                               key={b.hour}
@@ -795,58 +854,49 @@ export function EmployeeDetailPage(): React.ReactElement {
                               >
                                 {totalMin > 0 ? `${totalMin}m` : "·"}
                               </span>
+                              {/* Chronological bottom-to-top (:00 bottom -> :60 top) */}
                               <div
-                                className={`flex w-full max-w-[58px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border bg-slate-100/80 transition-colors ${
-                                  activeSeg ? "border-slate-500" : "border-slate-300/80"
+                                className={`flex w-full max-w-[58px] flex-1 flex-col-reverse overflow-hidden rounded-[3px] border bg-slate-200 transition-colors ${
+                                  isColHovered ? "border-slate-500" : "border-slate-300/80"
                                 }`}
                               >
-                                {untrackedSec > 0 ? (
-                                  <div
-                                    data-testid={`bar-${b.hour}-untracked`}
-                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "untracked", e.currentTarget)}
-                                    onClick={(e) => handleSegmentHover(b.hour, "untracked", e.currentTarget)}
-                                    className={`min-h-[2px] flex-1 cursor-pointer transition-colors ${
-                                      activeSeg === "untracked" ? "bg-slate-200/70" : ""
-                                    }`}
-                                  />
-                                ) : null}
-                                {wastePct > 0 ? (
-                                  <div
-                                    data-testid={`bar-${b.hour}-wasting`}
-                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "wasting", e.currentTarget)}
-                                    onClick={(e) => handleSegmentHover(b.hour, "wasting", e.currentTarget)}
-                                    className={`min-h-[5px] cursor-pointer bg-red-500 transition-all ${
-                                      activeSeg === "wasting" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
-                                    }`}
-                                    style={{ height: `${wastePct}%` }}
-                                  />
-                                ) : null}
-                                {notWorkPct > 0 ? (
-                                  <div
-                                    data-testid={`bar-${b.hour}-not-working`}
-                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
-                                    onClick={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
-                                    className={`min-h-[5px] cursor-pointer bg-orange-500 transition-all ${
-                                      activeSeg === "not_working" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
-                                    }`}
-                                    style={{ height: `${notWorkPct}%` }}
-                                  />
-                                ) : null}
-                                {workPct > 0 ? (
-                                  <div
-                                    data-testid={`bar-${b.hour}-working`}
-                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "working", e.currentTarget)}
-                                    onClick={(e) => handleSegmentHover(b.hour, "working", e.currentTarget)}
-                                    className={`min-h-[5px] cursor-pointer bg-emerald-600 transition-all ${
-                                      activeSeg === "working" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
-                                    }`}
-                                    style={{ height: `${workPct}%` }}
-                                  />
-                                ) : null}
+                                {segments.map((seg, idx) => {
+                                  const keySlug = seg.status === "not_working" ? "not-working" : seg.status;
+                                  const isFirstOfStatus = !seenStatus.has(keySlug);
+                                  seenStatus.add(keySlug);
+                                  const isThisSegActive =
+                                    hoveredSegment?.hour === b.hour && hoveredSegment.segIndex === idx;
+                                  const bgClass =
+                                    seg.status === "working"
+                                      ? "bg-emerald-600"
+                                      : seg.status === "wasting"
+                                        ? "bg-red-500"
+                                        : seg.status === "not_working"
+                                          ? "bg-orange-500"
+                                          : "bg-slate-200";
+                                  return (
+                                    <div
+                                      key={`${b.hour}-${idx}-${seg.start_minute}-${seg.status}`}
+                                      data-testid={
+                                        isFirstOfStatus
+                                          ? `bar-${b.hour}-${keySlug}`
+                                          : `bar-${b.hour}-${keySlug}-${idx}`
+                                      }
+                                      onMouseEnter={(e) => handleSegmentHover(b.hour, idx, seg, e.currentTarget)}
+                                      onClick={(e) => handleSegmentHover(b.hour, idx, seg, e.currentTarget)}
+                                      className={`w-full cursor-pointer transition-all ${bgClass} ${
+                                        isThisSegActive
+                                          ? "brightness-110 ring-2 ring-inset ring-white/80"
+                                          : "hover:brightness-105"
+                                      }`}
+                                      style={{ height: `${(seg.minutes / 60) * 100}%` }}
+                                    />
+                                  );
+                                })}
                               </div>
                               <span
                                 className={`mt-1.5 text-[11px] font-medium ${
-                                  activeSeg ? "text-slate-900 underline" : "text-slate-600"
+                                  isColHovered ? "text-slate-900 underline" : "text-slate-600"
                                 }`}
                               >
                                 {String(b.hour).padStart(2, "0")}:00
@@ -862,9 +912,9 @@ export function EmployeeDetailPage(): React.ReactElement {
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-600" /> Working</span>
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-orange-500" /> Not Working <span className="text-slate-400">(Not using PC)</span></span>
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Time Wasting <span className="text-slate-400">(On PC, not working)</span></span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-slate-100" /> PC Off</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-slate-200 border border-slate-300" /> PC Off</span>
                     </div>
-                    <span className="text-[11px] text-slate-400">Hover any colored bar segment for its details</span>
+                    <span className="text-[11px] text-slate-400">Minute-by-minute timeline (:00 bottom → :60 top) · hover any slice</span>
                   </div>
                 </div>
               );

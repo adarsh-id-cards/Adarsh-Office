@@ -101,6 +101,15 @@ export interface EmployeeHourlyReason {
   seconds: number;
 }
 
+export interface EmployeeHourlyTimelineSegment {
+  start_minute: number;
+  end_minute: number;
+  minutes: number;
+  status: "working" | "not_working" | "wasting" | "off";
+  seconds: number;
+  reasons: EmployeeHourlyReason[];
+}
+
 export interface EmployeeHourlyBucket {
   hour: number;
   productive_seconds: number;
@@ -114,6 +123,7 @@ export interface EmployeeHourlyBucket {
   working_reasons?: EmployeeHourlyReason[];
   not_working_reasons?: EmployeeHourlyReason[];
   wasting_reasons?: EmployeeHourlyReason[];
+  segments?: EmployeeHourlyTimelineSegment[];
 }
 
 export interface WorkConclusionSessionDto {

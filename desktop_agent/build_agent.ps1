@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $BackendAsset) | Out-Null
 
 try {
-    # Include 1.05 MB zero-filled embedded resource (compresses to <2 KB in ZIP) so v1.5.0 agents pass Length >= 1MB during silent auto-update
+    # 1.05 MB zero-filled embedded resource (<2 KB in ZIP) so v1.5.0/v1.6.0 agents auto-update smoothly
     $bytes = New-Object byte[] 1048576
     [System.IO.File]::WriteAllBytes($PadFile, $bytes)
 
@@ -28,8 +28,6 @@ try {
         /out:"$OutExe" `
         /reference:System.dll `
         /reference:System.Core.dll `
-        /reference:System.Runtime.Serialization.dll `
-        /reference:System.Xml.dll `
         /resource:"$PadFile,compat_pad.bin" `
         "$Src"
 
@@ -45,4 +43,4 @@ finally {
 
 Copy-Item -Force "$OutExe" "$BackendAsset"
 $info = Get-Item "$BackendAsset"
-Write-Host ("Built AnyCPU .NET 4.0+ Windows 7-11 compatible EXE: {0} ({1} bytes)" -f $info.FullName, $info.Length)
+Write-Host ("Built pure .NET 4.0 AnyCPU EXE (Win7-11 + WinHTTP TLS 1.2 + tamper lock): {0} ({1} bytes)" -f $info.FullName, $info.Length)

@@ -592,3 +592,59 @@ class EmployeeEtrkTests(APITestCase):
             self.assertEqual(r.category, ActivitySample.Category.UNPRODUCTIVE)
             self.assertEqual(r.matched_rule_label, "Fake / Random Key Typing")
         self.assertEqual(rows[9].category, ActivitySample.Category.PRODUCTIVE)
+
+    def test_hourly_segments_are_chronological_and_zip_omits_uninstaller(self):
+        from apps.employees.services import build_windows_installer_zip
+
+        emp = Employee.objects.create(employee_code="EMP-TL", full_name="Timeline Tester")
+        raw, prefix, tok_hash = generate_device_token()
+        dev = EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="TL-PC",
+            token_hash=tok_hash,
+            token_prefix=prefix,
+        )
+
+        # Ensure ZIP contains Install-Adarsh-Tracker.bat checking negative exit codes and omits uninstaller
+        zbytes = build_windows_installer_zip(dev, raw, "https://office.adarshbhopal.in")
+        with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+            names = set(zf.namelist())
+            self.assertIn("Install-Adarsh-Tracker.bat", names)
+            self.assertNotIn("Uninstall-Adarsh-Tracker.bat", names)
+            bat_txt = zf.read("Install-Adarsh-Tracker.bat").decode("utf-8")
+            self.assertIn('if NOT "%ERRORLEVEL%"=="0"', bat_txt)
+
+        # Send mixed chronological timeline in hour 14: Working (00-02), Time Wasting (02-04),
+        # Not Working (04-06), Working again (06-08), rest Off (08-60)
+        base = timezone.localtime(timezone.now()).replace(hour=14, minute=0, second=0, microsecond=0)
+        samples = [
+            {"recorded_at": base.isoformat(), "duration_seconds": 120, "process_name": "coreldrw.exe", "window_title": "Card.cdr", "active_input_seconds": 100},
+            {"recorded_at": (base + timedelta(minutes=2)).isoformat(), "duration_seconds": 120, "process_name": "chrome.exe", "window_title": "Shorts - YouTube", "active_input_seconds": 80},
+            {"recorded_at": (base + timedelta(minutes=4)).isoformat(), "duration_seconds": 120, "process_name": "idle", "window_title": "Idle", "is_idle": True, "idle_seconds": 400},
+            {"recorded_at": (base + timedelta(minutes=6)).isoformat(), "duration_seconds": 120, "process_name": "winword.exe", "window_title": "List.docx", "active_input_seconds": 100},
+        ]
+        self.client.force_authenticate(None)
+        hb = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {"samples": samples},
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(hb.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(self.admin)
+        rep = self.client.get(f"/api/v1/employees/{emp.id}/report/?date={base.date().isoformat()}")
+        self.assertEqual(rep.status_code, status.HTTP_200_OK)
+        bucket_14 = next(b for b in rep.data["hourly_breakdown"] if b["hour"] == 14)
+        segs = bucket_14["segments"]
+        self.assertEqual(
+            [(s["start_minute"], s["end_minute"], s["status"]) for s in segs],
+            [
+                (0, 2, "working"),
+                (2, 4, "wasting"),
+                (4, 6, "not_working"),
+                (6, 8, "working"),
+                (8, 60, "off"),
+            ],
+        )
+        self.assertEqual(sum(s["minutes"] for s in segs), 60)

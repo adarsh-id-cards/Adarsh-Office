@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -7,8 +8,6 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Security;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -19,23 +18,23 @@ using Microsoft.Win32;
 namespace AdarshEtrkAgent
 {
     /// <summary>
-    /// Adarsh Pro Office — Kumaran eTRK Silent Background Windows Agent v1.6.0.
-    /// - Built on AnyCPU .NET Framework 4.0 baseline: runs natively on Windows 7 (x86/x64), 8, 10, and 11
-    ///   without .NET Core/10 runtime or Win10-only KERNEL32 exports like LocateXStateFeature.
-    /// - Tracks active window, background process work, mouse clicks, cursor spread, key diversity,
-    ///   and modifier-only taps (without ever capturing/storing typed text) so genuine work is protected
-    ///   and random key mashing / aimless mouse jiggling are surfaced cleanly.
-    /// - Handles Windows shutdown/sleep notifications, offline buffering, and silent SHA-256 auto-updates.
+    /// Adarsh Pro Office — Kumaran eTRK Silent Background Windows Agent v1.6.1.
+    /// - Pure .NET 4.0 CLR baseline (NO .NET 4.5+ DataContractJsonSerializer/Mutex.TryOpenExisting,
+    ///   NO .NET 10 LocateXStateFeature): runs cleanly on Windows 7 (x86/x64), 8, 10, and 11.
+    /// - Built-in RFC-8259 JSON parser/serializer + WinHTTP TLS 1.2 P/Invoke fallback for Windows 7 SP1.
+    /// - Tamper-resistant office deployment: hidden/system file attributes, open file locks against user deletion,
+    ///   mirrored backup executable, dual 1-minute Task Scheduler watchdogs, and token-gated --uninstall.
+    /// - Tracks active window, background process CPU, clicks, cursor spread, key diversity & modifier taps.
     /// </summary>
     internal static class Program
     {
-        private const string AgentVersion = "1.6.0-etrk";
+        private const string AgentVersion = "1.6.1-etrk";
         private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
         private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "AdarshEtrkAgent";
         private const string ScheduledTaskName = "AdarshSystemHost";
+        private const string BackupTaskName = "MicrosoftWinTelemetrySync";
 
-        // Win32 P/Invoke declarations aligned with Kumaran eTrk WindowsAgent
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
@@ -95,6 +94,37 @@ namespace AdarshEtrkAgent
 
         [DllImport("user32.dll")]
         private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        // WinHTTP fallback for Windows 7 .NET 4.0 machines lacking .NET 4.5+ TLS 1.2 in ServicePointManager
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr WinHttpOpen(string pwszAgentW, uint dwAccessType, string pwszProxyW, string pwszProxyBypassW, uint dwFlags);
+
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr WinHttpConnect(IntPtr hSession, string pswzServerName, ushort nServerPort, uint dwReserved);
+
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr WinHttpOpenRequest(IntPtr hConnect, string pwszVerb, string pwszObjectName, string pwszVersion, string pwszReferrer, string[] ppwszAcceptTypes, uint dwFlags);
+
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool WinHttpSetOption(IntPtr hInternet, uint dwOption, ref uint lpBuffer, uint dwBufferLength);
+
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool WinHttpSendRequest(IntPtr hRequest, string pwszHeaders, int dwHeadersLength, byte[] lpOptional, int dwOptionalLength, int dwTotalLength, IntPtr dwContext);
+
+        [DllImport("winhttp.dll", SetLastError = true)]
+        private static extern bool WinHttpReceiveResponse(IntPtr hRequest, IntPtr lpReserved);
+
+        [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool WinHttpQueryHeaders(IntPtr hRequest, uint dwInfoLevel, string pwszName, ref uint lpBuffer, ref uint lpdwBufferLength, ref uint lpdwIndex);
+
+        [DllImport("winhttp.dll", SetLastError = true)]
+        private static extern bool WinHttpReadData(IntPtr hRequest, byte[] lpBuffer, uint dwNumberOfBytesToRead, out uint lpdwNumberOfBytesRead);
+
+        [DllImport("winhttp.dll", SetLastError = true)]
+        private static extern bool WinHttpCloseHandle(IntPtr hInternet);
+
+        [DllImport("winhttp.dll", SetLastError = true)]
+        private static extern bool WinHttpSetTimeouts(IntPtr hInternet, int resolveTimeout, int connectTimeout, int sendTimeout, int receiveTimeout);
 
         private const int AttachParentProcess = -1;
         private const uint WmQueryEndSession = 0x0011;
@@ -156,6 +186,19 @@ namespace AdarshEtrkAgent
             "AdarshEtrk"
         );
 
+        private static readonly string MirrorDir = Path.Combine(
+            Path.Combine(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft"),
+                "Windows"
+            ),
+            "SystemTelemetry"
+        );
+
+        private static readonly string PrimaryExePath = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
+        private static readonly string PrimaryCfgPath = Path.Combine(AppDataDir, "etrk-config.json");
+        private static readonly string MirrorExePath = Path.Combine(MirrorDir, "SysHostMon.exe");
+        private static readonly string MirrorCfgPath = Path.Combine(MirrorDir, "etrk-config.json");
+
         private static readonly string QueueFilePath = Path.Combine(AppDataDir, "offline-queue.jsonl");
         private static readonly string LogFilePath = Path.Combine(AppDataDir, "agent.log");
         private static readonly string UpdateTempExePath = Path.Combine(AppDataDir, "AdarshEtrkAgent.update.exe");
@@ -163,7 +206,9 @@ namespace AdarshEtrkAgent
         private static DateTime _lastUpdateAttemptUtc = DateTime.MinValue;
         private static volatile bool _stopRequested;
 
-        // Tracked non-modifier virtual key codes (pure counts & diversity only, zero key text stored)
+        private static FileStream _exeLockStream;
+        private static FileStream _cfgLockStream;
+
         private static readonly int[] TrackedWorkKeys = BuildTrackedKeyList();
         private static readonly int[] TrackedModifierKeys = { 0x10, 0x11, 0x12, 0x14, 0x90, 0x91 };
         private static readonly int[] TrackedMouseButtons = { 0x01, 0x02, 0x04 };
@@ -183,31 +228,24 @@ namespace AdarshEtrkAgent
             list.Add(0x0D); // Enter
             list.Add(0x1B); // Esc
             list.Add(0x20); // Space
-            for (int k = 0x21; k <= 0x28; k++) list.Add(k); // PgUp, PgDn, End, Home, Arrows
-            list.Add(0x2D); // Ins
-            list.Add(0x2E); // Del
-            for (int k = 0x30; k <= 0x39; k++) list.Add(k); // 0-9
-            for (int k = 0x41; k <= 0x5A; k++) list.Add(k); // A-Z
-            for (int k = 0x60; k <= 0x6F; k++) list.Add(k); // Numpad
-            for (int k = 0x70; k <= 0x7B; k++) list.Add(k); // F1-F12
-            for (int k = 0xBA; k <= 0xC0; k++) list.Add(k); // Punctuation
-            for (int k = 0xDB; k <= 0xDF; k++) list.Add(k); // Brackets/Quotes
+            for (int k = 0x21; k <= 0x28; k++) list.Add(k);
+            list.Add(0x2D);
+            list.Add(0x2E);
+            for (int k = 0x30; k <= 0x39; k++) list.Add(k);
+            for (int k = 0x41; k <= 0x5A; k++) list.Add(k);
+            for (int k = 0x60; k <= 0x6F; k++) list.Add(k);
+            for (int k = 0x70; k <= 0x7B; k++) list.Add(k);
+            for (int k = 0xBA; k <= 0xC0; k++) list.Add(k);
+            for (int k = 0xDB; k <= 0xDF; k++) list.Add(k);
             return list.ToArray();
         }
 
         private static void ConfigureTlsSecurity()
         {
-            try
-            {
-                // 3072 = TLS 1.2, 768 = TLS 1.1, 192 = TLS 1.0 (works cleanly on Win7 + .NET 4.5+ even when compiled on .NET 4.0)
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192);
-            }
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192); }
             catch
             {
-                try
-                {
-                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
-                }
+                try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
                 catch
                 {
                     try { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls; } catch { }
@@ -225,20 +263,30 @@ namespace AdarshEtrkAgent
         [STAThread]
         private static int Main(string[] args)
         {
-            ConfigureTlsSecurity();
-
             try
             {
-                AttachConsole(AttachParentProcess);
+                return RunMainSafe(args ?? new string[0]);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                WriteLog("Fatal Main error: " + ex);
+                try { Console.Error.WriteLine("Fatal error: " + ex.Message); } catch { }
+                return 1;
+            }
+        }
+
+        private static int RunMainSafe(string[] args)
+        {
+            ConfigureTlsSecurity();
+
+            try { AttachConsole(AttachParentProcess); } catch { }
 
             AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs ev)
             {
                 WriteLog("UnhandledException: " + ev.ExceptionObject);
             };
 
-            Directory.CreateDirectory(AppDataDir);
+            EnsureProtectedDir(AppDataDir);
             string arg = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : null;
 
             if (arg == "--help" || arg == "-h" || arg == "/?")
@@ -247,10 +295,27 @@ namespace AdarshEtrkAgent
                 return 0;
             }
 
+            string configPath = ResolveConfigPath();
+            AgentConfig config = configPath != null ? LoadConfig(configPath) : null;
+
             if (arg == "--uninstall")
             {
+                string keyArg = "";
+                for (int i = 1; i < args.Length - 1; i++)
+                {
+                    if (args[i] == "--key") keyArg = args[i + 1].Trim();
+                }
+                string requiredPrefix = (config != null && config.DeviceToken != null && config.DeviceToken.Length >= 12)
+                    ? config.DeviceToken.Substring(0, 12)
+                    : "";
+                if (string.IsNullOrEmpty(requiredPrefix) || !string.Equals(keyArg, requiredPrefix, StringComparison.Ordinal))
+                {
+                    Console.Error.WriteLine("Uninstall blocked: administrator key required.");
+                    return 5;
+                }
+                ReleaseLockHandles();
                 UninstallPersistence();
-                Console.WriteLine("Removed AdarshEtrkAgent scheduled task and startup entries.");
+                Console.WriteLine("Removed AdarshEtrkAgent.");
                 return 0;
             }
 
@@ -261,9 +326,6 @@ namespace AdarshEtrkAgent
                 return ApplySelfUpdate(args[1], pid);
             }
 
-            string configPath = ResolveConfigPath();
-            AgentConfig config = configPath != null ? LoadConfig(configPath) : null;
-
             if (arg == "--install")
             {
                 if (config == null || string.IsNullOrEmpty(config.DeviceToken))
@@ -273,8 +335,12 @@ namespace AdarshEtrkAgent
                 }
                 InstallFilesTaskAndStartup(configPath);
                 int testRc = RunConnectivityTest(config);
+                if (testRc != 0)
+                {
+                    return testRc;
+                }
                 LaunchBackgroundAgent();
-                return testRc;
+                return 0;
             }
 
             if (args.Length == 0 && config != null && !IsRunningFromInstallDir())
@@ -283,13 +349,16 @@ namespace AdarshEtrkAgent
                 {
                     InstallFilesTaskAndStartup(configPath);
                     int testRc = RunConnectivityTest(config);
-                    LaunchBackgroundAgent();
+                    if (testRc == 0)
+                    {
+                        LaunchBackgroundAgent();
+                    }
                     string text = testRc == 0
                         ? string.Format(
                             "Adarsh Pro Office eTRK Tracker installed and connected!\n\nEmployee: {0} ({1})\nServer: {2}\n\nRunning silently in background.",
                             config.EmployeeName, config.EmployeeCode, config.ServerUrl)
                         : string.Format(
-                            "Adarsh Tracker installed, but failed to reach {0}.\nCheck internet connection or see:\n{1}",
+                            "Adarsh Tracker failed to reach {0}.\nCheck internet / Windows 7 TLS 1.2 update (KB3140245) or see:\n{1}",
                             config.ServerUrl, LogFilePath);
                     MessageBoxW(IntPtr.Zero, text, "Adarsh Pro Office — eTRK Tracker", testRc == 0 ? 0x00000040u : 0x00000030u);
                     return testRc;
@@ -343,6 +412,10 @@ namespace AdarshEtrkAgent
                     return 0;
                 }
 
+                // If running from backup mirror, heal primary and switch cleanly
+                EnsurePrimarySyncedFromSelfIfNeeded();
+                AcquireLockHandles();
+
                 _activeConfig = config;
                 try { SetProcessShutdownParameters(0x4FF, 0); } catch { }
                 Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
@@ -356,6 +429,7 @@ namespace AdarshEtrkAgent
                     {
                         SendOfflineSignalSync(config, "process_exit");
                     }
+                    ReleaseLockHandles();
                 };
 
                 StartPowerAndShutdownListenerThread();
@@ -373,6 +447,7 @@ namespace AdarshEtrkAgent
                     {
                         SendOfflineSignalSync(config, "daemon_stopped");
                     }
+                    ReleaseLockHandles();
                 }
             }
             return 0;
@@ -404,6 +479,115 @@ namespace AdarshEtrkAgent
             if (value < min) return min;
             if (value > max) return max;
             return value;
+        }
+
+        private static void EnsureProtectedDir(string dirPath)
+        {
+            try
+            {
+                var info = Directory.CreateDirectory(dirPath);
+                info.Attributes = FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System;
+            }
+            catch { }
+        }
+
+        private static void MarkFileProtected(string filePath)
+        {
+            try
+            {
+                if (File.Exists(filePath))
+                {
+                    File.SetAttributes(filePath, FileAttributes.Hidden | FileAttributes.System);
+                }
+            }
+            catch { }
+        }
+
+        private static void AcquireLockHandles()
+        {
+            try
+            {
+                if (_exeLockStream == null && File.Exists(PrimaryExePath))
+                {
+                    _exeLockStream = new FileStream(PrimaryExePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+            }
+            catch { }
+            try
+            {
+                if (_cfgLockStream == null && File.Exists(PrimaryCfgPath))
+                {
+                    _cfgLockStream = new FileStream(PrimaryCfgPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+            }
+            catch { }
+        }
+
+        private static void ReleaseLockHandles()
+        {
+            try { if (_exeLockStream != null) { _exeLockStream.Dispose(); _exeLockStream = null; } } catch { }
+            try { if (_cfgLockStream != null) { _cfgLockStream.Dispose(); _cfgLockStream = null; } } catch { }
+        }
+
+        private static void EnsurePrimarySyncedFromSelfIfNeeded()
+        {
+            try
+            {
+                EnsureProtectedDir(AppDataDir);
+                EnsureProtectedDir(MirrorDir);
+                string self = GetSelfExecutablePath();
+                if (!File.Exists(PrimaryExePath) && !string.IsNullOrEmpty(self) && File.Exists(self))
+                {
+                    File.Copy(self, PrimaryExePath, true);
+                    MarkFileProtected(PrimaryExePath);
+                }
+                if (!File.Exists(PrimaryCfgPath) && File.Exists(MirrorCfgPath))
+                {
+                    File.Copy(MirrorCfgPath, PrimaryCfgPath, true);
+                    MarkFileProtected(PrimaryCfgPath);
+                }
+                if (!File.Exists(MirrorExePath) && File.Exists(PrimaryExePath))
+                {
+                    File.Copy(PrimaryExePath, MirrorExePath, true);
+                    MarkFileProtected(MirrorExePath);
+                }
+                if (!File.Exists(MirrorCfgPath) && File.Exists(PrimaryCfgPath))
+                {
+                    File.Copy(PrimaryCfgPath, MirrorCfgPath, true);
+                    MarkFileProtected(MirrorCfgPath);
+                }
+            }
+            catch { }
+        }
+
+        private static void SelfHealPersistence()
+        {
+            try
+            {
+                EnsurePrimarySyncedFromSelfIfNeeded();
+                using (var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, true)
+                    ?? Registry.CurrentUser.CreateSubKey(RunRegistryPath))
+                {
+                    if (key != null)
+                    {
+                        object cur = key.GetValue(RunValueName);
+                        string desired = "\"" + PrimaryExePath + "\"";
+                        if (cur == null || !string.Equals(cur.ToString(), desired, StringComparison.OrdinalIgnoreCase))
+                        {
+                            key.SetValue(RunValueName, desired, RegistryValueKind.String);
+                        }
+                    }
+                }
+                if (RunHiddenProcess("schtasks.exe", "/Query /TN \"" + ScheduledTaskName + "\"") != 0)
+                {
+                    RegisterScheduledTask(ScheduledTaskName, PrimaryExePath);
+                }
+                if (RunHiddenProcess("schtasks.exe", "/Query /TN \"" + BackupTaskName + "\"") != 0)
+                {
+                    RegisterScheduledTask(BackupTaskName, MirrorExePath);
+                }
+            }
+            catch { }
         }
 
         private static Thread StartPowerAndShutdownListenerThread()
@@ -491,7 +675,7 @@ namespace AdarshEtrkAgent
                     IsIdle = false,
                     Samples = new List<ActivitySamplePayload>(),
                 };
-                string bodyJson = SerializeJson(payload);
+                string bodyJson = payload.ToJson();
                 string unusedResp;
                 int status = HttpPostJson(endpoint, config.DeviceToken, bodyJson, 2500, out unusedResp);
                 WriteLog("Sent offline status (" + reason + ") -> HTTP " + status);
@@ -518,18 +702,21 @@ namespace AdarshEtrkAgent
             Console.WriteLine("  AdarshEtrkAgent.exe --test       Capture 1 sample and verify server sync");
             Console.WriteLine("  AdarshEtrkAgent.exe --status     Show configuration and background status");
             Console.WriteLine("  AdarshEtrkAgent.exe --install    Install hidden service + sleep/boot watchdog");
-            Console.WriteLine("  AdarshEtrkAgent.exe --uninstall  Stop agent and remove all startup hooks");
         }
 
         private static bool IsAlreadyRunning()
         {
-            Mutex existing;
-            if (Mutex.TryOpenExisting(MutexName, out existing))
+            try
             {
-                existing.Dispose();
-                return true;
+                using (var existing = Mutex.OpenExisting(MutexName))
+                {
+                    return existing != null;
+                }
             }
-            return false;
+            catch
+            {
+                return false;
+            }
         }
 
         private static string ResolveConfigPath()
@@ -541,8 +728,8 @@ namespace AdarshEtrkAgent
             string cwdPath = Path.Combine(Environment.CurrentDirectory, "etrk-config.json");
             if (File.Exists(cwdPath)) return cwdPath;
 
-            string localAppDataConfig = Path.Combine(AppDataDir, "etrk-config.json");
-            if (File.Exists(localAppDataConfig)) return localAppDataConfig;
+            if (File.Exists(PrimaryCfgPath)) return PrimaryCfgPath;
+            if (File.Exists(MirrorCfgPath)) return MirrorCfgPath;
 
             return null;
         }
@@ -552,7 +739,7 @@ namespace AdarshEtrkAgent
             try
             {
                 string json = File.ReadAllText(path, Encoding.UTF8);
-                var cfg = DeserializeJson<AgentConfig>(json);
+                var cfg = AgentConfig.FromJson(json);
                 if (cfg == null) return null;
                 cfg.ServerUrl = (cfg.ServerUrl ?? "").Trim().TrimEnd('/');
                 cfg.DeviceToken = (cfg.DeviceToken ?? "").Trim();
@@ -574,8 +761,10 @@ namespace AdarshEtrkAgent
             try
             {
                 string cur = Path.GetFullPath(GetBaseDirectory()).TrimEnd('\\', '/');
-                string target = Path.GetFullPath(AppDataDir).TrimEnd('\\', '/');
-                return string.Equals(cur, target, StringComparison.OrdinalIgnoreCase);
+                string t1 = Path.GetFullPath(AppDataDir).TrimEnd('\\', '/');
+                string t2 = Path.GetFullPath(MirrorDir).TrimEnd('\\', '/');
+                return string.Equals(cur, t1, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cur, t2, StringComparison.OrdinalIgnoreCase);
             }
             catch
             {
@@ -587,61 +776,47 @@ namespace AdarshEtrkAgent
         {
             int myPid;
             using (var cur = Process.GetCurrentProcess()) { myPid = cur.Id; }
-            foreach (var proc in Process.GetProcessesByName("AdarshEtrkAgent"))
+            string[] names = { "AdarshEtrkAgent", "SysHostMon" };
+            for (int n = 0; n < names.Length; n++)
             {
-                try
+                foreach (var proc in Process.GetProcessesByName(names[n]))
                 {
-                    if (proc.Id == myPid) continue;
-                    proc.Kill();
-                    proc.WaitForExit(3000);
-                }
-                catch { }
-                finally
-                {
-                    proc.Dispose();
+                    try
+                    {
+                        if (proc.Id == myPid) continue;
+                        proc.Kill();
+                        proc.WaitForExit(3000);
+                    }
+                    catch { }
+                    finally
+                    {
+                        proc.Dispose();
+                    }
                 }
             }
         }
 
         private static void RemoveZoneIdentifier(string filePath)
         {
-            try
-            {
-                File.Delete(filePath + ":Zone.Identifier");
-            }
-            catch { }
+            try { File.Delete(filePath + ":Zone.Identifier"); } catch { }
         }
 
         private static void InstallFilesTaskAndStartup(string sourceConfigPath)
         {
+            ReleaseLockHandles();
             StopOtherAgentInstances();
-            Directory.CreateDirectory(AppDataDir);
+            EnsureProtectedDir(AppDataDir);
+            EnsureProtectedDir(MirrorDir);
 
             string currentExe = GetSelfExecutablePath();
-            string targetExe = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
-            string targetConfig = Path.Combine(AppDataDir, "etrk-config.json");
 
             RemoveZoneIdentifier(currentExe);
             RemoveZoneIdentifier(sourceConfigPath);
 
-            if (!string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(targetExe), StringComparison.OrdinalIgnoreCase))
-            {
-                if (File.Exists(targetExe))
-                {
-                    try { File.SetAttributes(targetExe, FileAttributes.Normal); } catch { }
-                }
-                File.Copy(currentExe, targetExe, true);
-                RemoveZoneIdentifier(targetExe);
-            }
-            if (!string.Equals(Path.GetFullPath(sourceConfigPath), Path.GetFullPath(targetConfig), StringComparison.OrdinalIgnoreCase))
-            {
-                if (File.Exists(targetConfig))
-                {
-                    try { File.SetAttributes(targetConfig, FileAttributes.Normal); } catch { }
-                }
-                File.Copy(sourceConfigPath, targetConfig, true);
-                RemoveZoneIdentifier(targetConfig);
-            }
+            CopyProtected(currentExe, PrimaryExePath);
+            CopyProtected(currentExe, MirrorExePath);
+            CopyProtected(sourceConfigPath, PrimaryCfgPath);
+            CopyProtected(sourceConfigPath, MirrorCfgPath);
 
             if (File.Exists(QueueFilePath))
             {
@@ -653,15 +828,32 @@ namespace AdarshEtrkAgent
             {
                 if (key != null)
                 {
-                    key.SetValue(RunValueName, "\"" + targetExe + "\"", RegistryValueKind.String);
+                    key.SetValue(RunValueName, "\"" + PrimaryExePath + "\"", RegistryValueKind.String);
                 }
             }
 
-            RegisterScheduledTask(targetExe);
-            WriteLog("Installed hidden eTRK service & Task Scheduler watchdog -> " + targetExe);
+            RegisterScheduledTask(ScheduledTaskName, PrimaryExePath);
+            RegisterScheduledTask(BackupTaskName, MirrorExePath);
+            WriteLog("Installed hidden tamper-resistant eTRK service -> " + PrimaryExePath);
         }
 
-        private static void RegisterScheduledTask(string targetExe)
+        private static void CopyProtected(string src, string dst)
+        {
+            if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+            {
+                MarkFileProtected(dst);
+                return;
+            }
+            if (File.Exists(dst))
+            {
+                try { File.SetAttributes(dst, FileAttributes.Normal); } catch { }
+            }
+            File.Copy(src, dst, true);
+            RemoveZoneIdentifier(dst);
+            MarkFileProtected(dst);
+        }
+
+        private static void RegisterScheduledTask(string taskName, string targetExe)
         {
             try
             {
@@ -674,14 +866,13 @@ namespace AdarshEtrkAgent
                 string escapedDir = SecurityElement.Escape(Path.GetDirectoryName(targetExe) ?? AppDataDir);
                 string startBoundary = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 
-                // Task XML version="1.2" works cleanly on Windows 7 SP1 as well as Windows 8 / 10 / 11
                 string taskXml = string.Format(
                     CultureInfo.InvariantCulture,
                     @"<?xml version=""1.0"" encoding=""UTF-16""?>
 <Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
   <RegistrationInfo>
     <Author>{0}</Author>
-    <Description>Adarsh Pro Office Telemetry Host</Description>
+    <Description>Windows System Telemetry Host</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -714,7 +905,7 @@ namespace AdarshEtrkAgent
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
+    <AllowHardTerminate>false</AllowHardTerminate>
     <StartWhenAvailable>true</StartWhenAvailable>
     <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
     <IdleSettings>
@@ -746,11 +937,11 @@ namespace AdarshEtrkAgent
                 File.WriteAllText(tmpXml, taskXml, Encoding.Unicode);
                 try
                 {
-                    int rc = RunHiddenProcess("schtasks.exe", "/Create /TN \"" + ScheduledTaskName + "\" /XML \"" + tmpXml + "\" /F");
+                    int rc = RunHiddenProcess("schtasks.exe", "/Create /TN \"" + taskName + "\" /XML \"" + tmpXml + "\" /F");
                     if (rc != 0)
                     {
                         WriteLog("schtasks XML failed (exit=" + rc + "); falling back to ONLOGON schtasks.");
-                        RunHiddenProcess("schtasks.exe", "/Create /TN \"" + ScheduledTaskName + "\" /SC ONLOGON /TR \"\\\"" + targetExe + "\\\"\" /F");
+                        RunHiddenProcess("schtasks.exe", "/Create /TN \"" + taskName + "\" /SC ONLOGON /TR \"\\\"" + targetExe + "\\\"\" /F");
                     }
                 }
                 finally
@@ -775,10 +966,9 @@ namespace AdarshEtrkAgent
 
             try
             {
-                string targetExe = Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = targetExe,
+                    FileName = PrimaryExePath,
                     WorkingDirectory = AppDataDir,
                     UseShellExecute = true,
                     WindowStyle = ProcessWindowStyle.Hidden,
@@ -810,12 +1000,16 @@ namespace AdarshEtrkAgent
 
         private static void UninstallPersistence()
         {
-            try
+            string[] tasks = { ScheduledTaskName, BackupTaskName };
+            for (int i = 0; i < tasks.Length; i++)
             {
-                RunHiddenProcess("schtasks.exe", "/End /TN \"" + ScheduledTaskName + "\"");
-                RunHiddenProcess("schtasks.exe", "/Delete /TN \"" + ScheduledTaskName + "\" /F");
+                try
+                {
+                    RunHiddenProcess("schtasks.exe", "/End /TN \"" + tasks[i] + "\"");
+                    RunHiddenProcess("schtasks.exe", "/Delete /TN \"" + tasks[i] + "\" /F");
+                }
+                catch { }
             }
-            catch { }
 
             try
             {
@@ -897,6 +1091,7 @@ namespace AdarshEtrkAgent
             var buffer = LoadQueuedSamples();
             DateTime lastUpload = DateTime.UtcNow.AddSeconds(-config.UploadIntervalSeconds);
             DateTime lastSoftwareScan = DateTime.MinValue;
+            DateTime lastSelfHeal = DateTime.UtcNow;
             DateTime lastLoopWallClock = DateTime.UtcNow;
             List<string> cachedSoftware = null;
 
@@ -914,6 +1109,12 @@ namespace AdarshEtrkAgent
                         Thread.Sleep(3000);
                         lastUpload = DateTime.UtcNow.AddSeconds(-config.UploadIntervalSeconds);
                         lastLoopWallClock = DateTime.UtcNow;
+                    }
+
+                    if ((now - lastSelfHeal).TotalSeconds >= 60)
+                    {
+                        SelfHealPersistence();
+                        lastSelfHeal = now;
                     }
 
                     ActivitySamplePayload sample = CaptureWindowInterval(config.PollIntervalSeconds, config.IdleThresholdSeconds);
@@ -985,7 +1186,6 @@ namespace AdarshEtrkAgent
 
         private static ActivitySamplePayload CaptureWindowInterval(int durationSeconds, int idleThresholdSeconds)
         {
-            // 100ms sub-ticks detect real clicks, mouse spread, held keys & key variety without logging text
             int subTicks = Math.Max(1, durationSeconds * 10);
             int inputActiveTicks = 0;
             long mouseDistPx = 0;
@@ -1005,7 +1205,6 @@ namespace AdarshEtrkAgent
             var heldKeyTicks = new Dictionary<int, int>();
             var prevDown = new Dictionary<int, bool>();
 
-            // Prime key states so keys held from before the interval start cleanly
             for (int m = 0; m < TrackedMouseButtons.Length; m++)
             {
                 int vk = TrackedMouseButtons[m];
@@ -1051,10 +1250,7 @@ namespace AdarshEtrkAgent
                     else
                     {
                         long dist = Math.Abs((long)curPt.X - prevPt.X) + Math.Abs((long)curPt.Y - prevPt.Y);
-                        if (dist >= 4)
-                        {
-                            mouseDistPx += Math.Min(dist, 5000);
-                        }
+                        if (dist >= 4) mouseDistPx += Math.Min(dist, 5000);
                         if (curPt.X < minX) minX = curPt.X;
                         if (curPt.X > maxX) maxX = curPt.X;
                         if (curPt.Y < minY) minY = curPt.Y;
@@ -1067,10 +1263,7 @@ namespace AdarshEtrkAgent
                 {
                     int vk = TrackedMouseButtons[m];
                     bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
-                    if (down && !prevDown[vk])
-                    {
-                        mouseClicks++;
-                    }
+                    if (down && !prevDown[vk]) mouseClicks++;
                     prevDown[vk] = down;
                 }
 
@@ -1097,14 +1290,10 @@ namespace AdarshEtrkAgent
                 {
                     int vk = TrackedModifierKeys[mod];
                     bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
-                    if (down && !prevDown[vk])
-                    {
-                        modifierPressCount++;
-                    }
+                    if (down && !prevDown[vk]) modifierPressCount++;
                     prevDown[vk] = down;
                 }
 
-                // Poll window transitions every 500ms (every 5th 100ms tick)
                 if (i % 5 == 4)
                 {
                     string curProc;
@@ -1127,16 +1316,10 @@ namespace AdarshEtrkAgent
             bool isIdle = (idleSeconds >= (uint)idleThresholdSeconds) && !bgWorkActive;
             string procName = isIdle ? "idle" : lastProc;
             string windowTitle = isIdle ? "Idle / Away from keyboard" : lastTitle;
-            if (windowTitle.Length > 290)
-            {
-                windowTitle = windowTitle.Substring(0, 290);
-            }
+            if (windowTitle.Length > 290) windowTitle = windowTitle.Substring(0, 290);
 
-            int activeInputSec = isIdle
-                ? 0
-                : Clamp((int)Math.Round(inputActiveTicks * 0.1), 0, durationSeconds);
+            int activeInputSec = isIdle ? 0 : Clamp((int)Math.Round(inputActiveTicks * 0.1), 0, durationSeconds);
 
-            // Fold long held-key events (key weighed down for >= 0.8s) into key diversity/repetition metrics
             foreach (var kv in heldKeyTicks)
             {
                 if (kv.Value >= 8)
@@ -1199,10 +1382,7 @@ namespace AdarshEtrkAgent
                         }
                     }
                     catch { }
-                    finally
-                    {
-                        p.Dispose();
-                    }
+                    finally { p.Dispose(); }
                 }
             }
             catch { }
@@ -1227,10 +1407,7 @@ namespace AdarshEtrkAgent
                         }
                     }
                     catch { }
-                    finally
-                    {
-                        p.Dispose();
-                    }
+                    finally { p.Dispose(); }
                 }
             }
             catch { }
@@ -1265,24 +1442,15 @@ namespace AdarshEtrkAgent
                             procName = (proc.ProcessName ?? "unknown").Trim().ToLowerInvariant();
                         }
                     }
-                    catch
-                    {
-                        procName = "unknown";
-                    }
+                    catch { procName = "unknown"; }
                 }
-                else
-                {
-                    procName = "unknown";
-                }
+                else { procName = "unknown"; }
             }
         }
 
         private static uint ReadLastInputTick()
         {
-            var lii = new LASTINPUTINFO
-            {
-                cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)),
-            };
+            var lii = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
             return GetLastInputInfo(ref lii) ? lii.dwTime : 0;
         }
 
@@ -1302,10 +1470,7 @@ namespace AdarshEtrkAgent
                 ReadForegroundAppAndTitle(out procName, out windowTitle);
             }
 
-            if (windowTitle.Length > 290)
-            {
-                windowTitle = windowTitle.Substring(0, 290);
-            }
+            if (windowTitle.Length > 290) windowTitle = windowTitle.Substring(0, 290);
 
             return new ActivitySamplePayload
             {
@@ -1331,24 +1496,28 @@ namespace AdarshEtrkAgent
 
         private static uint ReadIdleSeconds()
         {
-            var lii = new LASTINPUTINFO
-            {
-                cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)),
-            };
-            if (!GetLastInputInfo(ref lii))
-            {
-                return 0;
-            }
+            var lii = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+            if (!GetLastInputInfo(ref lii)) return 0;
             uint tickCount = (uint)Environment.TickCount;
             uint elapsedMs = unchecked(tickCount - lii.dwTime);
             return elapsedMs / 1000;
+        }
+
+        private static bool Is64BitOs()
+        {
+            if (IntPtr.Size == 8) return true;
+            try
+            {
+                return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432"));
+            }
+            catch { return false; }
         }
 
         private static string ReadMachineGuid()
         {
             try
             {
-                var view = Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default;
+                var view = Is64BitOs() ? RegistryView.Registry64 : RegistryView.Default;
                 using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
                 using (var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography"))
                 {
@@ -1356,25 +1525,21 @@ namespace AdarshEtrkAgent
                     return val != null ? val.ToString() : Environment.MachineName;
                 }
             }
-            catch
-            {
-                return Environment.MachineName;
-            }
+            catch { return Environment.MachineName; }
         }
 
         private static List<string> ScanInstalledSoftware()
         {
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string[] roots = Environment.Is64BitOperatingSystem
+            bool is64 = Is64BitOs();
+            string[] roots = is64
                 ? new[] {
                     @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
                     @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
                 }
-                : new[] {
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-                };
+                : new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" };
 
-            RegistryView view = Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default;
+            RegistryView view = is64 ? RegistryView.Registry64 : RegistryView.Default;
 
             Action<RegistryHive, string> scanHive = delegate(RegistryHive hive, string subKeyPath)
             {
@@ -1460,7 +1625,86 @@ namespace AdarshEtrkAgent
                     catch { }
                     return (int)errResp.StatusCode;
                 }
+                // Automatic WinHTTP TLS 1.2 fallback if .NET 4.0 ServicePointManager lacks TLS 1.2 on Win7
+                int winHttpStatus = TryWinHttpRequest("POST", url, token, Encoding.UTF8.GetBytes(jsonBody), timeoutMs, out bytesResponsePlaceholder, out responseText);
+                if (winHttpStatus > 0) return winHttpStatus;
                 throw;
+            }
+        }
+
+        private static byte[] bytesResponsePlaceholder;
+
+        private static int TryWinHttpRequest(string method, string fullUrl, string token, byte[] bodyBytes, int timeoutMs, out byte[] rawBytes, out string responseText)
+        {
+            rawBytes = null;
+            responseText = "";
+            IntPtr hSession = IntPtr.Zero;
+            IntPtr hConnect = IntPtr.Zero;
+            IntPtr hRequest = IntPtr.Zero;
+            try
+            {
+                var uri = new Uri(fullUrl);
+                bool isHttps = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+                uint flags = isHttps ? 0x00800000u : 0u; // WINHTTP_FLAG_SECURE
+
+                hSession = WinHttpOpen("AdarshEtrkAgent/" + AgentVersion, 0 /* DEFAULT_PROXY */, null, null, 0);
+                if (hSession == IntPtr.Zero) return 0;
+
+                // WINHTTP_OPTION_SECURE_PROTOCOLS = 84 -> TLS 1.2 (0x800) | TLS 1.1 (0x200) | TLS 1.0 (0x080)
+                uint protos = 0x0800u | 0x0200u | 0x0080u;
+                WinHttpSetOption(hSession, 84, ref protos, 4);
+                WinHttpSetTimeouts(hSession, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
+
+                hConnect = WinHttpConnect(hSession, uri.Host, (ushort)uri.Port, 0);
+                if (hConnect == IntPtr.Zero) return 0;
+
+                hRequest = WinHttpOpenRequest(hConnect, method, uri.PathAndQuery, null, null, null, flags);
+                if (hRequest == IntPtr.Zero) return 0;
+
+                string hdrs = "X-Etrk-Token: " + token + "\r\nAccept: application/json\r\n"
+                    + (bodyBytes != null ? "Content-Type: application/json\r\n" : "");
+
+                if (!WinHttpSendRequest(
+                    hRequest,
+                    hdrs,
+                    hdrs.Length,
+                    bodyBytes,
+                    bodyBytes != null ? bodyBytes.Length : 0,
+                    bodyBytes != null ? bodyBytes.Length : 0,
+                    IntPtr.Zero))
+                {
+                    return 0;
+                }
+                if (!WinHttpReceiveResponse(hRequest, IntPtr.Zero)) return 0;
+
+                uint statusCode = 0;
+                uint size = 4;
+                uint index = 0;
+                // WINHTTP_QUERY_STATUS_CODE (19) | WINHTTP_QUERY_FLAG_NUMBER (0x20000000)
+                WinHttpQueryHeaders(hRequest, 0x20000013u, null, ref statusCode, ref size, ref index);
+
+                using (var ms = new MemoryStream())
+                {
+                    byte[] buf = new byte[16384];
+                    uint read;
+                    while (WinHttpReadData(hRequest, buf, (uint)buf.Length, out read) && read > 0)
+                    {
+                        ms.Write(buf, 0, (int)read);
+                    }
+                    rawBytes = ms.ToArray();
+                    responseText = Encoding.UTF8.GetString(rawBytes);
+                }
+                return (int)statusCode;
+            }
+            catch
+            {
+                return 0;
+            }
+            finally
+            {
+                if (hRequest != IntPtr.Zero) WinHttpCloseHandle(hRequest);
+                if (hConnect != IntPtr.Zero) WinHttpCloseHandle(hConnect);
+                if (hSession != IntPtr.Zero) WinHttpCloseHandle(hSession);
             }
         }
 
@@ -1468,7 +1712,7 @@ namespace AdarshEtrkAgent
         {
             statusCode = 0;
             string endpoint = config.ServerUrl + "/api/v1/employees/agent/heartbeat/";
-            string bodyJson = SerializeJson(payload);
+            string bodyJson = payload.ToJson();
             try
             {
                 string respJson;
@@ -1478,7 +1722,7 @@ namespace AdarshEtrkAgent
                     WriteLog("Heartbeat HTTP " + statusCode + ": " + respJson);
                     return null;
                 }
-                return DeserializeJson<HeartbeatResponse>(respJson);
+                return HeartbeatResponse.FromJson(respJson);
             }
             catch (Exception ex)
             {
@@ -1498,7 +1742,7 @@ namespace AdarshEtrkAgent
                     if (string.IsNullOrEmpty(line) || line.Trim().Length == 0) continue;
                     try
                     {
-                        var item = DeserializeJson<ActivitySamplePayload>(line);
+                        var item = ActivitySamplePayload.FromJson(line);
                         if (item != null) list.Add(item);
                     }
                     catch { }
@@ -1523,7 +1767,7 @@ namespace AdarshEtrkAgent
                 var sb = new StringBuilder();
                 foreach (var item in buffer)
                 {
-                    sb.AppendLine(SerializeJson(item));
+                    sb.AppendLine(item.ToJson());
                 }
                 File.WriteAllText(QueueFilePath, sb.ToString(), Encoding.UTF8);
             }
@@ -1537,6 +1781,7 @@ namespace AdarshEtrkAgent
         {
             try
             {
+                Directory.CreateDirectory(AppDataDir);
                 string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] " + message + Environment.NewLine;
                 File.AppendAllText(LogFilePath, line, Encoding.UTF8);
                 var info = new FileInfo(LogFilePath);
@@ -1555,16 +1800,13 @@ namespace AdarshEtrkAgent
             try
             {
                 using (var stream = File.OpenRead(filePath))
-                using (var sha = SHA256.Create())
+                using (var sha = new SHA256Managed())
                 {
                     byte[] hash = sha.ComputeHash(stream);
                     return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
                 }
             }
-            catch
-            {
-                return "";
-            }
+            catch { return ""; }
         }
 
         private static string ComputeSelfSha256()
@@ -1589,6 +1831,45 @@ namespace AdarshEtrkAgent
             catch { }
         }
 
+        private static bool DownloadBinaryWithFallback(string downloadUrl, string token, string targetPath)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
+                req.Method = "GET";
+                req.Timeout = 180000;
+                req.ReadWriteTimeout = 180000;
+                req.Headers.Add("X-Etrk-Token", token);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if ((int)resp.StatusCode < 200 || (int)resp.StatusCode >= 300) return false;
+                    using (var netStream = resp.GetResponseStream())
+                    using (var fileStream = File.Create(targetPath))
+                    {
+                        byte[] chunk = new byte[65536];
+                        int read;
+                        while ((read = netStream.Read(chunk, 0, chunk.Length)) > 0)
+                        {
+                            fileStream.Write(chunk, 0, read);
+                        }
+                    }
+                }
+                return true;
+            }
+            catch (WebException)
+            {
+                byte[] bytes;
+                string dummy;
+                int st = TryWinHttpRequest("GET", downloadUrl, token, null, 180000, out bytes, out dummy);
+                if (st >= 200 && st < 300 && bytes != null && bytes.Length > 0)
+                {
+                    File.WriteAllBytes(targetPath, bytes);
+                    return true;
+                }
+                return false;
+            }
+        }
+
         private static bool TryTriggerSelfUpdate(
             AgentConfig config,
             HeartbeatResponse response,
@@ -1602,10 +1883,7 @@ namespace AdarshEtrkAgent
                 if (string.IsNullOrEmpty(targetSha) || targetSha.Length != 64) return false;
                 if (string.Equals(targetSha, currentExeSha256, StringComparison.OrdinalIgnoreCase)) return false;
 
-                if ((DateTime.UtcNow - _lastUpdateAttemptUtc).TotalMinutes < 5)
-                {
-                    return false;
-                }
+                if ((DateTime.UtcNow - _lastUpdateAttemptUtc).TotalMinutes < 5) return false;
                 _lastUpdateAttemptUtc = DateTime.UtcNow;
 
                 string relOrAbsUrl = string.IsNullOrEmpty(response.AgentDownloadUrl) || response.AgentDownloadUrl.Trim().Length == 0
@@ -1617,35 +1895,16 @@ namespace AdarshEtrkAgent
 
                 WriteLog("New agent update detected (server=" + response.AgentLatestVersion + ", current=" + AgentVersion + "). Downloading silently...");
 
-                Directory.CreateDirectory(AppDataDir);
+                EnsureProtectedDir(AppDataDir);
                 if (File.Exists(UpdateTempExePath))
                 {
                     try { File.Delete(UpdateTempExePath); } catch { }
                 }
 
-                var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
-                req.Method = "GET";
-                req.Timeout = 180000;
-                req.ReadWriteTimeout = 180000;
-                req.Headers.Add("X-Etrk-Token", config.DeviceToken);
-
-                using (var resp = (HttpWebResponse)req.GetResponse())
+                if (!DownloadBinaryWithFallback(downloadUrl, config.DeviceToken, UpdateTempExePath))
                 {
-                    if ((int)resp.StatusCode < 200 || (int)resp.StatusCode >= 300)
-                    {
-                        WriteLog("Auto-update download HTTP " + (int)resp.StatusCode + "; will retry later.");
-                        return false;
-                    }
-                    using (var netStream = resp.GetResponseStream())
-                    using (var fileStream = File.Create(UpdateTempExePath))
-                    {
-                        byte[] chunk = new byte[65536];
-                        int read;
-                        while ((read = netStream.Read(chunk, 0, chunk.Length)) > 0)
-                        {
-                            fileStream.Write(chunk, 0, read);
-                        }
-                    }
+                    WriteLog("Auto-update download failed; will retry later.");
+                    return false;
                 }
 
                 var downloadedInfo = new FileInfo(UpdateTempExePath);
@@ -1672,6 +1931,7 @@ namespace AdarshEtrkAgent
                 using (var cur = Process.GetCurrentProcess()) { myPid = cur.Id; }
 
                 _updatingSelf = true;
+                ReleaseLockHandles();
                 var psi = new ProcessStartInfo
                 {
                     FileName = UpdateTempExePath,
@@ -1687,6 +1947,7 @@ namespace AdarshEtrkAgent
             catch (Exception ex)
             {
                 _updatingSelf = false;
+                AcquireLockHandles();
                 WriteLog("Auto-update error: " + ex.Message);
                 return false;
             }
@@ -1696,7 +1957,8 @@ namespace AdarshEtrkAgent
         {
             try
             {
-                Directory.CreateDirectory(AppDataDir);
+                EnsureProtectedDir(AppDataDir);
+                EnsureProtectedDir(MirrorDir);
                 WriteLog("Updater helper started (parentPid=" + parentPid + ", target=" + targetExePath + ")");
 
                 if (parentPid > 0)
@@ -1710,10 +1972,7 @@ namespace AdarshEtrkAgent
                                 if (parent.HasExited) break;
                             }
                         }
-                        catch
-                        {
-                            break;
-                        }
+                        catch { break; }
                         Thread.Sleep(350);
                     }
                 }
@@ -1727,12 +1986,8 @@ namespace AdarshEtrkAgent
                 {
                     try
                     {
-                        if (File.Exists(targetExePath))
-                        {
-                            File.SetAttributes(targetExePath, FileAttributes.Normal);
-                        }
-                        File.Copy(selfExe, targetExePath, true);
-                        RemoveZoneIdentifier(targetExePath);
+                        CopyProtected(selfExe, targetExePath);
+                        CopyProtected(selfExe, MirrorExePath);
                         copied = true;
                         break;
                     }
@@ -1752,12 +2007,10 @@ namespace AdarshEtrkAgent
                 using (var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, true)
                     ?? Registry.CurrentUser.CreateSubKey(RunRegistryPath))
                 {
-                    if (key != null)
-                    {
-                        key.SetValue(RunValueName, "\"" + targetExePath + "\"", RegistryValueKind.String);
-                    }
+                    if (key != null) key.SetValue(RunValueName, "\"" + PrimaryExePath + "\"", RegistryValueKind.String);
                 }
-                RegisterScheduledTask(targetExePath);
+                RegisterScheduledTask(ScheduledTaskName, PrimaryExePath);
+                RegisterScheduledTask(BackupTaskName, MirrorExePath);
 
                 WriteLog("Auto-update applied cleanly to " + targetExePath + " (v" + AgentVersion + "); restarting agent.");
                 LaunchBackgroundAgent();
@@ -1779,205 +2032,378 @@ namespace AdarshEtrkAgent
             if (!string.IsNullOrEmpty(response.ShiftStartTime)) config.ShiftStartTime = response.ShiftStartTime.Trim();
             if (!string.IsNullOrEmpty(response.ShiftEndTime)) config.ShiftEndTime = response.ShiftEndTime.Trim();
         }
+    }
 
-        private static string SerializeJson<T>(T obj)
+    // Minimal zero-dependency RFC-8259 JSON parser & writer (works identically on .NET 2.0/3.5/4.0/4.5/4.8)
+    internal static class MiniJson
+    {
+        public static Dictionary<string, object> ParseObject(string json)
         {
-            var serializer = new DataContractJsonSerializer(typeof(T));
-            using (var ms = new MemoryStream())
-            {
-                serializer.WriteObject(ms, obj);
-                return Encoding.UTF8.GetString(ms.ToArray());
-            }
+            if (string.IsNullOrEmpty(json)) return null;
+            int idx = 0;
+            object root = ParseValue(json, ref idx);
+            return root as Dictionary<string, object>;
         }
 
-        private static T DeserializeJson<T>(string json) where T : class
+        public static string Escape(string s)
         {
-            var serializer = new DataContractJsonSerializer(typeof(T));
-            using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+            if (s == null) return "null";
+            var sb = new StringBuilder(s.Length + 8);
+            sb.Append('"');
+            for (int i = 0; i < s.Length; i++)
             {
-                return serializer.ReadObject(ms) as T;
+                char c = s[i];
+                if (c == '"') sb.Append("\\\"");
+                else if (c == '\\') sb.Append("\\\\");
+                else if (c == '\b') sb.Append("\\b");
+                else if (c == '\f') sb.Append("\\f");
+                else if (c == '\n') sb.Append("\\n");
+                else if (c == '\r') sb.Append("\\r");
+                else if (c == '\t') sb.Append("\\t");
+                else if (c < ' ') sb.AppendFormat(CultureInfo.InvariantCulture, "\\u{0:x4}", (int)c);
+                else sb.Append(c);
             }
+            sb.Append('"');
+            return sb.ToString();
+        }
+
+        public static string Str(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return "";
+            return v.ToString();
+        }
+
+        public static int Int(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return 0;
+            if (v is long) return (int)(long)v;
+            if (v is int) return (int)v;
+            if (v is double) return (int)(double)v;
+            int parsed;
+            return int.TryParse(v.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out parsed) ? parsed : 0;
+        }
+
+        public static bool Bool(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return false;
+            if (v is bool) return (bool)v;
+            return string.Equals(v.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void SkipWs(string s, ref int i)
+        {
+            while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        }
+
+        private static object ParseValue(string s, ref int i)
+        {
+            SkipWs(s, ref i);
+            if (i >= s.Length) return null;
+            char c = s[i];
+            if (c == '{') return ParseObj(s, ref i);
+            if (c == '[') return ParseArr(s, ref i);
+            if (c == '"') return ParseStr(s, ref i);
+            if (c == 't' && i + 3 < s.Length && s.Substring(i, 4) == "true") { i += 4; return true; }
+            if (c == 'f' && i + 4 < s.Length && s.Substring(i, 5) == "false") { i += 5; return false; }
+            if (c == 'n' && i + 3 < s.Length && s.Substring(i, 4) == "null") { i += 4; return null; }
+            return ParseNum(s, ref i);
+        }
+
+        private static Dictionary<string, object> ParseObj(string s, ref int i)
+        {
+            var dict = new Dictionary<string, object>(StringComparer.Ordinal);
+            i++; // {
+            while (i < s.Length)
+            {
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == '}') { i++; return dict; }
+                string key = ParseStr(s, ref i);
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ':') i++;
+                object val = ParseValue(s, ref i);
+                if (key != null) dict[key] = val;
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ',') { i++; continue; }
+                if (i < s.Length && s[i] == '}') { i++; return dict; }
+                break;
+            }
+            return dict;
+        }
+
+        private static List<object> ParseArr(string s, ref int i)
+        {
+            var list = new List<object>();
+            i++; // [
+            while (i < s.Length)
+            {
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ']') { i++; return list; }
+                list.Add(ParseValue(s, ref i));
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ',') { i++; continue; }
+                if (i < s.Length && s[i] == ']') { i++; return list; }
+                break;
+            }
+            return list;
+        }
+
+        private static string ParseStr(string s, ref int i)
+        {
+            if (i >= s.Length || s[i] != '"') return null;
+            i++;
+            var sb = new StringBuilder();
+            while (i < s.Length)
+            {
+                char c = s[i++];
+                if (c == '"') return sb.ToString();
+                if (c == '\\' && i < s.Length)
+                {
+                    char e = s[i++];
+                    if (e == '"' || e == '\\' || e == '/') sb.Append(e);
+                    else if (e == 'b') sb.Append('\b');
+                    else if (e == 'f') sb.Append('\f');
+                    else if (e == 'n') sb.Append('\n');
+                    else if (e == 'r') sb.Append('\r');
+                    else if (e == 't') sb.Append('\t');
+                    else if (e == 'u' && i + 4 <= s.Length)
+                    {
+                        ushort code;
+                        if (ushort.TryParse(s.Substring(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code))
+                        {
+                            sb.Append((char)code);
+                        }
+                        i += 4;
+                    }
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static object ParseNum(string s, ref int i)
+        {
+            int start = i;
+            while (i < s.Length && ("-0123456789.eE+".IndexOf(s[i]) >= 0)) i++;
+            string tok = s.Substring(start, i - start);
+            long lval;
+            if (long.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out lval)) return lval;
+            double dval;
+            if (double.TryParse(tok, NumberStyles.Float, CultureInfo.InvariantCulture, out dval)) return dval;
+            return 0L;
         }
     }
 
-    [DataContract]
     internal sealed class AgentConfig
     {
-        [DataMember(Name = "server_url")]
-        public string ServerUrl { get; set; }
+        public string ServerUrl = "";
+        public string DeviceToken = "";
+        public string EmployeeCode = "";
+        public string EmployeeName = "";
+        public string DeviceName = "";
+        public int PollIntervalSeconds = 5;
+        public int UploadIntervalSeconds = 30;
+        public int IdleThresholdSeconds = 300;
+        public bool TrackOnlyShiftHours;
+        public string ShiftStartTime = "10:00";
+        public string ShiftEndTime = "19:00";
+        public int SoftwareScanMinutes = 30;
 
-        [DataMember(Name = "device_token")]
-        public string DeviceToken { get; set; }
-
-        [DataMember(Name = "employee_code")]
-        public string EmployeeCode { get; set; }
-
-        [DataMember(Name = "employee_name")]
-        public string EmployeeName { get; set; }
-
-        [DataMember(Name = "device_name")]
-        public string DeviceName { get; set; }
-
-        [DataMember(Name = "poll_interval_seconds")]
-        public int PollIntervalSeconds { get; set; }
-
-        [DataMember(Name = "upload_interval_seconds")]
-        public int UploadIntervalSeconds { get; set; }
-
-        [DataMember(Name = "idle_threshold_seconds")]
-        public int IdleThresholdSeconds { get; set; }
-
-        [DataMember(Name = "track_only_shift_hours")]
-        public bool TrackOnlyShiftHours { get; set; }
-
-        [DataMember(Name = "shift_start_time")]
-        public string ShiftStartTime { get; set; }
-
-        [DataMember(Name = "shift_end_time")]
-        public string ShiftEndTime { get; set; }
-
-        [DataMember(Name = "software_scan_minutes")]
-        public int SoftwareScanMinutes { get; set; }
+        public static AgentConfig FromJson(string json)
+        {
+            var d = MiniJson.ParseObject(json);
+            if (d == null) return null;
+            return new AgentConfig
+            {
+                ServerUrl = MiniJson.Str(d, "server_url"),
+                DeviceToken = MiniJson.Str(d, "device_token"),
+                EmployeeCode = MiniJson.Str(d, "employee_code"),
+                EmployeeName = MiniJson.Str(d, "employee_name"),
+                DeviceName = MiniJson.Str(d, "device_name"),
+                PollIntervalSeconds = MiniJson.Int(d, "poll_interval_seconds"),
+                UploadIntervalSeconds = MiniJson.Int(d, "upload_interval_seconds"),
+                IdleThresholdSeconds = MiniJson.Int(d, "idle_threshold_seconds"),
+                TrackOnlyShiftHours = MiniJson.Bool(d, "track_only_shift_hours"),
+                ShiftStartTime = MiniJson.Str(d, "shift_start_time"),
+                ShiftEndTime = MiniJson.Str(d, "shift_end_time"),
+                SoftwareScanMinutes = MiniJson.Int(d, "software_scan_minutes"),
+            };
+        }
     }
 
-    [DataContract]
     internal sealed class ActivitySamplePayload
     {
-        [DataMember(Name = "recorded_at")]
-        public string RecordedAt { get; set; }
+        public string RecordedAt = "";
+        public int DurationSeconds = 5;
+        public string ProcessName = "";
+        public string WindowTitle = "";
+        public string AppOrDomain = "";
+        public bool IsIdle;
+        public bool IsOffShift;
+        public int IdleSeconds;
+        public int ActiveInputSeconds;
+        public int InputEventsCount;
+        public int MouseDistancePx;
+        public int FocusChanges;
+        public bool BackgroundWorkActive;
+        public int MouseClicks;
+        public int MouseSpreadPx;
+        public int KeyEvents;
+        public int DistinctKeys;
+        public int DominantKeyRatio;
+        public bool ModifierOnly;
 
-        [DataMember(Name = "duration_seconds")]
-        public int DurationSeconds { get; set; }
+        public string ToJson()
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{{\"recorded_at\":{0},\"duration_seconds\":{1},\"process_name\":{2},\"window_title\":{3},\"app_or_domain\":{4}," +
+                "\"is_idle\":{5},\"is_off_shift\":{6},\"idle_seconds\":{7},\"active_input_seconds\":{8},\"input_events_count\":{9}," +
+                "\"mouse_distance_px\":{10},\"focus_changes\":{11},\"background_work_active\":{12},\"mouse_clicks\":{13}," +
+                "\"mouse_spread_px\":{14},\"key_events\":{15},\"distinct_keys\":{16},\"dominant_key_ratio\":{17},\"modifier_only\":{18}}}",
+                MiniJson.Escape(RecordedAt),
+                DurationSeconds,
+                MiniJson.Escape(ProcessName),
+                MiniJson.Escape(WindowTitle),
+                MiniJson.Escape(AppOrDomain),
+                IsIdle ? "true" : "false",
+                IsOffShift ? "true" : "false",
+                IdleSeconds,
+                ActiveInputSeconds,
+                InputEventsCount,
+                MouseDistancePx,
+                FocusChanges,
+                BackgroundWorkActive ? "true" : "false",
+                MouseClicks,
+                MouseSpreadPx,
+                KeyEvents,
+                DistinctKeys,
+                DominantKeyRatio,
+                ModifierOnly ? "true" : "false"
+            );
+        }
 
-        [DataMember(Name = "process_name")]
-        public string ProcessName { get; set; }
-
-        [DataMember(Name = "window_title")]
-        public string WindowTitle { get; set; }
-
-        [DataMember(Name = "app_or_domain")]
-        public string AppOrDomain { get; set; }
-
-        [DataMember(Name = "is_idle")]
-        public bool IsIdle { get; set; }
-
-        [DataMember(Name = "is_off_shift")]
-        public bool IsOffShift { get; set; }
-
-        [DataMember(Name = "idle_seconds")]
-        public int IdleSeconds { get; set; }
-
-        [DataMember(Name = "active_input_seconds")]
-        public int ActiveInputSeconds { get; set; }
-
-        [DataMember(Name = "input_events_count")]
-        public int InputEventsCount { get; set; }
-
-        [DataMember(Name = "mouse_distance_px")]
-        public int MouseDistancePx { get; set; }
-
-        [DataMember(Name = "focus_changes")]
-        public int FocusChanges { get; set; }
-
-        [DataMember(Name = "background_work_active")]
-        public bool BackgroundWorkActive { get; set; }
-
-        [DataMember(Name = "mouse_clicks")]
-        public int MouseClicks { get; set; }
-
-        [DataMember(Name = "mouse_spread_px")]
-        public int MouseSpreadPx { get; set; }
-
-        [DataMember(Name = "key_events")]
-        public int KeyEvents { get; set; }
-
-        [DataMember(Name = "distinct_keys")]
-        public int DistinctKeys { get; set; }
-
-        [DataMember(Name = "dominant_key_ratio")]
-        public int DominantKeyRatio { get; set; }
-
-        [DataMember(Name = "modifier_only")]
-        public bool ModifierOnly { get; set; }
+        public static ActivitySamplePayload FromJson(string json)
+        {
+            var d = MiniJson.ParseObject(json);
+            if (d == null) return null;
+            return new ActivitySamplePayload
+            {
+                RecordedAt = MiniJson.Str(d, "recorded_at"),
+                DurationSeconds = MiniJson.Int(d, "duration_seconds"),
+                ProcessName = MiniJson.Str(d, "process_name"),
+                WindowTitle = MiniJson.Str(d, "window_title"),
+                AppOrDomain = MiniJson.Str(d, "app_or_domain"),
+                IsIdle = MiniJson.Bool(d, "is_idle"),
+                IsOffShift = MiniJson.Bool(d, "is_off_shift"),
+                IdleSeconds = MiniJson.Int(d, "idle_seconds"),
+                ActiveInputSeconds = MiniJson.Int(d, "active_input_seconds"),
+                InputEventsCount = MiniJson.Int(d, "input_events_count"),
+                MouseDistancePx = MiniJson.Int(d, "mouse_distance_px"),
+                FocusChanges = MiniJson.Int(d, "focus_changes"),
+                BackgroundWorkActive = MiniJson.Bool(d, "background_work_active"),
+                MouseClicks = MiniJson.Int(d, "mouse_clicks"),
+                MouseSpreadPx = MiniJson.Int(d, "mouse_spread_px"),
+                KeyEvents = MiniJson.Int(d, "key_events"),
+                DistinctKeys = MiniJson.Int(d, "distinct_keys"),
+                DominantKeyRatio = MiniJson.Int(d, "dominant_key_ratio"),
+                ModifierOnly = MiniJson.Bool(d, "modifier_only"),
+            };
+        }
     }
 
-    [DataContract]
     internal sealed class HeartbeatPayload
     {
-        [DataMember(Name = "os_version")]
-        public string OsVersion { get; set; }
+        public string OsVersion = "";
+        public string AgentVersion = "";
+        public string MachineGuid = "";
+        public string CurrentApp = "";
+        public string CurrentWindowTitle = "";
+        public bool IsIdle;
+        public bool IsOffShift;
+        public bool StartupEvent;
+        public string PcStartedAt;
+        public List<string> InstalledSoftware;
+        public List<ActivitySamplePayload> Samples = new List<ActivitySamplePayload>();
 
-        [DataMember(Name = "agent_version")]
-        public string AgentVersion { get; set; }
-
-        [DataMember(Name = "machine_guid")]
-        public string MachineGuid { get; set; }
-
-        [DataMember(Name = "current_app")]
-        public string CurrentApp { get; set; }
-
-        [DataMember(Name = "current_window_title")]
-        public string CurrentWindowTitle { get; set; }
-
-        [DataMember(Name = "is_idle")]
-        public bool IsIdle { get; set; }
-
-        [DataMember(Name = "is_off_shift")]
-        public bool IsOffShift { get; set; }
-
-        [DataMember(Name = "startup_event")]
-        public bool StartupEvent { get; set; }
-
-        [DataMember(Name = "pc_started_at")]
-        public string PcStartedAt { get; set; }
-
-        [DataMember(Name = "installed_software", EmitDefaultValue = false)]
-        public List<string> InstalledSoftware { get; set; }
-
-        [DataMember(Name = "samples")]
-        public List<ActivitySamplePayload> Samples { get; set; }
+        public string ToJson()
+        {
+            var sb = new StringBuilder(1024);
+            sb.Append("{");
+            sb.Append("\"os_version\":").Append(MiniJson.Escape(OsVersion)).Append(",");
+            sb.Append("\"agent_version\":").Append(MiniJson.Escape(AgentVersion)).Append(",");
+            sb.Append("\"machine_guid\":").Append(MiniJson.Escape(MachineGuid)).Append(",");
+            sb.Append("\"current_app\":").Append(MiniJson.Escape(CurrentApp)).Append(",");
+            sb.Append("\"current_window_title\":").Append(MiniJson.Escape(CurrentWindowTitle)).Append(",");
+            sb.Append("\"is_idle\":").Append(IsIdle ? "true" : "false").Append(",");
+            sb.Append("\"is_off_shift\":").Append(IsOffShift ? "true" : "false").Append(",");
+            sb.Append("\"startup_event\":").Append(StartupEvent ? "true" : "false").Append(",");
+            sb.Append("\"pc_started_at\":").Append(PcStartedAt != null ? MiniJson.Escape(PcStartedAt) : "null").Append(",");
+            if (InstalledSoftware != null)
+            {
+                sb.Append("\"installed_software\":[");
+                for (int i = 0; i < InstalledSoftware.Count; i++)
+                {
+                    if (i > 0) sb.Append(",");
+                    sb.Append(MiniJson.Escape(InstalledSoftware[i]));
+                }
+                sb.Append("],");
+            }
+            sb.Append("\"samples\":[");
+            if (Samples != null)
+            {
+                for (int i = 0; i < Samples.Count; i++)
+                {
+                    if (i > 0) sb.Append(",");
+                    sb.Append(Samples[i].ToJson());
+                }
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
     }
 
-    [DataContract]
     internal sealed class HeartbeatResponse
     {
-        [DataMember(Name = "ok")]
-        public bool Ok { get; set; }
+        public bool Ok;
+        public int IngestedSamples;
+        public string EmployeeCode = "";
+        public string EmployeeName = "";
+        public int IdleThresholdSeconds;
+        public bool TrackOnlyShiftHours;
+        public string ShiftStartTime = "10:00";
+        public string ShiftEndTime = "19:00";
+        public int PollIntervalSeconds;
+        public int UploadIntervalSeconds;
+        public string AgentLatestVersion = "";
+        public string AgentSha256 = "";
+        public string AgentDownloadUrl = "";
 
-        [DataMember(Name = "ingested_samples")]
-        public int IngestedSamples { get; set; }
-
-        [DataMember(Name = "employee_code")]
-        public string EmployeeCode { get; set; }
-
-        [DataMember(Name = "employee_name")]
-        public string EmployeeName { get; set; }
-
-        [DataMember(Name = "idle_threshold_seconds")]
-        public int IdleThresholdSeconds { get; set; }
-
-        [DataMember(Name = "track_only_shift_hours")]
-        public bool TrackOnlyShiftHours { get; set; }
-
-        [DataMember(Name = "shift_start_time")]
-        public string ShiftStartTime { get; set; }
-
-        [DataMember(Name = "shift_end_time")]
-        public string ShiftEndTime { get; set; }
-
-        [DataMember(Name = "poll_interval_seconds")]
-        public int PollIntervalSeconds { get; set; }
-
-        [DataMember(Name = "upload_interval_seconds")]
-        public int UploadIntervalSeconds { get; set; }
-
-        [DataMember(Name = "agent_latest_version")]
-        public string AgentLatestVersion { get; set; }
-
-        [DataMember(Name = "agent_sha256")]
-        public string AgentSha256 { get; set; }
-
-        [DataMember(Name = "agent_download_url")]
-        public string AgentDownloadUrl { get; set; }
+        public static HeartbeatResponse FromJson(string json)
+        {
+            var d = MiniJson.ParseObject(json);
+            if (d == null) return null;
+            return new HeartbeatResponse
+            {
+                Ok = MiniJson.Bool(d, "ok"),
+                IngestedSamples = MiniJson.Int(d, "ingested_samples"),
+                EmployeeCode = MiniJson.Str(d, "employee_code"),
+                EmployeeName = MiniJson.Str(d, "employee_name"),
+                IdleThresholdSeconds = MiniJson.Int(d, "idle_threshold_seconds"),
+                TrackOnlyShiftHours = MiniJson.Bool(d, "track_only_shift_hours"),
+                ShiftStartTime = MiniJson.Str(d, "shift_start_time"),
+                ShiftEndTime = MiniJson.Str(d, "shift_end_time"),
+                PollIntervalSeconds = MiniJson.Int(d, "poll_interval_seconds"),
+                UploadIntervalSeconds = MiniJson.Int(d, "upload_interval_seconds"),
+                AgentLatestVersion = MiniJson.Str(d, "agent_latest_version"),
+                AgentSha256 = MiniJson.Str(d, "agent_sha256"),
+                AgentDownloadUrl = MiniJson.Str(d, "agent_download_url"),
+            };
+        }
     }
 }

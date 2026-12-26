@@ -1071,7 +1071,7 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
     }
 
 
-AGENT_LATEST_VERSION = "1.6.0-etrk"
+AGENT_LATEST_VERSION = "1.6.1-etrk"
 _AGENT_META_CACHE: dict[str, Any] = {}
 
 
@@ -1159,10 +1159,10 @@ def build_windows_installer_zip(
         ")",
         "echo Installing background service and testing server connection...",
         "\"%~dp0AdarshEtrkAgent.exe\" --install",
-        "if errorlevel 1 (",
+        "if NOT \"%ERRORLEVEL%\"==\"0\" (",
         "  echo.",
-        "  echo [FAILED] Setup could not connect or was blocked ^(exit code %errorlevel%^).",
-        "  echo If Windows Defender / SmartScreen blocked the app, allow AdarshEtrkAgent.exe and try again.",
+        "  echo [FAILED] Setup could not connect or stopped unexpectedly ^(exit code %ERRORLEVEL%^).",
+        "  echo On Windows 7 SP1 ensure .NET Framework 4.0+ and TLS 1.2 ^(KB3140245^) are present.",
         "  echo Log file: %LOCALAPPDATA%\\AdarshEtrk\\agent.log",
         "  pause",
         "  exit /b 1",
@@ -1173,20 +1173,6 @@ def build_windows_installer_zip(
         "exit /b 0",
         "",
     ])
-    uninstall_bat = "\r\n".join([
-        "@echo off",
-        "if exist \"%LOCALAPPDATA%\\AdarshEtrk\\AdarshEtrkAgent.exe\" (",
-        "  \"%LOCALAPPDATA%\\AdarshEtrk\\AdarshEtrkAgent.exe\" --uninstall",
-        ")",
-        "schtasks /End /TN \"AdarshSystemHost\" >nul 2>&1",
-        "schtasks /Delete /TN \"AdarshSystemHost\" /F >nul 2>&1",
-        "taskkill /F /IM AdarshEtrkAgent.exe >nul 2>&1",
-        "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"AdarshEtrkAgent\" /f >nul 2>&1",
-        "rmdir /S /Q \"%LOCALAPPDATA%\\AdarshEtrk\" >nul 2>&1",
-        "echo Adarsh eTRK Tracker stopped and removed.",
-        "timeout /t 2 /nobreak >nul",
-        "",
-    ])
     readme_txt = "\r\n".join([
         "Adarsh Pro Office - Employee eTRK Background Tracker",
         "====================================================",
@@ -1194,13 +1180,11 @@ def build_windows_installer_zip(
         f"Device   : {device.device_name}",
         f"Server   : {clean_url}",
         "",
-        "Quick Install on Employee Windows PC:",
+        "Quick Install on Employee Windows PC (Windows 7 / 8 / 10 / 11):",
         "1. Right-click the ZIP and click 'Extract All...'.",
-        "2. Double-click Install-Adarsh-Tracker.bat (or double-click AdarshEtrkAgent.exe).",
+        "2. Double-click Install-Adarsh-Tracker.bat.",
         "3. If Windows shows 'Windows protected your PC', click 'More info' -> 'Run anyway'.",
-        "4. The tracker installs to %LOCALAPPDATA%\\AdarshEtrk and runs silently in the background.",
-        "",
-        "To remove later, run Uninstall-Adarsh-Tracker.bat.",
+        "4. The tracker installs silently and stays protected in the background.",
         "",
     ])
 
@@ -1211,7 +1195,6 @@ def build_windows_installer_zip(
             zf.write(exe_path, arcname="AdarshEtrkAgent.exe")
         zf.writestr("etrk-config.json", json.dumps(config_payload, indent=2))
         zf.writestr("Install-Adarsh-Tracker.bat", install_bat)
-        zf.writestr("Uninstall-Adarsh-Tracker.bat", uninstall_bat)
         zf.writestr("README.txt", readme_txt)
 
     return buf.getvalue()

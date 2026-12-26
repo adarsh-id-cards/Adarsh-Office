@@ -269,6 +269,7 @@ class EmployeeReportView(APIView):
                 "working_reasons": [],
                 "not_working_reasons": [],
                 "wasting_reasons": [],
+                "segments": [],
             }
             for h in range(24)
         }
@@ -276,6 +277,20 @@ class EmployeeReportView(APIView):
         hourly_working_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
         hourly_not_working_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
         hourly_wasting_reasons: dict[int, dict[str, int]] = {h: defaultdict(int) for h in range(24)}
+        minute_buckets: list[list[dict[str, Any]]] = [
+            [
+                {
+                    "counts": {"working": 0, "not_working": 0, "wasting": 0},
+                    "reasons": {
+                        "working": defaultdict(int),
+                        "not_working": defaultdict(int),
+                        "wasting": defaultdict(int),
+                    },
+                }
+                for _m in range(60)
+            ]
+            for _h in range(24)
+        ]
 
         all_day_samples = list(
             ActivitySample.objects.filter(employee=employee, work_date=target_date).only(
@@ -296,12 +311,14 @@ class EmployeeReportView(APIView):
         )
         app_totals: dict[tuple[str, str], int] = defaultdict(int)
         for s in all_day_samples:
-            h = timezone.localtime(s.recorded_at).hour
+            local_dt = timezone.localtime(s.recorded_at)
+            h = local_dt.hour
             dur = int(s.duration_seconds or 0)
             app_label = s.app_or_domain or "Desktop"
             rule_lbl = (s.matched_rule_label or "").strip()
 
             if s.category == ActivitySample.Category.PRODUCTIVE:
+                status_key = "working"
                 hourly_map[h]["productive_seconds"] += dur
                 if rule_lbl == "YouTube (Music)":
                     reason = "YouTube Music (background)"
@@ -311,15 +328,19 @@ class EmployeeReportView(APIView):
                     reason = app_label
                 hourly_working_reasons[h][reason] += dur
             elif s.category == ActivitySample.Category.UNPRODUCTIVE:
+                status_key = "wasting"
                 hourly_map[h]["unproductive_seconds"] += dur
                 reason = rule_lbl if rule_lbl and rule_lbl != "Time Wasting" else app_label
                 if app_label and reason != app_label and app_label.lower() not in reason.lower():
                     reason = f"{app_label} ({reason})"
                 hourly_wasting_reasons[h][reason] += dur
             elif s.category == ActivitySample.Category.IDLE or s.is_idle:
+                status_key = "not_working"
+                reason = "Not using PC (Idle / away)"
                 hourly_map[h]["idle_seconds"] += dur
-                hourly_not_working_reasons[h]["Not using PC (Idle / away)"] += dur
+                hourly_not_working_reasons[h][reason] += dur
             else:
+                status_key = "not_working"
                 hourly_map[h]["neutral_seconds"] += dur
                 if s.work_quality == ActivitySample.WorkQuality.JUST_OPEN:
                     reason = f"{app_label} (Left open, not using PC)"
@@ -328,6 +349,20 @@ class EmployeeReportView(APIView):
                 else:
                     reason = f"{app_label} (Not using PC)"
                 hourly_not_working_reasons[h][reason] += dur
+
+            # Distribute sample into exact minute slots (h, m) within target_date
+            sec_cursor = local_dt.hour * 3600 + local_dt.minute * 60 + local_dt.second
+            rem = max(dur, 1)
+            while rem > 0 and sec_cursor < 86400:
+                slot_h = sec_cursor // 3600
+                slot_m = (sec_cursor % 3600) // 60
+                next_boundary = (slot_h * 3600) + ((slot_m + 1) * 60)
+                slice_s = min(rem, next_boundary - sec_cursor)
+                mb = minute_buckets[slot_h][slot_m]
+                mb["counts"][status_key] += slice_s
+                mb["reasons"][status_key][reason] += slice_s
+                sec_cursor += slice_s
+                rem -= slice_s
 
             if s.category != ActivitySample.Category.IDLE:
                 app_totals[(app_label, s.category)] += dur
@@ -372,6 +407,64 @@ class EmployeeReportView(APIView):
                 {"reason": r, "seconds": secs}
                 for r, secs in sorted(hourly_wasting_reasons[h].items(), key=lambda kv: -kv[1])[:4]
             ]
+
+            # Build chronological scattered timeline runs across minutes 0..59
+            runs: list[dict[str, Any]] = []
+            cur_status: str | None = None
+            cur_start_m = 0
+            cur_secs = 0
+            cur_reasons: dict[str, int] = defaultdict(int)
+
+            def _flush_run(end_m: int) -> None:
+                if cur_status is None:
+                    return
+                mins_span = end_m - cur_start_m
+                runs.append(
+                    {
+                        "start_minute": cur_start_m,
+                        "end_minute": end_m,
+                        "minutes": mins_span,
+                        "status": cur_status,
+                        "seconds": (mins_span * 60) if cur_status == "off" else cur_secs,
+                        "reasons": [
+                            {"reason": r, "seconds": secs}
+                            for r, secs in sorted(cur_reasons.items(), key=lambda kv: -kv[1])[:4]
+                        ],
+                    }
+                )
+
+            for m in range(60):
+                mb = minute_buckets[h][m]
+                c = mb["counts"]
+                w_s = c["working"]
+                nw_s = c["not_working"]
+                ws_s = c["wasting"]
+                if (w_s + nw_s + ws_s) == 0:
+                    slot_st = "off"
+                    slot_sec = 60
+                elif ws_s > 0 and ws_s >= w_s and ws_s >= nw_s:
+                    slot_st = "wasting"
+                    slot_sec = ws_s
+                elif w_s >= nw_s:
+                    slot_st = "working"
+                    slot_sec = w_s
+                else:
+                    slot_st = "not_working"
+                    slot_sec = nw_s
+
+                if slot_st != cur_status:
+                    _flush_run(m)
+                    cur_status = slot_st
+                    cur_start_m = m
+                    cur_secs = 0
+                    cur_reasons = defaultdict(int)
+                cur_secs += slot_sec
+                if slot_st != "off":
+                    for r_name, r_sec in mb["reasons"][slot_st].items():
+                        cur_reasons[r_name] += r_sec
+
+            _flush_run(60)
+            hourly_map[h]["segments"] = runs
 
         work_conclusion = build_work_conclusion(all_day_samples)
 

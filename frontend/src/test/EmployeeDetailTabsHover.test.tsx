@@ -64,6 +64,48 @@ function makeReport(): EmployeeReportResponse {
           working_reasons: [{ reason: "Microsoft Word (Excel Sheet)", seconds: 1800 }],
           not_working_reasons: [{ reason: "PC Idle (no mouse/keyboard)", seconds: 600 }],
           wasting_reasons: [{ reason: "YouTube (Entertainment)", seconds: 600 }],
+          segments: [
+            {
+              start_minute: 0,
+              end_minute: 15,
+              minutes: 15,
+              status: "working" as const,
+              seconds: 900,
+              reasons: [{ reason: "Microsoft Word (Excel Sheet)", seconds: 900 }],
+            },
+            {
+              start_minute: 15,
+              end_minute: 25,
+              minutes: 10,
+              status: "wasting" as const,
+              seconds: 600,
+              reasons: [{ reason: "YouTube (Entertainment)", seconds: 600 }],
+            },
+            {
+              start_minute: 25,
+              end_minute: 35,
+              minutes: 10,
+              status: "not_working" as const,
+              seconds: 600,
+              reasons: [{ reason: "PC Idle (no mouse/keyboard)", seconds: 600 }],
+            },
+            {
+              start_minute: 35,
+              end_minute: 50,
+              minutes: 15,
+              status: "working" as const,
+              seconds: 900,
+              reasons: [{ reason: "CorelDRAW", seconds: 900 }],
+            },
+            {
+              start_minute: 50,
+              end_minute: 60,
+              minutes: 10,
+              status: "off" as const,
+              seconds: 600,
+              reasons: [],
+            },
+          ],
         }
       : {
           hour,
@@ -278,13 +320,22 @@ describe("EmployeeDetailPage top navbar tabs & segment-only hover popover", () =
     expect(within(tooltip).queryByText("YouTube (Entertainment)")).not.toBeInTheDocument();
     expect(within(tooltip).queryByText("PC Idle (no mouse/keyboard)")).not.toBeInTheDocument();
 
-    // Hover Red (Time Wasting) segment -> only Time Wasting reasons appear
+    // Hover Red (Time Wasting) slice -> shows exact clock range & ONLY that slice's reason
     await user.hover(screen.getByTestId("bar-11-wasting"));
     tooltip = screen.getByTestId("segment-hover-tooltip");
     expect(within(tooltip).getByText("Time Wasting")).toBeInTheDocument();
+    expect(within(tooltip).getByText("11:15 – 11:25")).toBeInTheDocument();
     expect(within(tooltip).getByText("YouTube (Entertainment)")).toBeInTheDocument();
     expect(within(tooltip).queryByText("Microsoft Word (Excel Sheet)")).not.toBeInTheDocument();
     expect(within(tooltip).queryByText("PC Idle (no mouse/keyboard)")).not.toBeInTheDocument();
+
+    // Hover second scattered Green (Working) slice -> shows 11:35 – 11:50 CorelDRAW only
+    await user.hover(screen.getByTestId("bar-11-working-3"));
+    tooltip = screen.getByTestId("segment-hover-tooltip");
+    expect(within(tooltip).getByText("Working")).toBeInTheDocument();
+    expect(within(tooltip).getByText("11:35 – 11:50")).toBeInTheDocument();
+    expect(within(tooltip).getByText("CorelDRAW")).toBeInTheDocument();
+    expect(within(tooltip).queryByText("YouTube (Entertainment)")).not.toBeInTheDocument();
 
     // Hover Grey (Not Working) segment -> only Not Working reasons appear
     await user.hover(screen.getByTestId("bar-11-not-working"));

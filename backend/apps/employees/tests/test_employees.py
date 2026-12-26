@@ -21,6 +21,7 @@ from apps.employees.models import (
     generate_device_token,
     hash_device_token,
 )
+from apps.employees.services import AGENT_LATEST_VERSION
 
 User = get_user_model()
 
@@ -357,7 +358,7 @@ class EmployeeEtrkTests(APITestCase):
             HTTP_X_ETRK_TOKEN=raw,
         )
         self.assertEqual(hb.status_code, status.HTTP_200_OK)
-        self.assertEqual(hb.data["agent_latest_version"], "1.5.0-etrk")
+        self.assertEqual(hb.data["agent_latest_version"], AGENT_LATEST_VERSION)
         sha = hb.data["agent_sha256"]
         self.assertEqual(len(sha), 64)
         dl_url = hb.data["agent_download_url"]
@@ -376,7 +377,7 @@ class EmployeeEtrkTests(APITestCase):
 
     def test_token_rotation_invalidates_old_token(self):
         emp = Employee.objects.create(employee_code="EMP-02", full_name="Priya Verma")
-        old_raw, old_hash, old_prefix = generate_device_token()
+        old_raw, old_prefix, old_hash = generate_device_token()
         dev = EmployeeDevice.objects.create(
             employee=emp,
             device_name="Office-Desk-2",

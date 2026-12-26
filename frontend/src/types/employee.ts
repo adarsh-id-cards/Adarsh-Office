@@ -20,6 +20,8 @@ export interface EmployeeDailySummaryDto {
   productivity_score: number;
   first_seen_at: string | null;
   last_seen_at: string | null;
+  pc_started_at?: string | null;
+  pc_ended_at?: string | null;
 }
 
 export interface EmployeeDeviceDto {
@@ -153,6 +155,8 @@ export interface EmployeeTrendPoint {
   neutral_hours: number;
   unproductive_hours: number;
   idle_hours: number;
+  pc_started_at?: string | null;
+  pc_ended_at?: string | null;
   productivity_score: number;
 }
 
@@ -182,6 +186,8 @@ export interface EmployeeMonthWeekRow {
   neutral_hours?: number;
   unproductive_hours: number;
   idle_hours: number;
+  pc_started_at?: string | null;
+  pc_ended_at?: string | null;
   productivity_score: number;
 }
 

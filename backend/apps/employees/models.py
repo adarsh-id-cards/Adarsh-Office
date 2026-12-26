@@ -340,6 +340,7 @@ class ActivitySample(TimeStampedUUIDModel):
     input_events_count = models.PositiveIntegerField(default=0)
     mouse_distance_px = models.PositiveIntegerField(default=0)
     focus_changes = models.PositiveIntegerField(default=0)
+    background_work_active = models.BooleanField(default=False)
     work_quality = models.CharField(
         max_length=24,
         choices=WorkQuality.choices,
@@ -384,6 +385,8 @@ class EmployeeDailySummary(TimeStampedUUIDModel):
     productivity_score = models.FloatField(default=0.0)
     first_seen_at = models.DateTimeField(null=True, blank=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    pc_started_at = models.DateTimeField(null=True, blank=True)
+    pc_ended_at = models.DateTimeField(null=True, blank=True)
     top_apps = models.JSONField(default=list, blank=True)
 
     class Meta:

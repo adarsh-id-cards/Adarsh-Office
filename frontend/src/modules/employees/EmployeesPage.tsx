@@ -71,6 +71,17 @@ export function calculateShiftHours(startTime: string, endTime: string): string 
   return (mins / 60).toFixed(2);
 }
 
+export function formatTimeISTShort(iso?: string | null): string {
+  if (!iso) return "—";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return dt.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  });
+}
 function statusBadgeVariant(status: EmployeeDto["live_status"]): "success" | "warning" | "neutral" | "default" {
   if (status === "active") return "success";
   if (status === "idle") return "warning";
@@ -472,7 +483,7 @@ export function EmployeesPage(): React.ReactElement {
                     <TableHead className="w-[115px]">WORKING</TableHead>
                     <TableHead className="w-[145px]">NOT WORKING / WASTING</TableHead>
                     <TableHead className="w-[85px]">WORK %</TableHead>
-                    <TableHead className="w-[140px]">LAST SYNC</TableHead>
+                    <TableHead className="w-[155px]">PC START / OFF</TableHead>
                     <TableHead className="w-[130px] text-right">ACTIONS</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -540,7 +551,23 @@ export function EmployeesPage(): React.ReactElement {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-xs text-slate-600">
-                          {emp.last_seen_at ? formatDateTimeIST(emp.last_seen_at) : "Never synced"}
+                          <div>
+                            Start{" "}
+                            <span className="font-medium text-slate-800">
+                              {formatTimeISTShort(summary.pc_started_at ?? summary.first_seen_at)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {emp.live_status !== "offline" ? (
+                              <span className="text-emerald-700">PC On now</span>
+                            ) : summary.pc_ended_at ?? summary.last_seen_at ? (
+                              <>Off {formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}</>
+                            ) : emp.last_seen_at ? (
+                              <>Last {formatDateTimeIST(emp.last_seen_at)}</>
+                            ) : (
+                              "Never started"
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center gap-1.5">

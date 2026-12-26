@@ -143,7 +143,7 @@ class EmployeeEtrkTests(APITestCase):
                         "process_name": "winword.exe",
                         "window_title": "Proposal.docx - Microsoft Word",
                         "is_idle": False,
-                        "idle_seconds": 0,
+                        "idle_seconds": 120,
                         "active_input_seconds": 0,
                         "input_events_count": 0,
                         "mouse_distance_px": 0,
@@ -220,6 +220,114 @@ class EmployeeEtrkTests(APITestCase):
         self.assertEqual(summary.productive_seconds, 420)
         self.assertEqual(summary.neutral_seconds, 60)
         self.assertEqual(summary.unproductive_seconds, 0)
+
+        # Verify offline endpoint sets PC ended_at timestamp cleanly
+        self.client.force_authenticate(None)
+        off_resp = self.client.post(
+            "/api/v1/employees/agent/offline/",
+            {},
+            format="json",
+            HTTP_X_ETRK_TOKEN=bundle_token,
+        )
+        self.assertEqual(off_resp.status_code, status.HTTP_200_OK)
+        summary.refresh_from_db()
+        self.assertIsNotNone(summary.pc_started_at)
+        self.assertIsNotNone(summary.pc_ended_at)
+
+    def test_smart_youtube_music_vs_wasting_whatsapp_business_and_background_work(self):
+        emp = Employee.objects.create(
+            employee_code="EMP-ADV-1",
+            full_name="Priya Gupta",
+            department="Data Manager",
+        )
+        raw, prefix, tok_hash = generate_device_token()
+        EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="DATA-PC-1",
+            token_hash=tok_hash,
+            token_prefix=prefix,
+        )
+        now = timezone.now()
+        self.client.force_authenticate(None)
+        # 1) Brief 30s YouTube music start (Working), 2) WhatsApp Business (Working),
+        # 3) PDF export / print background process with 0 mouse movement (Working)
+        hb = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {
+                "samples": [
+                    {
+                        "recorded_at": (now - timedelta(minutes=2)).isoformat(),
+                        "duration_seconds": 30,
+                        "process_name": "chrome.exe",
+                        "window_title": "Lofi Chill Music - YouTube - Google Chrome",
+                        "is_idle": False,
+                        "idle_seconds": 5,
+                        "active_input_seconds": 2,
+                        "mouse_distance_px": 120,
+                        "focus_changes": 1,
+                    },
+                    {
+                        "recorded_at": (now - timedelta(minutes=1)).isoformat(),
+                        "duration_seconds": 120,
+                        "process_name": "chrome.exe",
+                        "window_title": "WhatsApp Business - Google Chrome",
+                        "is_idle": False,
+                        "idle_seconds": 10,
+                        "active_input_seconds": 30,
+                        "mouse_distance_px": 500,
+                        "focus_changes": 2,
+                    },
+                    {
+                        "recorded_at": now.isoformat(),
+                        "duration_seconds": 90,
+                        "process_name": "acrobat.exe",
+                        "window_title": "Progress - Printing - Adobe Acrobat",
+                        "is_idle": True,
+                        "idle_seconds": 320,
+                        "active_input_seconds": 0,
+                        "background_work_active": True,
+                    },
+                ],
+            },
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(hb.status_code, status.HTTP_200_OK)
+        local_day = timezone.localdate(now)
+        summary = EmployeeDailySummary.objects.get(employee=emp, work_date=local_day)
+        # 30s YouTube Music + 120s WhatsApp Business + 90s Background Print = 240s Working, 0s Wasting
+        self.assertEqual(summary.productive_seconds, 240)
+        self.assertEqual(summary.unproductive_seconds, 0)
+
+        # Now employee repeatedly switches YouTube videos in the same cluster -> entire cluster becomes Time Wasting
+        for i, title in enumerate(
+            [
+                "Comedy Video 1 - YouTube - Google Chrome",
+                "Comedy Video 2 - YouTube - Google Chrome",
+                "Comedy Video 3 - YouTube - Google Chrome",
+            ]
+        ):
+            self.client.post(
+                "/api/v1/employees/agent/heartbeat/",
+                {
+                    "samples": [
+                        {
+                            "recorded_at": (now + timedelta(seconds=10 + i * 5)).isoformat(),
+                            "duration_seconds": 30,
+                            "process_name": "chrome.exe",
+                            "window_title": title,
+                            "is_idle": False,
+                            "idle_seconds": 0,
+                            "active_input_seconds": 2,
+                        }
+                    ]
+                },
+                format="json",
+                HTTP_X_ETRK_TOKEN=raw,
+            )
+        summary.refresh_from_db()
+        self.assertEqual(summary.productive_seconds, 210)
+        self.assertEqual(summary.unproductive_seconds, 120)
 
     def test_token_rotation_invalidates_old_token(self):
         emp = Employee.objects.create(employee_code="EMP-02", full_name="Priya Verma")

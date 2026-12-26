@@ -43,6 +43,7 @@ from .services import (
     ensure_default_rules,
     ingest_heartbeat,
     recalculate_rules_for_dates,
+    record_pc_power_event,
     resolve_agent_exe_path,
 )
 
@@ -400,6 +401,12 @@ class EmployeeReportView(APIView):
                     "neutral_hours": round(ns / 3600.0, 2),
                     "unproductive_hours": round(us / 3600.0, 2),
                     "idle_hours": round(ids / 3600.0, 2),
+                    "pc_started_at": (st.pc_started_at or st.first_seen_at).isoformat()
+                    if (st and (st.pc_started_at or st.first_seen_at))
+                    else None,
+                    "pc_ended_at": (st.pc_ended_at or st.last_seen_at).isoformat()
+                    if (st and (st.pc_ended_at or st.last_seen_at))
+                    else None,
                     "productivity_score": round(float(st.productivity_score), 1) if st else 0.0,
                 }
             )
@@ -783,4 +790,6 @@ class AgentOfflineView(APIView):
         device.current_app = ""
         device.current_window_title = ""
         device.save(update_fields=["current_status", "current_app", "current_window_title", "updated_at"])
+        now = timezone.now()
+        record_pc_power_event(device.employee, timezone.localtime(now).date(), ended_at=now)
         return Response({"ok": True, "status": EmployeeDevice.LiveStatus.OFFLINE}, status=status.HTTP_200_OK)

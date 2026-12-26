@@ -19,7 +19,7 @@ namespace AdarshEtrkAgent;
 /// </summary>
 internal static class Program
 {
-    private const string AgentVersion = "1.3.0-etrk";
+    private const string AgentVersion = "1.4.0-etrk";
     private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "AdarshEtrkAgent";
@@ -782,6 +782,25 @@ internal static class Program
     {
         WriteLog($"Started AdarshEtrkAgent v{AgentVersion} -> {config.ServerUrl} (device={config.DeviceName})");
 
+        var startupAtIso = DateTimeOffset.Now.ToString("o");
+        try
+        {
+            var startupPing = new HeartbeatPayload
+            {
+                OsVersion = Environment.OSVersion.VersionString,
+                AgentVersion = AgentVersion,
+                MachineGuid = ReadMachineGuid(),
+                StartupEvent = true,
+                PcStartedAt = startupAtIso,
+                Samples = [],
+            };
+            _ = await PostHeartbeatAsync(config, startupPing, ct);
+        }
+        catch
+        {
+            // Retry naturally during first 30s upload cycle if network just came up
+        }
+
         var buffer = LoadQueuedSamples();
         var lastUpload = DateTimeOffset.UtcNow.AddSeconds(-config.UploadIntervalSeconds);
         var lastSoftwareScan = DateTimeOffset.MinValue;
@@ -890,6 +909,7 @@ internal static class Program
         uint prevInputTime = ReadLastInputTick();
         GetCursorPos(out var prevPt);
         var (lastProc, lastTitle) = ReadForegroundAppAndTitle();
+        var cpuStart = SnapshotWorkCpuMs();
 
         for (int i = 0; i < subTicks; i++)
         {
@@ -922,8 +942,11 @@ internal static class Program
             }
         }
 
+        double cpuDeltaMs = ComputeWorkCpuDeltaMs(cpuStart);
+        bool bgWorkActive = cpuDeltaMs >= 140.0;
+
         uint idleSeconds = ReadIdleSeconds();
-        bool isIdle = idleSeconds >= (uint)idleThresholdSeconds;
+        bool isIdle = (idleSeconds >= (uint)idleThresholdSeconds) && !bgWorkActive;
         string procName = isIdle ? "idle" : lastProc;
         string windowTitle = isIdle ? "Idle / Away from keyboard" : lastTitle;
         if (windowTitle.Length > 290)
@@ -948,7 +971,67 @@ internal static class Program
             InputEventsCount = isIdle ? 0 : inputActiveTicks,
             MouseDistancePx = isIdle ? 0 : (int)Math.Min(mouseDistPx, 100000),
             FocusChanges = isIdle ? 0 : focusChanges,
+            BackgroundWorkActive = bgWorkActive,
         };
+    }
+
+    private static readonly HashSet<string> BackgroundWorkProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "coreldrw", "corelpp", "photoshop", "illustrator", "indesign", "acrobat", "acrord32",
+        "winword", "excel", "powerpnt", "splwow64", "spoolsv",
+        "code", "cursor", "antigravity", "node", "python", "dotnet", "docker", "git", "chrome", "msedge"
+    };
+
+    private static Dictionary<int, double> SnapshotWorkCpuMs()
+    {
+        var map = new Dictionary<int, double>();
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (BackgroundWorkProcesses.Contains(p.ProcessName))
+                    {
+                        map[p.Id] = p.TotalProcessorTime.TotalMilliseconds;
+                    }
+                }
+                catch { }
+                finally
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    private static double ComputeWorkCpuDeltaMs(Dictionary<int, double> startMap)
+    {
+        double totalDelta = 0;
+        if (startMap.Count == 0) return 0;
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (startMap.TryGetValue(p.Id, out var prevMs))
+                    {
+                        double delta = p.TotalProcessorTime.TotalMilliseconds - prevMs;
+                        if (delta > 0) totalDelta += delta;
+                    }
+                }
+                catch { }
+                finally
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch { }
+        return totalDelta;
     }
 
     private static (string procName, string windowTitle) ReadForegroundAppAndTitle()
@@ -1333,6 +1416,9 @@ internal sealed class ActivitySamplePayload
 
     [JsonPropertyName("focus_changes")]
     public int FocusChanges { get; set; }
+
+    [JsonPropertyName("background_work_active")]
+    public bool BackgroundWorkActive { get; set; }
 }
 
 internal sealed class HeartbeatPayload
@@ -1357,6 +1443,12 @@ internal sealed class HeartbeatPayload
 
     [JsonPropertyName("is_off_shift")]
     public bool IsOffShift { get; set; }
+
+    [JsonPropertyName("startup_event")]
+    public bool StartupEvent { get; set; }
+
+    [JsonPropertyName("pc_started_at")]
+    public string? PcStartedAt { get; set; }
 
     [JsonPropertyName("installed_software")]
     public List<string>? InstalledSoftware { get; set; }

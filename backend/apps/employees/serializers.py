@@ -169,8 +169,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 "productivity_score": 0.0,
                 "first_seen_at": None,
                 "last_seen_at": None,
+                "pc_started_at": None,
+                "pc_ended_at": None,
             }
         not_working_s = summary.neutral_seconds + summary.idle_seconds
+        pc_start = summary.pc_started_at or summary.first_seen_at
+        pc_end = summary.pc_ended_at or summary.last_seen_at
         return {
             "productive_seconds": summary.productive_seconds,
             "neutral_seconds": summary.neutral_seconds,
@@ -189,6 +193,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "productivity_score": round(float(summary.productivity_score or 0.0), 1),
             "first_seen_at": summary.first_seen_at.isoformat() if summary.first_seen_at else None,
             "last_seen_at": summary.last_seen_at.isoformat() if summary.last_seen_at else None,
+            "pc_started_at": pc_start.isoformat() if pc_start else None,
+            "pc_ended_at": pc_end.isoformat() if pc_end else None,
         }
 
 

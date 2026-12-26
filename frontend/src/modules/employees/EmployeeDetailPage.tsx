@@ -27,7 +27,7 @@ import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
 import { employeeService } from "@/services/employeeService";
 import { ActivityRulesDrawer } from "@/modules/employees/ActivityRulesDrawer";
-import { calculateShiftHours, formatDurationSeconds } from "@/modules/employees/EmployeesPage";
+import { calculateShiftHours, formatDurationSeconds, formatTimeISTShort } from "@/modules/employees/EmployeesPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -311,7 +311,14 @@ export function EmployeeDetailPage(): React.ReactElement {
                 {employee.track_only_shift_hours
                   ? `Work Hours ${employee.shift_start_time}–${employee.shift_end_time}`
                   : "All Hours"}{" "}
-                · Idle {Math.round(employee.idle_threshold_seconds / 60)}m
+                · PC Start{" "}
+                <span className="text-slate-700">
+                  {formatTimeISTShort(summary.pc_started_at ?? summary.first_seen_at)}
+                </span>{" "}
+                ·{" "}
+                {employee.live_status !== "offline"
+                  ? "PC On now"
+                  : `PC Off ${formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}`}
               </p>
             </div>
           </div>
@@ -475,9 +482,12 @@ export function EmployeeDetailPage(): React.ReactElement {
               <p className="mt-1 truncate text-base font-medium text-slate-900">
                 {employee.current_app || "No active app"}
               </p>
-              <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
-                {distinctWindowSubtitle}
-              </p>
+                <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
+                  Start {formatTimeISTShort(summary.pc_started_at ?? summary.first_seen_at)} ·{" "}
+                  {employee.live_status !== "offline"
+                    ? "On now"
+                    : `Off ${formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}`}
+                </p>
             </CardContent>
           </Card>
         </div>
@@ -964,6 +974,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             <TableHeader>
               <TableRow>
                 <TableHead>DAY</TableHead>
+                <TableHead>PC START / OFF</TableHead>
                 <TableHead>WORKING</TableHead>
                 <TableHead>NOT WORKING / WASTING</TableHead>
                 <TableHead className="w-[100px]">WORK %</TableHead>
@@ -982,6 +993,15 @@ export function EmployeeDetailPage(): React.ReactElement {
                     <TableCell className="whitespace-nowrap text-xs font-medium text-slate-800">
                       <span>{pt.day_label || ""}</span>{" "}
                       <span className="font-normal text-slate-500">{pt.date}</span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-[11px] text-slate-600">
+                      {pt.pc_started_at
+                        ? `${formatTimeISTShort(pt.pc_started_at)} – ${
+                            isCurrent && employee.live_status !== "offline"
+                              ? "On"
+                              : formatTimeISTShort(pt.pc_ended_at)
+                          }`
+                        : "—"}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">

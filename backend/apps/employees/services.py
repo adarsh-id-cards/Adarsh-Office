@@ -49,23 +49,43 @@ FRIENDLY_PROCESS_NAMES = {
     "notepad": "Notepad",
     "mspaint": "Paint",
     "vlc": "VLC Media Player",
+    "splwow64": "Printer / Print Spooler",
+    "antigravity": "Antigravity IDE",
+    "desktop": "Desktop",
 }
 
 DEFAULT_PRODUCTIVITY_RULES: list[dict[str, Any]] = [
     {"label": "Adarsh Pro Panel", "pattern": "propanel", "match_field": "window_title", "category": "productive", "priority": 10},
+    {"label": "Adarsh Pro Panel Web", "pattern": "pro panel", "match_field": "window_title", "category": "productive", "priority": 10},
     {"label": "Adarsh Pro Office", "pattern": "pro office", "match_field": "window_title", "category": "productive", "priority": 11},
     {"label": "Adarsh Pro Mail", "pattern": "pro mail", "match_field": "window_title", "category": "productive", "priority": 12},
+    {"label": "Adarsh Pro Engine", "pattern": "pro engine", "match_field": "window_title", "category": "productive", "priority": 12},
     {"label": "Adarsh Website", "pattern": "adarshbhopal", "match_field": "window_title", "category": "productive", "priority": 13},
+    {"label": "Local Internal Tool", "pattern": "127.0.0.1", "match_field": "window_title", "category": "productive", "priority": 14},
+    {"label": "Localhost Software", "pattern": "localhost", "match_field": "window_title", "category": "productive", "priority": 14},
+    {"label": "WhatsApp Business", "pattern": "whatsapp business", "match_field": "window_title", "category": "productive", "priority": 15},
     {"label": "CorelDRAW", "pattern": "coreldrw", "match_field": "process_name", "category": "productive", "priority": 20},
     {"label": "Adobe Photoshop", "pattern": "photoshop", "match_field": "both", "category": "productive", "priority": 21},
     {"label": "Adobe Illustrator", "pattern": "illustrator", "match_field": "both", "category": "productive", "priority": 22},
     {"label": "Adobe Acrobat / PDF", "pattern": "acrobat", "match_field": "process_name", "category": "productive", "priority": 23},
+    {"label": "PDF Viewer", "pattern": ".pdf", "match_field": "window_title", "category": "productive", "priority": 23},
     {"label": "Microsoft Excel", "pattern": "excel", "match_field": "process_name", "category": "productive", "priority": 24},
     {"label": "Microsoft Word", "pattern": "winword", "match_field": "process_name", "category": "productive", "priority": 25},
+    {"label": "PowerPoint", "pattern": "powerpnt", "match_field": "process_name", "category": "productive", "priority": 25},
     {"label": "VS Code", "pattern": "code", "match_field": "process_name", "category": "productive", "priority": 26},
     {"label": "Cursor IDE", "pattern": "cursor", "match_field": "process_name", "category": "productive", "priority": 27},
+    {"label": "Antigravity IDE", "pattern": "antigravity", "match_field": "both", "category": "productive", "priority": 27},
+    {"label": "Terminal / Shell", "pattern": "windowsterminal", "match_field": "process_name", "category": "productive", "priority": 27},
+    {"label": "PowerShell", "pattern": "powershell", "match_field": "process_name", "category": "productive", "priority": 27},
     {"label": "Canva / Figma", "pattern": "figma", "match_field": "window_title", "category": "productive", "priority": 28},
     {"label": "Canva Design", "pattern": "canva", "match_field": "window_title", "category": "productive", "priority": 29},
+    {"label": "Google Search", "pattern": "google search", "match_field": "window_title", "category": "productive", "priority": 30},
+    {"label": "ChatGPT / AI Work", "pattern": "chatgpt", "match_field": "window_title", "category": "productive", "priority": 31},
+    {"label": "Claude AI", "pattern": "claude", "match_field": "window_title", "category": "productive", "priority": 31},
+    {"label": "Gemini AI", "pattern": "gemini", "match_field": "window_title", "category": "productive", "priority": 31},
+    {"label": "GitHub", "pattern": "github", "match_field": "window_title", "category": "productive", "priority": 32},
+    {"label": "Printer / Print Job", "pattern": "splwow64", "match_field": "process_name", "category": "productive", "priority": 33},
+    {"label": "File Explorer", "pattern": "explorer", "match_field": "process_name", "category": "productive", "priority": 35},
     {"label": "YouTube", "pattern": "youtube", "match_field": "window_title", "category": "unproductive", "priority": 40},
     {"label": "Instagram", "pattern": "instagram", "match_field": "window_title", "category": "unproductive", "priority": 41},
     {"label": "Facebook", "pattern": "facebook", "match_field": "window_title", "category": "unproductive", "priority": 42},
@@ -73,8 +93,7 @@ DEFAULT_PRODUCTIVITY_RULES: list[dict[str, Any]] = [
     {"label": "Prime Video", "pattern": "prime video", "match_field": "window_title", "category": "unproductive", "priority": 44},
     {"label": "Gaming / Steam", "pattern": "steam", "match_field": "both", "category": "unproductive", "priority": 45},
     {"label": "VLC Media Player", "pattern": "vlc", "match_field": "process_name", "category": "unproductive", "priority": 46},
-    {"label": "File Explorer", "pattern": "explorer", "match_field": "process_name", "category": "neutral", "priority": 80},
-    {"label": "WhatsApp", "pattern": "whatsapp", "match_field": "both", "category": "neutral", "priority": 81},
+    {"label": "Personal WhatsApp", "pattern": "whatsapp", "match_field": "both", "category": "neutral", "priority": 81},
 ]
 
 
@@ -85,6 +104,26 @@ def ensure_default_rules() -> None:
     ProductivityRule.objects.bulk_create(
         [ProductivityRule(**spec) for spec in DEFAULT_PRODUCTIVITY_RULES]
     )
+
+
+def sync_new_default_rules() -> int:
+    """Insert missing default work/software/search/business rules cleanly without touching custom rules."""
+    existing_patterns = {p.strip().lower() for p in ProductivityRule.objects.values_list("pattern", flat=True)}
+    to_create = [
+        ProductivityRule(**spec)
+        for spec in DEFAULT_PRODUCTIVITY_RULES
+        if spec["pattern"].strip().lower() not in existing_patterns
+    ]
+    if to_create:
+        ProductivityRule.objects.bulk_create(to_create)
+    # Upgrade legacy File Explorer default from neutral -> productive if still untouched at priority 80
+    ProductivityRule.objects.filter(
+        pattern="explorer",
+        match_field="process_name",
+        category="neutral",
+        priority=80,
+    ).update(category="productive", priority=35)
+    return len(to_create)
 
 
 def normalize_process_name(raw_process: str) -> str:
@@ -150,16 +189,36 @@ def classify_with_engagement(
     is_idle: bool,
     work_quality: str,
     rules: list[ProductivityRule],
+    *,
+    idle_seconds: int = 0,
+    background_work_active: bool = False,
 ) -> tuple[str, str]:
-    """Classify every sample strictly into Working (productive), Not Working (neutral/idle), or Time Wasting (unproductive)."""
-    if is_idle or work_quality == ActivitySample.WorkQuality.IDLE:
-        return ActivitySample.Category.IDLE, "Not Working"
-
+    """
+    Honest 3-way classifier: Working (productive), Not Working (neutral/idle), Time Wasting (unproductive).
+    - Background work CPU / print / export / active work -> Working even during quiet screen waits.
+    - Normal reading pauses (< 60s idle) on work/search/AI tools stay Working.
+    - Leaving the PC idle (>= 60s with zero input & no background process) or lock/desktop screen -> Not Working.
+    - Time Wasting rules (or repeated YouTube switching / Shorts) -> Time Wasting.
+    """
     proc_l = normalize_process_name(process_name)
     title_l = (window_title or "").strip().lower()
 
+    if is_idle or work_quality == ActivitySample.WorkQuality.IDLE:
+        if background_work_active:
+            return ActivitySample.Category.PRODUCTIVE, "Background Process"
+        return ActivitySample.Category.IDLE, "Not Working"
+
+    is_passive_shell = (proc_l in PASSIVE_SYSTEM_PROCESSES) or any(
+        m in title_l for m in PASSIVE_TITLE_MARKERS
+    )
+    if is_passive_shell:
+        if background_work_active:
+            return ActivitySample.Category.PRODUCTIVE, "Background Process"
+        return ActivitySample.Category.NEUTRAL, "Not Working"
+
     matched_cat = None
     matched_label = ""
+    matched_priority = 999
     for rule in rules:
         if not rule.is_active:
             continue
@@ -177,37 +236,145 @@ def classify_with_engagement(
         if matched:
             matched_cat = rule.category
             matched_label = rule.label
+            matched_priority = int(rule.priority or 100)
             break
 
     if matched_cat == ProductivityRule.Category.UNPRODUCTIVE:
+        # Mark priority tag when matched by default YouTube rule (>=40) so smart music heuristic can refine it
+        if "youtube" in title_l and matched_priority >= 40:
+            return ActivitySample.Category.UNPRODUCTIVE, "YouTube Video"
         return ActivitySample.Category.UNPRODUCTIVE, matched_label or "Time Wasting"
 
     if matched_cat == ProductivityRule.Category.NEUTRAL:
         return ActivitySample.Category.NEUTRAL, matched_label or "Not Working"
 
-    is_passive_shell = (proc_l in PASSIVE_SYSTEM_PROCESSES) or any(
-        m in title_l for m in PASSIVE_TITLE_MARKERS
-    )
-    if is_passive_shell:
+    # Background process running (PDF save, printing, CorelDRAW export, build/compile) counts as Working
+    if background_work_active:
+        return ActivitySample.Category.PRODUCTIVE, matched_label or "Background Process"
+
+    # Repetitive fake typing trick or PC sitting completely untouched >= 60s -> Not Working
+    if work_quality == ActivitySample.WorkQuality.REPETITIVE_INPUT:
         return ActivitySample.Category.NEUTRAL, "Not Working"
+    if work_quality == ActivitySample.WorkQuality.JUST_OPEN and idle_seconds >= 60:
+        return ActivitySample.Category.NEUTRAL, f"{matched_label or 'Window'} (Not Working)"
 
     if matched_cat == ProductivityRule.Category.PRODUCTIVE:
-        # If the v1.3 engagement sensor reports zero input / fake static input, mark Not Working
-        if work_quality in (
-            ActivitySample.WorkQuality.JUST_OPEN,
-            ActivitySample.WorkQuality.REPETITIVE_INPUT,
-        ):
-            return ActivitySample.Category.NEUTRAL, f"{matched_label or 'App'} (Not Working)"
         return ActivitySample.Category.PRODUCTIVE, matched_label or "Working"
 
-    # Unlisted apps/websites: active genuine/light keyboard+mouse work -> Working; just open -> Not Working
+    # Unmatched work apps, AI searches, Chrome searches, or active mouse/keyboard work (< 60s reading pause is honest work)
     if work_quality in (
         ActivitySample.WorkQuality.GENUINE_WORK,
         ActivitySample.WorkQuality.LIGHT_ENGAGEMENT,
-    ):
+    ) or idle_seconds < 60:
         return ActivitySample.Category.PRODUCTIVE, "Working"
 
     return ActivitySample.Category.NEUTRAL, "Not Working"
+
+
+def _normalize_yt_title(window_title: str) -> str:
+    title = _clean_tab_label("chrome", window_title).lower()
+    # Strip notification counters like "(1) "
+    while title.startswith("(") and ") " in title[:12]:
+        title = title.split(") ", 1)[1].strip()
+    if title.endswith(" - youtube"):
+        title = title[:-10].strip()
+    return title
+
+
+def apply_smart_youtube_music_heuristic(employee: Employee, target_date: date, rules: list[ProductivityRule]) -> int:
+    """
+    If YouTube is started once briefly for background music (<= 90s foreground and <= 2 distinct songs in 30m,
+    and NOT browsing home feed or Shorts), count as Working; repeated video changes or sustained watching -> Time Wasting.
+    """
+    has_high_priority_custom_yt = any(
+        r.is_active and int(r.priority or 100) < 40 and "youtube" in (r.pattern or "").lower()
+        for r in rules
+    )
+    if has_high_priority_custom_yt:
+        return 0
+
+    day_samples = list(
+        ActivitySample.objects.filter(employee=employee, work_date=target_date).order_by("recorded_at")
+    )
+    yt_samples = [
+        s
+        for s in day_samples
+        if (not s.is_idle)
+        and ("youtube" in (s.window_title or "").lower() or "youtube" in (s.app_or_domain or "").lower())
+        and s.matched_rule_label in ("YouTube Video", "YouTube", "YouTube (Music)", "")
+    ]
+    if not yt_samples:
+        return 0
+
+    to_update: list[ActivitySample] = []
+
+    # Partition into clusters separated by >= 30 min gap
+    clusters: list[list[ActivitySample]] = []
+    for s in yt_samples:
+        if not clusters or (s.recorded_at - clusters[-1][0].recorded_at).total_seconds() > 1800:
+            clusters.append([s])
+        else:
+            clusters[-1].append(s)
+
+    for cluster in clusters:
+        total_fg_sec = sum(int(s.duration_seconds or 0) for s in cluster)
+        distinct_titles: set[str] = set()
+        has_browsing_or_shorts = False
+        prev_title = None
+        switches = 0
+        for s in cluster:
+            norm = _normalize_yt_title(s.window_title or s.app_or_domain)
+            if not norm or norm == "youtube" or "shorts" in norm or "home" == norm:
+                has_browsing_or_shorts = True
+            else:
+                distinct_titles.add(norm)
+            if prev_title is not None and norm != prev_title:
+                switches += 1
+            prev_title = norm
+
+        is_background_music = (
+            not has_browsing_or_shorts
+            and total_fg_sec <= 90
+            and len(distinct_titles) <= 2
+            and switches <= 2
+        )
+        desired_cat = (
+            ActivitySample.Category.PRODUCTIVE if is_background_music else ActivitySample.Category.UNPRODUCTIVE
+        )
+        desired_label = "YouTube (Music)" if is_background_music else "YouTube Video"
+        for s in cluster:
+            if s.category != desired_cat or s.matched_rule_label != desired_label:
+                s.category = desired_cat
+                s.matched_rule_label = desired_label
+                to_update.append(s)
+
+    if to_update:
+        ActivitySample.objects.bulk_update(to_update, ["category", "matched_rule_label"], batch_size=200)
+    return len(to_update)
+
+
+def record_pc_power_event(
+    employee: Employee,
+    work_date: date,
+    *,
+    started_at: datetime | None = None,
+    ended_at: datetime | None = None,
+) -> EmployeeDailySummary:
+    """Safely record earliest PC start time and latest PC activity / off time for (employee, work_date)."""
+    summary, _ = EmployeeDailySummary.objects.get_or_create(employee=employee, work_date=work_date)
+    dirty_fields: list[str] = []
+    if started_at is not None:
+        if summary.pc_started_at is None or started_at < summary.pc_started_at:
+            summary.pc_started_at = started_at
+            dirty_fields.append("pc_started_at")
+    if ended_at is not None:
+        if summary.pc_ended_at is None or ended_at > summary.pc_ended_at:
+            summary.pc_ended_at = ended_at
+            dirty_fields.append("pc_ended_at")
+    if dirty_fields:
+        dirty_fields.append("updated_at")
+        summary.save(update_fields=dirty_fields)
+    return summary
 
 
 def classify_activity(
@@ -273,6 +440,14 @@ def rebuild_daily_summary(employee: Employee, target_date: date) -> EmployeeDail
         for (app_name, cat), secs in sorted(app_buckets.items(), key=lambda kv: -kv[1])[:12]
     ]
 
+    existing = EmployeeDailySummary.objects.filter(employee=employee, work_date=target_date).first()
+    pc_start = existing.pc_started_at if existing else None
+    pc_end = existing.pc_ended_at if existing else None
+    if first_dt is not None and (pc_start is None or first_dt < pc_start):
+        pc_start = first_dt
+    if last_dt is not None and (pc_end is None or last_dt > pc_end):
+        pc_end = last_dt
+
     summary, _ = EmployeeDailySummary.objects.update_or_create(
         employee=employee,
         work_date=target_date,
@@ -286,6 +461,8 @@ def rebuild_daily_summary(employee: Employee, target_date: date) -> EmployeeDail
             "productivity_score": score,
             "first_seen_at": first_dt,
             "last_seen_at": last_dt,
+            "pc_started_at": pc_start,
+            "pc_ended_at": pc_end,
             "top_apps": top_apps,
         },
     )
@@ -335,6 +512,7 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             idle_sec = 0
 
         is_idle = bool(raw.get("is_idle")) or (idle_sec >= int(employee.idle_threshold_seconds or 300))
+        bg_work = bool(raw.get("background_work_active"))
         proc = normalize_process_name(str(raw.get("process_name") or ""))
         title = str(raw.get("window_title") or "").replace("\x00", "").strip()[:300]
         app_or_dom = str(raw.get("app_or_domain") or "").replace("\x00", "").strip()[:180] or extract_app_or_domain(proc, title)
@@ -359,22 +537,32 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         except (TypeError, ValueError):
             focus_ch = 0
 
-        if is_idle:
+        if is_idle and not bg_work:
             active_in_s = 0
             in_events = 0
             mouse_px = 0
             focus_ch = 0
             wq = ActivitySample.WorkQuality.IDLE
+        elif bg_work:
+            wq = ActivitySample.WorkQuality.GENUINE_WORK
         elif not has_engagement_fields:
             wq = ActivitySample.WorkQuality.UNCLASSIFIED
         elif active_in_s >= 2 or (active_in_s >= 1 and (mouse_px >= 20 or focus_ch >= 1)):
             wq = ActivitySample.WorkQuality.GENUINE_WORK
-        elif active_in_s >= 1 or mouse_px >= 10 or focus_ch >= 1:
+        elif active_in_s >= 1 or mouse_px >= 10 or focus_ch >= 1 or idle_sec < 60:
             wq = ActivitySample.WorkQuality.LIGHT_ENGAGEMENT
         else:
             wq = ActivitySample.WorkQuality.JUST_OPEN
 
-        cat, matched_label = classify_with_engagement(proc, title, is_idle, wq, rules)
+        cat, matched_label = classify_with_engagement(
+            proc,
+            title,
+            is_idle,
+            wq,
+            rules,
+            idle_seconds=idle_sec,
+            background_work_active=bg_work,
+        )
 
         samples_to_create.append(
             ActivitySample(
@@ -388,12 +576,13 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
                 app_or_domain=app_or_dom,
                 category=cat,
                 matched_rule_label=matched_label,
-                is_idle=is_idle,
+                is_idle=is_idle and not bg_work,
                 idle_seconds=idle_sec,
                 active_input_seconds=active_in_s,
                 input_events_count=in_events,
                 mouse_distance_px=mouse_px,
                 focus_changes=focus_ch,
+                background_work_active=bg_work,
                 work_quality=wq,
             )
         )
@@ -407,7 +596,18 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
     if samples_to_create:
         ActivitySample.objects.bulk_create(samples_to_create, batch_size=200)
         for d in affected_dates:
+            apply_smart_youtube_music_heuristic(employee, d, rules)
             rebuild_daily_summary(employee, d)
+    else:
+        # Handle startup / empty ping so PC Start Time is always captured immediately
+        startup_raw = payload.get("pc_started_at")
+        startup_dt = parse_datetime(str(startup_raw)) if startup_raw else None
+        if startup_dt is None and payload.get("startup_event"):
+            startup_dt = now
+        elif startup_dt is not None and timezone.is_naive(startup_dt):
+            startup_dt = timezone.make_aware(startup_dt, timezone.get_current_timezone())
+        local_d = timezone.localtime(startup_dt or now).date()
+        record_pc_power_event(employee, local_d, started_at=startup_dt or now, ended_at=now)
 
     # Update live status and metadata on EmployeeDevice
     update_fields = ["last_seen_at", "current_status", "updated_at"]
@@ -470,8 +670,15 @@ def recalculate_rules_for_dates(days: int = 7) -> int:
 
     for s in samples:
         wq = getattr(s, "work_quality", ActivitySample.WorkQuality.UNCLASSIFIED)
+        bg = bool(getattr(s, "background_work_active", False))
         new_cat, new_label = classify_with_engagement(
-            s.process_name, s.window_title, s.is_idle, wq, rules
+            s.process_name,
+            s.window_title,
+            s.is_idle,
+            wq,
+            rules,
+            idle_seconds=int(getattr(s, "idle_seconds", 0) or 0),
+            background_work_active=bg,
         )
         if new_cat != s.category or new_label != s.matched_rule_label:
             s.category = new_cat
@@ -482,12 +689,14 @@ def recalculate_rules_for_dates(days: int = 7) -> int:
     if to_update:
         ActivitySample.objects.bulk_update(to_update, ["category", "matched_rule_label"], batch_size=300)
 
+    yt_updated = 0
     emp_map = {e.id: e for e in Employee.objects.filter(id__in={eid for eid, _ in pairs})}
     for eid, d in pairs:
         if eid in emp_map:
+            yt_updated += apply_smart_youtube_music_heuristic(emp_map[eid], d, rules)
             rebuild_daily_summary(emp_map[eid], d)
 
-    return len(to_update)
+    return len(to_update) + yt_updated
 
 
 def _clean_tab_label(process_name: str, window_title: str) -> str:

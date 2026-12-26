@@ -122,7 +122,7 @@ export function TopHeader(): React.ReactElement {
             <Link
               to="/orders?inOffice=1"
               title="In Office remaining stock"
-              className="inline-flex h-[30px] max-w-full items-center gap-1.5 overflow-hidden rounded-[3px] border border-[#CBD5E1] bg-slate-100 px-2.5 text-xs text-slate-800 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-200/80 sm:gap-2 sm:px-3"
+              className="inline-flex h-[30px] max-w-full shrink-0 items-center gap-1.5 overflow-hidden rounded-[3px] border border-[#CBD5E1] bg-slate-100 px-2.5 text-xs text-slate-800 tabular-nums transition-colors hover:border-slate-400 hover:bg-slate-200/80 sm:gap-2 sm:px-3"
               data-testid="navbar-in-office-totals"
             >
               <span className="hidden font-medium text-slate-600 sm:inline">In Office:</span>
@@ -140,6 +140,11 @@ export function TopHeader(): React.ReactElement {
               </span>
             </Link>
           ) : null}
+
+          <div
+            id="top-header-nav-slot"
+            className="hidden min-w-0 flex-1 items-center lg:flex"
+          />
         </div>
 
         {/* Right: User Profile Menu */}

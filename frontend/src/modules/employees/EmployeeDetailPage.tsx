@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -100,6 +101,24 @@ export function EmployeeDetailPage(): React.ReactElement {
 
   const selectedDate = searchParams.get("date") || todayIsoLocal();
   const selectedMonth = searchParams.get("month") || selectedDate.slice(0, 7);
+  const rawTab = searchParams.get("tab");
+  const activeTab: "overview" | "conclusion" | "activity" | "reports" | "devices" =
+    rawTab === "conclusion" || rawTab === "activity" || rawTab === "reports" || rawTab === "devices"
+      ? rawTab
+      : "overview";
+
+  const setActiveTab = React.useCallback(
+    (nextTab: "overview" | "conclusion" | "activity" | "reports" | "devices") => {
+      const next = new URLSearchParams(searchParams);
+      if (nextTab === "overview") {
+        next.delete("tab");
+      } else {
+        next.set("tab", nextTab);
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams],
+  );
 
   // Dialog states
   const [enrollOpen, setEnrollOpen] = React.useState(false);
@@ -114,25 +133,43 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [schedEnd, setSchedEnd] = React.useState("19:00");
   const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
   const [chartScope, setChartScope] = React.useState<"shift" | "active">("shift");
-  const [hoveredHour, setHoveredHour] = React.useState<{ hour: number; leftPx: number } | null>(null);
+  const [hoveredSegment, setHoveredSegment] = React.useState<{
+    hour: number;
+    segment: "working" | "not_working" | "wasting" | "untracked";
+    leftPx: number;
+    topPx: number;
+  } | null>(null);
   const [rulesDrawerOpen, setRulesDrawerOpen] = React.useState(false);
+  const [navSlotEl, setNavSlotEl] = React.useState<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    setNavSlotEl(document.getElementById("top-header-nav-slot"));
+  }, []);
 
   const chartAreaRef = React.useRef<HTMLDivElement | null>(null);
-  const secConclusionRef = React.useRef<HTMLElement | null>(null);
-  const secAppsRef = React.useRef<HTMLElement | null>(null);
-  const secReportsRef = React.useRef<HTMLElement | null>(null);
-  const secDevicesRef = React.useRef<HTMLElement | null>(null);
 
-  const handleBarHover = (hour: number, el: HTMLButtonElement | null) => {
-    if (!el || !chartAreaRef.current) {
-      setHoveredHour({ hour, leftPx: 140 });
+  const handleSegmentHover = (
+    hour: number,
+    segment: "working" | "not_working" | "wasting" | "untracked",
+    segEl: HTMLDivElement | null,
+  ) => {
+    if (!segEl || !chartAreaRef.current) {
+      setHoveredSegment({ hour, segment, leftPx: 140, topPx: 24 });
       return;
     }
     const containerRect = chartAreaRef.current.getBoundingClientRect();
-    const barRect = el.getBoundingClientRect();
-    const rawCenter = barRect.left - containerRect.left + barRect.width / 2;
-    const clamped = Math.max(145, Math.min(containerRect.width - 145, rawCenter));
-    setHoveredHour({ hour, leftPx: clamped });
+    const segRect = segEl.getBoundingClientRect();
+    const modalWidth = 264;
+    const modalHeight = segment === "untracked" ? 78 : 132;
+    const spaceOnRight = containerRect.right - segRect.right;
+    const rawLeft =
+      spaceOnRight >= modalWidth + 14
+        ? segRect.right - containerRect.left + 8
+        : segRect.left - containerRect.left - modalWidth - 8;
+    const clampedLeft = Math.max(8, Math.min(containerRect.width - modalWidth - 8, rawLeft));
+    const segCenterY = segRect.top - containerRect.top + segRect.height / 2;
+    const clampedTop = Math.max(4, Math.min(Math.max(4, containerRect.height - modalHeight - 8), segCenterY - 36));
+    setHoveredSegment({ hour, segment, leftPx: clampedLeft, topPx: clampedTop });
   };
 
   const reportQuery = useQuery({
@@ -284,9 +321,68 @@ export function EmployeeDetailPage(): React.ReactElement {
         ? `Synced ${formatDateTimeIST(employee.last_seen_at)}`
         : "Waiting for sync";
 
+  const navTabs: Array<{
+    key: "overview" | "conclusion" | "activity" | "reports" | "devices";
+    label: string;
+  }> = [
+    { key: "overview", label: "Overview" },
+    { key: "conclusion", label: "Conclusion" },
+    { key: "activity", label: "Activity" },
+    { key: "reports", label: "Reports" },
+    { key: "devices", label: `PCs (${devices.length})` },
+  ];
+
+  const renderNavbarTabs = (variant: "topbar" | "mobile") => (
+    <nav
+      aria-label="Employee sections"
+      className={
+        variant === "topbar"
+          ? "flex h-[46px] items-stretch gap-1 border-l border-slate-200 pl-3"
+          : "flex flex-wrap items-center gap-1 border-t border-slate-200 px-3.5 py-1.5 lg:hidden"
+      }
+    >
+      {navTabs.map((t) => {
+        const isActive = activeTab === t.key;
+        if (variant === "topbar") {
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setActiveTab(t.key)}
+              data-testid={`employee-tab-${t.key}`}
+              className={
+                isActive
+                  ? "inline-flex items-center border-b-2 border-red-600 bg-red-50/40 px-3 text-xs font-medium text-red-700 transition-colors"
+                  : "inline-flex items-center border-b-2 border-transparent px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              }
+            >
+              {t.label}
+            </button>
+          );
+        }
+        return (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setActiveTab(t.key)}
+            className={
+              isActive
+                ? "rounded-[3px] border border-red-600 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700"
+                : "rounded-[3px] border border-transparent px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }
+          >
+            {t.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
-      {/* Single Clean Top Header */}
+      {navSlotEl ? createPortal(renderNavbarTabs("topbar"), navSlotEl) : null}
+
+      {/* Single Clean Employee Header */}
       <Card className="shrink-0 overflow-hidden">
         <div className="flex flex-col gap-2 px-3.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -335,7 +431,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                 value={selectedDate}
                 onChange={(next) => {
                   if (next) {
-                    setSearchParams({ date: next, month: next.slice(0, 7) });
+                    const updated = new URLSearchParams(searchParams);
+                    updated.set("date", next);
+                    updated.set("month", next.slice(0, 7));
+                    setSearchParams(updated);
                   }
                 }}
                 clearable={false}
@@ -388,17 +487,13 @@ export function EmployeeDetailPage(): React.ReactElement {
             ) : null}
           </div>
         </div>
+        {renderNavbarTabs("mobile")}
       </Card>
 
-      {/* FULL-HEIGHT SNAP-SCROLL SECTIONS */}
-      <div
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto snap-y snap-proximity scroll-smooth lg:snap-mandatory"
-        data-testid="employee-snap-container"
-      >
-      {/* SNAP SECTION 1: DAILY WORK SUMMARY + 60-MIN HOURLY CHART */}
-      <section
-        className="flex min-h-[75dvh] snap-start flex-col space-y-2.5 lg:h-full lg:min-h-0 lg:snap-always"
-      >
+      {/* ACTIVE TAB VIEWPORT (NO SECTION SCROLLING) */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {activeTab === "overview" ? (
+      <section className="flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto lg:overflow-hidden">
         <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardContent className="px-4 py-3">
@@ -539,18 +634,18 @@ export function EmployeeDetailPage(): React.ReactElement {
               }
 
               const hoveredBucket =
-                hoveredHour !== null
-                  ? visibleBuckets.find((b) => b.hour === hoveredHour.hour) ?? null
+                hoveredSegment !== null
+                  ? visibleBuckets.find((b) => b.hour === hoveredSegment.hour) ?? null
                   : null;
 
               return (
                 <div
                   ref={chartAreaRef}
                   className="relative flex min-h-0 flex-1 flex-col"
-                  onMouseLeave={() => setHoveredHour(null)}
+                  onMouseLeave={() => setHoveredSegment(null)}
                 >
-                  {/* Floating Mini-Modal Popover on Bar Hover ONLY */}
-                  {hoveredBucket && hoveredHour ? (
+                  {/* Floating Mini-Modal Showing ONLY the Hovered Segment */}
+                  {hoveredBucket && hoveredSegment ? (
                     (() => {
                       const workSec = hoveredBucket.productive_seconds;
                       const notWorkSec = hoveredBucket.neutral_seconds + hoveredBucket.idle_seconds;
@@ -558,99 +653,89 @@ export function EmployeeDetailPage(): React.ReactElement {
                       const totalSec = workSec + notWorkSec + wasteSec;
                       const untrackedSec =
                         hoveredBucket.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalSec));
-                      const workReasons = hoveredBucket.working_reasons ?? [];
-                      const notWorkReasons = hoveredBucket.not_working_reasons ?? [];
-                      const wasteReasons = hoveredBucket.wasting_reasons ?? [];
+                      const seg = hoveredSegment.segment;
+
+                      const segMeta =
+                        seg === "working"
+                          ? {
+                              title: "Working",
+                              seconds: workSec,
+                              dotClass: "bg-emerald-600",
+                              titleClass: "text-emerald-700",
+                              borderClass: "border-emerald-300",
+                              reasons: hoveredBucket.working_reasons ?? [],
+                              fallback: "Active work detected",
+                            }
+                          : seg === "wasting"
+                            ? {
+                                title: "Time Wasting",
+                                seconds: wasteSec,
+                                dotClass: "bg-red-500",
+                                titleClass: "text-red-700",
+                                borderClass: "border-red-300",
+                                reasons: hoveredBucket.wasting_reasons ?? [],
+                                fallback: "Non-work / time wasting activity",
+                              }
+                            : seg === "not_working"
+                              ? {
+                                  title: "Not Working",
+                                  seconds: notWorkSec,
+                                  dotClass: "bg-slate-400",
+                                  titleClass: "text-slate-700",
+                                  borderClass: "border-slate-300",
+                                  reasons: hoveredBucket.not_working_reasons ?? [],
+                                  fallback: "Idle / screen open without input",
+                                }
+                              : {
+                                  title: "PC Off / Untracked",
+                                  seconds: untrackedSec,
+                                  dotClass: "border border-slate-300 bg-slate-100",
+                                  titleClass: "text-slate-600",
+                                  borderClass: "border-slate-300",
+                                  reasons: [],
+                                  fallback: "PC off or no activity tracked in this gap.",
+                                };
 
                       return (
                         <div
                           role="tooltip"
-                          style={{ left: `${hoveredHour.leftPx}px`, transform: "translateX(-50%)" }}
-                          className="pointer-events-none absolute top-1 z-30 w-[285px] rounded-[4px] border border-slate-300 bg-white p-3 text-xs shadow-lg"
+                          data-testid="segment-hover-tooltip"
+                          style={{
+                            left: `${hoveredSegment.leftPx}px`,
+                            top: `${hoveredSegment.topPx}px`,
+                          }}
+                          className={`pointer-events-none absolute z-30 w-[264px] rounded-[4px] border ${segMeta.borderClass} bg-white p-2.5 text-xs shadow-lg`}
                         >
-                          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-mono text-[11px] font-medium text-slate-900">
-                              {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                            <span className={`inline-flex items-center gap-1.5 font-medium ${segMeta.titleClass}`}>
+                              <span className={`h-2 w-2 rounded-[2px] ${segMeta.dotClass}`} />
+                              {segMeta.title}
                             </span>
-                            <span className="text-[11px] font-medium text-slate-700">
-                              {formatDurationSeconds(totalSec)} / 60m
+                            <span className="font-mono text-[11px] font-medium text-slate-900">
+                              {formatDurationSeconds(segMeta.seconds)}
                             </span>
                           </div>
+                          <div className="mt-1 flex items-center justify-between text-[10.5px] text-slate-400">
+                            <span>
+                              {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
+                            </span>
+                            <span>{Math.round((segMeta.seconds / 3600) * 100)}% of 60m</span>
+                          </div>
 
-                          {totalSec === 0 ? (
-                            <p className="py-2 text-[11px] text-slate-500">
-                              PC was off or no activity tracked in this hour.
-                            </p>
-                          ) : (
-                            <div className="mt-2 space-y-2 text-[11px]">
-                              {workSec > 0 ? (
-                                <div>
-                                  <div className="flex items-center justify-between font-medium text-emerald-700">
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <span className="h-2 w-2 rounded-[2px] bg-emerald-600" />
-                                      Working
-                                    </span>
-                                    <span>{formatDurationSeconds(workSec)}</span>
-                                  </div>
-                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-slate-600">
-                                    {workReasons.slice(0, 3).map((r) => (
-                                      <div key={r.reason} className="flex justify-between gap-2">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0 text-slate-500">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))}
-                                  </div>
+                          <div className="mt-1.5 space-y-1 text-[11px]">
+                            {segMeta.reasons.length > 0 ? (
+                              segMeta.reasons.slice(0, 4).map((r) => (
+                                <div key={r.reason} className="flex items-center justify-between gap-2 text-slate-700">
+                                  <span className="truncate">{r.reason}</span>
+                                  <span className="shrink-0 font-mono text-[10.5px] text-slate-500">
+                                    {formatDurationSeconds(r.seconds)}
+                                  </span>
                                 </div>
-                              ) : null}
-
-                              {notWorkSec > 0 ? (
-                                <div>
-                                  <div className="flex items-center justify-between font-medium text-slate-700">
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <span className="h-2 w-2 rounded-[2px] bg-slate-400" />
-                                      Not Working
-                                    </span>
-                                    <span>{formatDurationSeconds(notWorkSec)}</span>
-                                  </div>
-                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-slate-500">
-                                    {notWorkReasons.slice(0, 3).map((r) => (
-                                      <div key={r.reason} className="flex justify-between gap-2">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : null}
-
-                              {wasteSec > 0 ? (
-                                <div>
-                                  <div className="flex items-center justify-between font-medium text-red-700">
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <span className="h-2 w-2 rounded-[2px] bg-red-500" />
-                                      Time Wasting
-                                    </span>
-                                    <span>{formatDurationSeconds(wasteSec)}</span>
-                                  </div>
-                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-red-600/90">
-                                    {wasteReasons.slice(0, 3).map((r) => (
-                                      <div key={r.reason} className="flex justify-between gap-2">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : null}
-
-                              {untrackedSec >= 60 ? (
-                                <div className="flex justify-between border-t border-slate-100 pt-1 text-[10.5px] text-slate-400">
-                                  <span>PC Off / Empty</span>
-                                  <span>{formatDurationSeconds(untrackedSec)}</span>
-                                </div>
-                              ) : null}
-                            </div>
-                          )}
+                              ))
+                            ) : (
+                              <p className="text-[11px] text-slate-500">{segMeta.fallback}</p>
+                            )}
+                          </div>
                         </div>
                       );
                     })()
@@ -683,21 +768,19 @@ export function EmployeeDetailPage(): React.ReactElement {
                           const notWorkSec = b.neutral_seconds + b.idle_seconds;
                           const wasteSec = b.unproductive_seconds;
                           const totalTrackedSec = workSec + notWorkSec + wasteSec;
+                          const untrackedSec = b.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalTrackedSec));
                           const barCap = Math.max(3600, totalTrackedSec);
                           const workPct = (workSec / barCap) * 100;
                           const notWorkPct = (notWorkSec / barCap) * 100;
                           const wastePct = (wasteSec / barCap) * 100;
                           const workMin = Math.round(workSec / 60);
                           const totalMin = Math.min(60, Math.round(totalTrackedSec / 60));
-                          const isHovered = hoveredHour?.hour === b.hour;
+                          const activeSeg =
+                            hoveredSegment?.hour === b.hour ? hoveredSegment.segment : null;
                           return (
-                            <button
+                            <div
                               key={b.hour}
-                              type="button"
-                              onMouseEnter={(e) => handleBarHover(b.hour, e.currentTarget)}
-                              onFocus={(e) => handleBarHover(b.hour, e.currentTarget)}
-                              onClick={(e) => handleBarHover(b.hour, e.currentTarget)}
-                              className="group flex h-full min-w-[40px] flex-1 flex-col items-center justify-end text-left focus:outline-none"
+                              className="flex h-full min-w-[40px] flex-1 flex-col items-center justify-end text-left"
                             >
                               <span
                                 className={`mb-1 text-[10.5px] font-medium ${
@@ -713,37 +796,62 @@ export function EmployeeDetailPage(): React.ReactElement {
                                 {totalMin > 0 ? `${totalMin}m` : "·"}
                               </span>
                               <div
-                                className={`flex w-full max-w-[58px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border bg-slate-100/80 transition-all ${
-                                  isHovered ? "border-slate-900 ring-2 ring-slate-900/15" : "border-slate-300/80"
+                                className={`flex w-full max-w-[58px] flex-1 flex-col justify-end overflow-hidden rounded-[3px] border bg-slate-100/80 transition-colors ${
+                                  activeSeg ? "border-slate-500" : "border-slate-300/80"
                                 }`}
                               >
+                                {untrackedSec > 0 ? (
+                                  <div
+                                    data-testid={`bar-${b.hour}-untracked`}
+                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "untracked", e.currentTarget)}
+                                    onClick={(e) => handleSegmentHover(b.hour, "untracked", e.currentTarget)}
+                                    className={`min-h-[2px] flex-1 cursor-pointer transition-colors ${
+                                      activeSeg === "untracked" ? "bg-slate-200/70" : ""
+                                    }`}
+                                  />
+                                ) : null}
                                 {wastePct > 0 ? (
                                   <div
-                                    className="bg-red-500 transition-[height] duration-300"
+                                    data-testid={`bar-${b.hour}-wasting`}
+                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "wasting", e.currentTarget)}
+                                    onClick={(e) => handleSegmentHover(b.hour, "wasting", e.currentTarget)}
+                                    className={`min-h-[5px] cursor-pointer bg-red-500 transition-all ${
+                                      activeSeg === "wasting" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
+                                    }`}
                                     style={{ height: `${wastePct}%` }}
                                   />
                                 ) : null}
                                 {notWorkPct > 0 ? (
                                   <div
-                                    className="bg-slate-400 transition-[height] duration-300"
+                                    data-testid={`bar-${b.hour}-not-working`}
+                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
+                                    onClick={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
+                                    className={`min-h-[5px] cursor-pointer bg-slate-400 transition-all ${
+                                      activeSeg === "not_working" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
+                                    }`}
                                     style={{ height: `${notWorkPct}%` }}
                                   />
                                 ) : null}
                                 {workPct > 0 ? (
                                   <div
-                                    className="bg-emerald-600 transition-[height] duration-300"
+                                    data-testid={`bar-${b.hour}-working`}
+                                    onMouseEnter={(e) => handleSegmentHover(b.hour, "working", e.currentTarget)}
+                                    onClick={(e) => handleSegmentHover(b.hour, "working", e.currentTarget)}
+                                    className={`min-h-[5px] cursor-pointer bg-emerald-600 transition-all ${
+                                      activeSeg === "working" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
+                                    }`}
                                     style={{ height: `${workPct}%` }}
                                   />
                                 ) : null}
                               </div>
                               <span
                                 className={`mt-1.5 text-[11px] font-medium ${
-                                  isHovered ? "text-slate-900 underline" : "text-slate-600"
+                                  activeSeg ? "text-slate-900 underline" : "text-slate-600"
                                 }`}
                               >
                                 {String(b.hour).padStart(2, "0")}:00
                               </span>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -756,7 +864,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Time Wasting</span>
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-slate-100" /> PC Off</span>
                     </div>
-                    <span className="text-[11px] text-slate-400">Hover any bar for details</span>
+                    <span className="text-[11px] text-slate-400">Hover any colored bar segment for its details</span>
                   </div>
                 </div>
               );
@@ -764,12 +872,10 @@ export function EmployeeDetailPage(): React.ReactElement {
           </CardContent>
         </Card>
       </section>
+      ) : null}
 
-      {/* SNAP SECTION 2: WORK CONCLUSION (Strictly Working, Not Working, Time Wasting) */}
-      <section
-        ref={secConclusionRef}
-        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
-      >
+      {activeTab === "conclusion" ? (
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <CardHeader className="flex shrink-0 flex-row items-center justify-between border-b border-slate-200 px-4 py-3">
             <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
@@ -887,12 +993,10 @@ export function EmployeeDetailPage(): React.ReactElement {
           </CardContent>
         </Card>
       </section>
+      ) : null}
 
-      {/* SNAP SECTION 3: SIDE-BY-SIDE TOP APPS & RECENT ACTIVITY SAMPLES */}
-      <section
-        ref={secAppsRef}
-        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
-      >
+      {activeTab === "activity" ? (
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-2">
           <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
             <CardHeader className="shrink-0 border-b border-slate-200 px-4 py-3">
@@ -978,12 +1082,10 @@ export function EmployeeDetailPage(): React.ReactElement {
           </Card>
         </div>
       </section>
+      ) : null}
 
-      {/* SNAP SECTION 4: SIDE-BY-SIDE WEEKLY AND MONTHLY REPORT */}
-      <section
-        ref={secReportsRef}
-        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
-      >
+      {activeTab === "reports" ? (
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-2">
       <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
         <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
@@ -1100,9 +1202,12 @@ export function EmployeeDetailPage(): React.ReactElement {
               variant="outline"
               className="h-[28px] w-[28px] p-0"
               title="Previous month"
-              onClick={() =>
-                setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, -1) })
-              }
+              onClick={() => {
+                const updated = new URLSearchParams(searchParams);
+                updated.set("date", selectedDate);
+                updated.set("month", shiftMonthString(selectedMonth, -1));
+                setSearchParams(updated);
+              }}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
@@ -1112,9 +1217,12 @@ export function EmployeeDetailPage(): React.ReactElement {
               variant="outline"
               className="h-[28px] w-[28px] p-0"
               title="Next month"
-              onClick={() =>
-                setSearchParams({ date: selectedDate, month: shiftMonthString(selectedMonth, 1) })
-              }
+              onClick={() => {
+                const updated = new URLSearchParams(searchParams);
+                updated.set("date", selectedDate);
+                updated.set("month", shiftMonthString(selectedMonth, 1));
+                setSearchParams(updated);
+              }}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
@@ -1179,12 +1287,10 @@ export function EmployeeDetailPage(): React.ReactElement {
       </Card>
       </div>
       </section>
+      ) : null}
 
-      {/* SNAP SECTION 5: REGISTERED WINDOWS PCS */}
-      <section
-        ref={secDevicesRef}
-        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
-      >
+      {activeTab === "devices" ? (
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
           <div>
@@ -1298,6 +1404,7 @@ export function EmployeeDetailPage(): React.ReactElement {
         </CardContent>
       </Card>
       </section>
+      ) : null}
       </div>
 
       <ActivityRulesDrawer

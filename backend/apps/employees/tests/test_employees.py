@@ -494,3 +494,100 @@ class EmployeeEtrkTests(APITestCase):
         self.assertNotIn("orders.delete", perms)
         self.assertNotIn("clients.manage", perms)
         self.assertNotIn("catalog.manage", perms)
+
+    def test_fake_typing_and_aimless_mouse_classified_as_time_wasting(self):
+        emp = Employee.objects.create(employee_code="EMP-04", full_name="Priya Sharma")
+        raw, prefix, tok_hash = generate_device_token()
+        EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="Office-PC-4",
+            token_hash=tok_hash,
+            token_prefix=prefix,
+        )
+        now = timezone.localtime(timezone.now()).replace(hour=14, minute=0, second=0, microsecond=0)
+
+        samples = [
+            # 1) Tight box mouse jiggler (single sample)
+            {
+                "recorded_at": now.isoformat(),
+                "duration_seconds": 5,
+                "process_name": "winword.exe",
+                "window_title": "Draft.docx - Word",
+                "mouse_distance_px": 240,
+                "mouse_spread_px": 14,
+                "mouse_clicks": 0,
+                "key_events": 0,
+                "focus_changes": 0,
+                "active_input_seconds": 5,
+            },
+            # 2-5) Sustained aimless mouse wandering with zero clicks & zero keys (20s run)
+            *[
+                {
+                    "recorded_at": (now + timedelta(seconds=5 * idx)).isoformat(),
+                    "duration_seconds": 5,
+                    "process_name": "chrome.exe",
+                    "window_title": "Google Sheet - Google Chrome",
+                    "mouse_distance_px": 160,
+                    "mouse_spread_px": 300,
+                    "mouse_clicks": 0,
+                    "key_events": 0,
+                    "focus_changes": 0,
+                    "active_input_seconds": 4,
+                }
+                for idx in range(1, 5)
+            ],
+            # 6-9) Random 2-key mashing in Notepad (20s run, distinct_keys=2)
+            *[
+                {
+                    "recorded_at": (now + timedelta(seconds=5 * idx)).isoformat(),
+                    "duration_seconds": 5,
+                    "process_name": "notepad.exe",
+                    "window_title": "Untitled - Notepad",
+                    "mouse_distance_px": 0,
+                    "mouse_spread_px": 0,
+                    "mouse_clicks": 0,
+                    "key_events": 10,
+                    "distinct_keys": 2,
+                    "dominant_key_ratio": 55,
+                    "focus_changes": 0,
+                    "active_input_seconds": 5,
+                }
+                for idx in range(5, 9)
+            ],
+            # 10) Genuine varied typing in Word stays Working
+            {
+                "recorded_at": (now + timedelta(seconds=45)).isoformat(),
+                "duration_seconds": 5,
+                "process_name": "winword.exe",
+                "window_title": "Report.docx - Word",
+                "mouse_distance_px": 0,
+                "mouse_spread_px": 0,
+                "mouse_clicks": 0,
+                "key_events": 18,
+                "distinct_keys": 12,
+                "dominant_key_ratio": 18,
+                "focus_changes": 0,
+                "active_input_seconds": 5,
+            },
+        ]
+
+        self.client.force_authenticate(None)
+        resp = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {"samples": samples},
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["ingested_samples"], 10)
+
+        rows = list(ActivitySample.objects.filter(employee=emp).order_by("recorded_at"))
+        self.assertEqual(rows[0].category, ActivitySample.Category.UNPRODUCTIVE)
+        self.assertEqual(rows[0].matched_rule_label, "Mouse Jiggler Detected")
+        for r in rows[1:5]:
+            self.assertEqual(r.category, ActivitySample.Category.UNPRODUCTIVE)
+            self.assertEqual(r.matched_rule_label, "Aimless Mouse Movement")
+        for r in rows[5:9]:
+            self.assertEqual(r.category, ActivitySample.Category.UNPRODUCTIVE)
+            self.assertEqual(r.matched_rule_label, "Fake / Random Key Typing")
+        self.assertEqual(rows[9].category, ActivitySample.Category.PRODUCTIVE)

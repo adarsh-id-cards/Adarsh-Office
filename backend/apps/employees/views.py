@@ -318,17 +318,15 @@ class EmployeeReportView(APIView):
                 hourly_wasting_reasons[h][reason] += dur
             elif s.category == ActivitySample.Category.IDLE or s.is_idle:
                 hourly_map[h]["idle_seconds"] += dur
-                hourly_not_working_reasons[h]["PC Idle (no mouse/keyboard)"] += dur
+                hourly_not_working_reasons[h]["Not using PC (Idle / away)"] += dur
             else:
                 hourly_map[h]["neutral_seconds"] += dur
                 if s.work_quality == ActivitySample.WorkQuality.JUST_OPEN:
-                    reason = f"{app_label} (left open idle)"
-                elif s.work_quality == ActivitySample.WorkQuality.REPETITIVE_INPUT:
-                    reason = f"{app_label} (static / no mouse)"
+                    reason = f"{app_label} (Left open, not using PC)"
                 elif app_label == "Desktop":
-                    reason = "Desktop / Lock screen"
+                    reason = "Desktop / Lock screen (Not using PC)"
                 else:
-                    reason = f"{app_label} (not working)"
+                    reason = f"{app_label} (Not using PC)"
                 hourly_not_working_reasons[h][reason] += dur
 
             if s.category != ActivitySample.Category.IDLE:

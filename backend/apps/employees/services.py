@@ -253,11 +253,11 @@ def classify_with_engagement(
     if background_work_active:
         return ActivitySample.Category.PRODUCTIVE, matched_label or "Background Process"
 
-    # Repetitive fake typing trick or PC sitting completely untouched >= 60s -> Not Working
+    # Fake typing / mouse jiggler -> Time Wasting (person is on PC pretending/not working)
     if work_quality == ActivitySample.WorkQuality.REPETITIVE_INPUT:
-        return ActivitySample.Category.NEUTRAL, "Not Working"
+        return ActivitySample.Category.UNPRODUCTIVE, "Fake / Repetitive Input"
     if work_quality == ActivitySample.WorkQuality.JUST_OPEN and idle_seconds >= 60:
-        return ActivitySample.Category.NEUTRAL, f"{matched_label or 'Window'} (Not Working)"
+        return ActivitySample.Category.NEUTRAL, f"{matched_label or 'Window'} (Not Using PC)"
 
     if matched_cat == ProductivityRule.Category.PRODUCTIVE:
         return ActivitySample.Category.PRODUCTIVE, matched_label or "Working"
@@ -483,11 +483,20 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
 
     # Cap per-batch samples to avoid memory abuse while supporting offline catch-up
     samples_to_create: list[ActivitySample] = []
+    batch_meta: list[tuple[ActivitySample, dict[str, Any]]] = []
     affected_dates: set[date] = set()
     latest_sample_dt = None
     latest_app = ""
     latest_title = ""
     latest_idle = False
+
+    def _opt_int(val: Any) -> int | None:
+        if val is None:
+            return None
+        try:
+            return max(0, int(val))
+        except (TypeError, ValueError):
+            return None
 
     for raw in raw_samples[:500]:
         if not isinstance(raw, dict):
@@ -538,6 +547,14 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         except (TypeError, ValueError):
             focus_ch = 0
 
+        mouse_clicks = _opt_int(raw.get("mouse_clicks"))
+        mouse_spread = _opt_int(raw.get("mouse_spread_px"))
+        key_events = _opt_int(raw.get("key_events"))
+        distinct_keys = _opt_int(raw.get("distinct_keys"))
+        dominant_key_ratio = _opt_int(raw.get("dominant_key_ratio"))
+        modifier_only = bool(raw.get("modifier_only"))
+
+        fake_label = ""
         if is_idle and not bg_work:
             active_in_s = 0
             in_events = 0
@@ -546,6 +563,28 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             wq = ActivitySample.WorkQuality.IDLE
         elif bg_work:
             wq = ActivitySample.WorkQuality.GENUINE_WORK
+        elif (
+            mouse_clicks == 0
+            and (key_events or 0) == 0
+            and focus_ch == 0
+            and mouse_px >= 180
+            and mouse_spread is not None
+            and mouse_spread <= 28
+        ):
+            # Classic hardware/software mouse jiggler: constant cursor travel inside a tiny <=28px box
+            wq = ActivitySample.WorkQuality.REPETITIVE_INPUT
+            fake_label = "Mouse Jiggler Detected"
+        elif (
+            key_events is not None
+            and key_events >= 10
+            and (distinct_keys or 0) <= 1
+            and (dominant_key_ratio or 0) >= 85
+            and focus_ch == 0
+            and (mouse_clicks or 0) == 0
+        ):
+            # Single key weighed down or mashed endlessly without clicks or window switches
+            wq = ActivitySample.WorkQuality.REPETITIVE_INPUT
+            fake_label = "Fake Input (Key Held / Spam)"
         elif not has_engagement_fields:
             wq = ActivitySample.WorkQuality.UNCLASSIFIED
         elif active_in_s >= 2 or (active_in_s >= 1 and (mouse_px >= 20 or focus_ch >= 1)):
@@ -564,27 +603,41 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             idle_seconds=idle_sec,
             background_work_active=bg_work,
         )
+        if fake_label:
+            matched_label = fake_label
 
-        samples_to_create.append(
-            ActivitySample(
-                employee=employee,
-                device=device,
-                recorded_at=rec_dt,
-                work_date=w_date,
-                duration_seconds=dur,
-                process_name=proc,
-                window_title=title,
-                app_or_domain=app_or_dom,
-                category=cat,
-                matched_rule_label=matched_label,
-                is_idle=is_idle and not bg_work,
-                idle_seconds=idle_sec,
-                active_input_seconds=active_in_s,
-                input_events_count=in_events,
-                mouse_distance_px=mouse_px,
-                focus_changes=focus_ch,
-                background_work_active=bg_work,
-                work_quality=wq,
+        sample_obj = ActivitySample(
+            employee=employee,
+            device=device,
+            recorded_at=rec_dt,
+            work_date=w_date,
+            duration_seconds=dur,
+            process_name=proc,
+            window_title=title,
+            app_or_domain=app_or_dom,
+            category=cat,
+            matched_rule_label=matched_label,
+            is_idle=is_idle and not bg_work,
+            idle_seconds=idle_sec,
+            active_input_seconds=active_in_s,
+            input_events_count=in_events,
+            mouse_distance_px=mouse_px,
+            focus_changes=focus_ch,
+            background_work_active=bg_work,
+            work_quality=wq,
+        )
+        samples_to_create.append(sample_obj)
+        batch_meta.append(
+            (
+                sample_obj,
+                {
+                    "mouse_clicks": mouse_clicks,
+                    "mouse_spread_px": mouse_spread,
+                    "key_events": key_events,
+                    "distinct_keys": distinct_keys,
+                    "dominant_key_ratio": dominant_key_ratio,
+                    "modifier_only": modifier_only,
+                },
             )
         )
         affected_dates.add(w_date)
@@ -595,6 +648,7 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
             latest_idle = is_idle
 
     if samples_to_create:
+        apply_fake_activity_heuristic(batch_meta)
         ActivitySample.objects.bulk_create(samples_to_create, batch_size=200)
         for d in affected_dates:
             apply_smart_youtube_music_heuristic(employee, d, rules)
@@ -662,6 +716,78 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
     }
 
 
+def apply_fake_activity_heuristic(batch_meta: list[tuple[ActivitySample, dict[str, Any]]]) -> None:
+    """
+    Detect sustained pretend-work tricks in newly uploaded 5s telemetry runs:
+    1) Sustained modifier-only tapping (Shift/Ctrl/NumLock to reset idle without typing/clicks)
+    2) Sustained aimless cursor wandering (20s+ moving mouse >=400px with 0 clicks, <=1 key, 0 tab changes)
+    3) Sustained random/repetitive key mashing (20s+ >=20 keys with <=3 distinct keys or >=65% dominant key)
+    Flags those intervals as REPETITIVE_INPUT -> UNPRODUCTIVE (Red: Time Wasting).
+    """
+    if len(batch_meta) < 2:
+        return
+
+    ordered = sorted(batch_meta, key=lambda pair: pair[0].recorded_at)
+
+    def _is_same_static_run(idx: int) -> bool:
+        s, m = ordered[idx]
+        if s.is_idle or s.background_work_active:
+            return False
+        if m.get("mouse_clicks") is None:
+            return False
+        return s.focus_changes == 0
+
+    def _mark_run(start_idx: int, end_idx: int, label: str) -> None:
+        for j in range(start_idx, end_idx):
+            s_obj = ordered[j][0]
+            s_obj.work_quality = ActivitySample.WorkQuality.REPETITIVE_INPUT
+            s_obj.category = ActivitySample.Category.UNPRODUCTIVE
+            s_obj.matched_rule_label = label
+
+    n = len(ordered)
+    i = 0
+    while i < n:
+        if not _is_same_static_run(i):
+            i += 1
+            continue
+        base_proc = ordered[i][0].process_name
+        base_title = ordered[i][0].window_title
+        j = i + 1
+        while (
+            j < n
+            and _is_same_static_run(j)
+            and ordered[j][0].process_name == base_proc
+            and ordered[j][0].window_title == base_title
+        ):
+            j += 1
+
+        run_len = j - i
+        if run_len >= 2:
+            if all(
+                ordered[k][1].get("modifier_only")
+                and (ordered[k][1].get("mouse_clicks") or 0) == 0
+                and (ordered[k][1].get("key_events") or 0) == 0
+                for k in range(i, j)
+            ):
+                _mark_run(i, j, "Fake Input (Modifier Key Tap)")
+                i = j
+                continue
+
+        if run_len >= 4:
+            tot_clicks = sum(ordered[k][1].get("mouse_clicks") or 0 for k in range(i, j))
+            tot_keys = sum(ordered[k][1].get("key_events") or 0 for k in range(i, j))
+            tot_mouse_px = sum(ordered[k][0].mouse_distance_px or 0 for k in range(i, j))
+            max_distinct = max((ordered[k][1].get("distinct_keys") or 0) for k in range(i, j))
+            avg_dom_ratio = sum((ordered[k][1].get("dominant_key_ratio") or 0) for k in range(i, j)) / run_len
+
+            if tot_clicks == 0 and tot_keys <= 1 and tot_mouse_px >= 400:
+                _mark_run(i, j, "Aimless Mouse Movement")
+            elif tot_clicks == 0 and tot_keys >= 20 and (max_distinct <= 3 or avg_dom_ratio >= 65):
+                _mark_run(i, j, "Fake / Random Key Typing")
+
+        i = j
+
+
 def recalculate_rules_for_dates(days: int = 7) -> int:
     """Re-classify existing ActivitySample rows for the last `days` days and rebuild daily rollups."""
     rules = list(ProductivityRule.objects.filter(is_active=True).order_by("priority", "label"))
@@ -682,6 +808,14 @@ def recalculate_rules_for_dates(days: int = 7) -> int:
             idle_seconds=int(getattr(s, "idle_seconds", 0) or 0),
             background_work_active=bg,
         )
+        if wq == ActivitySample.WorkQuality.REPETITIVE_INPUT and s.matched_rule_label in (
+            "Mouse Jiggler Detected",
+            "Fake Input (Key Held / Spam)",
+            "Fake Input (Modifier Key Tap)",
+            "Aimless Mouse Movement",
+            "Fake / Random Key Typing",
+        ):
+            new_label = s.matched_rule_label
         if new_cat != s.category or new_label != s.matched_rule_label:
             s.category = new_cat
             s.matched_rule_label = new_label
@@ -829,7 +963,11 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
             verdict = "wasting"
             verdict_label = "Time Wasting"
             eng_pct = 0.0
-            work_note = "Non-office / time-wasting site or entertainment app used."
+            work_note = (
+                "Fake typing or aimless mouse movement detected."
+                if entry["passive_seconds"] > 0 and entry["genuine_work_seconds"] == 0
+                else "On PC doing non-office / time-wasting activity."
+            )
         elif not entry["has_measured"] or entry["measured_seconds"] <= 0:
             eng_pct = 100.0 if entry["working_seconds"] > 0 else 0.0
             if entry["working_seconds"] > entry["not_working_seconds"]:
@@ -933,7 +1071,7 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
     }
 
 
-AGENT_LATEST_VERSION = "1.5.0-etrk"
+AGENT_LATEST_VERSION = "1.6.0-etrk"
 _AGENT_META_CACHE: dict[str, Any] = {}
 
 

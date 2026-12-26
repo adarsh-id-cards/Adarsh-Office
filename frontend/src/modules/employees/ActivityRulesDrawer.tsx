@@ -311,7 +311,7 @@ export function ActivityRulesDrawer({
                             ? "success"
                             : r.category === "unproductive"
                               ? "destructive"
-                              : "neutral"
+                              : "warning"
                         }
                       >
                         {ruleCategoryLabel(r.category)}

@@ -351,9 +351,9 @@ export function EmployeesPage(): React.ReactElement {
           <CardContent className="flex items-center justify-between px-3.5 py-2.5">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Live Status</p>
-              <p className="mt-0.5 text-lg font-medium text-slate-900">
+              <p className="mt-0.5 text-lg font-medium text-emerald-700">
                 {teamStats.active_count} Working
-                <span className="ml-1.5 text-xs font-normal text-slate-500">
+                <span className="ml-1.5 text-xs font-normal text-orange-600">
                   / {teamStats.idle_count} Not Working
                 </span>
               </p>
@@ -491,9 +491,9 @@ export function EmployeesPage(): React.ReactElement {
                             of {emp.work_shift_hours}h shift
                           </div>
                         </TableCell>
-                        <TableCell className="text-xs text-slate-600">
-                          <div>{formatDurationSeconds(notWorkingSec)} not working</div>
-                          <div className="text-[11px] text-red-600">
+                        <TableCell className="text-xs">
+                          <div className="font-medium text-orange-600">{formatDurationSeconds(notWorkingSec)} not working</div>
+                          <div className="text-[11px] font-medium text-red-600">
                             {formatDurationSeconds(wastingSec)} time wasting
                           </div>
                         </TableCell>

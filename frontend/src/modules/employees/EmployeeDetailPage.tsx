@@ -60,10 +60,10 @@ function shiftMonthString(monthStr: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function categoryVariant(cat: ActivityCategory): "success" | "destructive" | "neutral" {
+function categoryVariant(cat: ActivityCategory): "success" | "destructive" | "warning" {
   if (cat === "productive") return "success";
   if (cat === "unproductive") return "destructive";
-  return "neutral";
+  return "warning";
 }
 
 function categoryLabel(cat: ActivityCategory): string {
@@ -495,10 +495,10 @@ export function EmployeeDetailPage(): React.ReactElement {
       {activeTab === "overview" ? (
       <section className="flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto lg:overflow-hidden">
         <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
+          <Card className="border-emerald-200/80">
             <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Working</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-600">Working</span>
                 <MonitorCheck className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-1 text-xl font-medium text-emerald-700">
@@ -508,37 +508,37 @@ export function EmployeeDetailPage(): React.ReactElement {
                 <div className="h-full bg-emerald-600" style={{ width: `${goalPct}%` }} />
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                {goalPct}% of {employee.work_shift_hours}h goal
+                {goalPct}% of {employee.work_shift_hours}h · On PC working
               </p>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-orange-200/80">
             <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Not Working</span>
-                <Clock className="h-4 w-4 text-slate-500" />
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-600">Not Working</span>
+                <Clock className="h-4 w-4 text-orange-500" />
               </div>
-              <p className="mt-1 text-xl font-medium text-slate-900">
+              <p className="mt-1 text-xl font-medium text-orange-600">
                 {formatDurationSeconds(summary.not_working_seconds ?? (summary.neutral_seconds + summary.idle_seconds))}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Idle / open without input
+                Not using PC / idle
               </p>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-red-200/80">
             <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Time Wasting</span>
-                <AlertTriangle className={summary.unproductive_seconds > 0 ? "h-4 w-4 text-red-600" : "h-4 w-4 text-slate-400"} />
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-600">Time Wasting</span>
+                <AlertTriangle className={summary.unproductive_seconds > 0 ? "h-4 w-4 text-red-600" : "h-4 w-4 text-red-400"} />
               </div>
               <p className={`mt-1 text-xl font-medium ${summary.unproductive_seconds > 0 ? "text-red-600" : "text-slate-900"}`}>
                 {formatDurationSeconds(summary.unproductive_seconds)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
+                On PC, not working · {formatDurationSeconds(summary.total_tracked_seconds)} tracked
               </p>
             </CardContent>
           </Card>
@@ -680,11 +680,11 @@ export function EmployeeDetailPage(): React.ReactElement {
                               ? {
                                   title: "Not Working",
                                   seconds: notWorkSec,
-                                  dotClass: "bg-slate-400",
-                                  titleClass: "text-slate-700",
-                                  borderClass: "border-slate-300",
+                                  dotClass: "bg-orange-500",
+                                  titleClass: "text-orange-700",
+                                  borderClass: "border-orange-300",
                                   reasons: hoveredBucket.not_working_reasons ?? [],
-                                  fallback: "Idle / screen open without input",
+                                  fallback: "Not using PC / idle",
                                 }
                               : {
                                   title: "PC Off / Untracked",
@@ -790,7 +790,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                                       ? "text-emerald-700"
                                       : wasteSec > 0
                                         ? "text-red-600"
-                                        : "text-slate-600"
+                                        : "text-orange-600"
                                 }`}
                               >
                                 {totalMin > 0 ? `${totalMin}m` : "·"}
@@ -826,7 +826,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                                     data-testid={`bar-${b.hour}-not-working`}
                                     onMouseEnter={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
                                     onClick={(e) => handleSegmentHover(b.hour, "not_working", e.currentTarget)}
-                                    className={`min-h-[5px] cursor-pointer bg-slate-400 transition-all ${
+                                    className={`min-h-[5px] cursor-pointer bg-orange-500 transition-all ${
                                       activeSeg === "not_working" ? "brightness-110 ring-2 ring-inset ring-white/80" : "hover:brightness-105"
                                     }`}
                                     style={{ height: `${notWorkPct}%` }}
@@ -860,8 +860,8 @@ export function EmployeeDetailPage(): React.ReactElement {
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <div className="flex flex-wrap gap-4">
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-600" /> Working</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-slate-400" /> Not Working</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Time Wasting</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-orange-500" /> Not Working <span className="text-slate-400">(Not using PC)</span></span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Time Wasting <span className="text-slate-400">(On PC, not working)</span></span>
                       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-slate-100" /> PC Off</span>
                     </div>
                     <span className="text-[11px] text-slate-400">Hover any colored bar segment for its details</span>
@@ -888,7 +888,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                     ? "success"
                     : work_conclusion.verdict === "wasting"
                       ? "destructive"
-                      : "neutral"
+                      : "warning"
                 }
                 dot
               >
@@ -906,7 +906,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                     ) : work_conclusion.verdict === "wasting" ? (
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                     ) : (
-                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
                     )}
                     <p className="leading-relaxed">{work_conclusion.summary}</p>
                   </div>
@@ -921,7 +921,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                   </div>
                   <div className="px-3 py-2.5">
                     <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
-                    <p className="mt-0.5 text-base font-medium text-slate-800">
+                    <p className="mt-0.5 text-base font-medium text-orange-600">
                       {formatDurationSeconds(work_conclusion.not_working_seconds)}
                     </p>
                   </div>
@@ -975,7 +975,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                                     ? "success"
                                     : sess.verdict === "wasting"
                                       ? "destructive"
-                                      : "neutral"
+                                      : "warning"
                                 }
                               >
                                 {sess.verdict_label}
@@ -1112,7 +1112,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             </div>
             <div className="px-4 py-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
-              <p className="mt-0.5 text-base font-medium text-slate-900">
+              <p className="mt-0.5 text-base font-medium text-orange-600">
                 {formatDurationSeconds(weekly_report.neutral_seconds + weekly_report.idle_seconds)}
               </p>
             </div>
@@ -1165,8 +1165,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-slate-600">
-                      {(pt.neutral_hours + pt.idle_hours).toFixed(1)}h / {pt.unproductive_hours.toFixed(1)}h
+                    <TableCell className="whitespace-nowrap text-xs">
+                      <span className="font-medium text-orange-600">{(pt.neutral_hours + pt.idle_hours).toFixed(1)}h</span>
+                      <span className="mx-1 text-slate-400">/</span>
+                      <span className="font-medium text-red-600">{pt.unproductive_hours.toFixed(1)}h</span>
                     </TableCell>
                     <TableCell>
                       <Badge variant={pt.productivity_score >= 70 ? "success" : "neutral"}>
@@ -1239,7 +1241,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             </div>
             <div className="px-4 py-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Not Working</p>
-              <p className="mt-0.5 text-base font-medium text-slate-900">
+              <p className="mt-0.5 text-base font-medium text-orange-600">
                 {formatDurationSeconds(monthly_report.neutral_seconds + monthly_report.idle_seconds)}
               </p>
             </div>
@@ -1271,8 +1273,10 @@ export function EmployeeDetailPage(): React.ReactElement {
                   <TableCell className="whitespace-nowrap text-xs font-medium text-slate-800">{wk.week_label}</TableCell>
                   <TableCell className="text-xs text-slate-600">{wk.days_active}d</TableCell>
                   <TableCell className="text-xs font-medium text-emerald-700">{wk.productive_hours.toFixed(2)}h</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-slate-600">
-                    {((wk.neutral_hours ?? 0) + wk.idle_hours).toFixed(1)}h / {wk.unproductive_hours.toFixed(1)}h
+                  <TableCell className="whitespace-nowrap text-xs">
+                    <span className="font-medium text-orange-600">{((wk.neutral_hours ?? 0) + wk.idle_hours).toFixed(1)}h</span>
+                    <span className="mx-1 text-slate-400">/</span>
+                    <span className="font-medium text-red-600">{wk.unproductive_hours.toFixed(1)}h</span>
                   </TableCell>
                   <TableCell>
                     <Badge variant={wk.productivity_score >= 70 ? "success" : "neutral"}>

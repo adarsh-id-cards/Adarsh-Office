@@ -26,12 +26,21 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/forms/FormField";
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import {
+  appendOptionToCatalogOverview,
+  CATALOG_CATEGORY_META,
+  collapseCatalogOptionName,
+  findDuplicateCatalogOption,
+  getCatalogOptionsForCategory,
+  resolveApplicableTo,
+} from "@/modules/orders/catalogQuickAdd";
 import type { ClientRecord } from "@/types/clients";
 import type {
   AudienceOfficeBucket,
   CardOrientation,
   CardPrintingSide,
   CatalogCategory,
+  CatalogOverviewResponse,
   CreateOrderItemInput,
   OrderAudience,
 } from "@/types/orders";
@@ -43,9 +52,9 @@ const ORDER_AUDIENCE_OPTIONS: Array<{ value: OrderAudience; label: string }> = [
 ];
 
 const CATALOG_CATEGORY_TITLES: Record<CatalogCategory, string> = {
-  card_type: "Card Type",
-  lanyard_size: "Lanyard Size",
-  holder: "Holder",
+  card_type: CATALOG_CATEGORY_META.card_type.label,
+  lanyard_size: CATALOG_CATEGORY_META.lanyard_size.label,
+  holder: CATALOG_CATEGORY_META.holder.label,
   hook: "Lanyard Hook / Fitting",
   accessory: "Additional Accessory",
 };
@@ -293,21 +302,8 @@ export function OrderCreateForm({
   };
 
   const existingCatalogOptionsForModal = React.useMemo(() => {
-    if (!catalog || !catalogModal) return [];
-    switch (catalogModal.category) {
-      case "holder":
-        return catalog.holders;
-      case "lanyard_size":
-        return catalog.lanyard_sizes;
-      case "hook":
-        return catalog.hooks;
-      case "card_type":
-        return catalog.card_types;
-      case "accessory":
-        return catalog.accessories;
-      default:
-        return [];
-    }
+    if (!catalogModal) return [];
+    return getCatalogOptionsForCategory(catalog, catalogModal.category);
   }, [catalog, catalogModal]);
 
   const deleteCatalogOptionMutation = useMutation({
@@ -359,29 +355,34 @@ export function OrderCreateForm({
 
   const createCatalogOptionMutation = useMutation({
     mutationFn: () => {
-      if (!catalogModal || !newOptionName.trim()) {
+      if (!catalogModal) {
+        throw new Error("Select a catalog category.");
+      }
+      const cleaned = collapseCatalogOptionName(newOptionName);
+      if (!cleaned) {
         throw new Error("Enter an option name.");
       }
-      const applicableTo: "id_card" | "lanyard" | "both" =
-        catalogModal.category === "accessory"
-          ? "both"
-          : catalogModal.slot === "lanyard" && catalogModal.category !== "holder"
-            ? "lanyard"
-            : catalogModal.category === "card_type"
-              ? "id_card"
-              : "both";
+      const dup = findDuplicateCatalogOption(existingCatalogOptionsForModal, cleaned);
+      if (dup) {
+        throw new Error(`'${dup.name}' already exists in ${catalogModal.categoryLabel}.`);
+      }
       const parsedCap = parseInt(newBatchCapacity, 10);
       return catalogService.createOption({
         category: catalogModal.category,
-        name: newOptionName.trim(),
-        applicable_to: applicableTo,
+        name: cleaned,
+        applicable_to: resolveApplicableTo(catalogModal.category, catalogModal.slot),
         batch_capacity:
           catalogModal.category === "lanyard_size" && !Number.isNaN(parsedCap) && parsedCap > 0
             ? parsedCap
             : undefined,
+        strict: true,
       });
     },
     onSuccess: (created) => {
+      queryClient.setQueryData<CatalogOverviewResponse | undefined>(
+        ["catalog", "overview"],
+        (prev) => appendOptionToCatalogOverview(prev, created),
+      );
       void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
       if (catalogModal) {
         updateSlot(catalogModal.slot, (prev) => {

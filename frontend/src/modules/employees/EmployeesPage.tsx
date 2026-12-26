@@ -38,7 +38,8 @@ import {
 import { FormField } from "@/components/forms/FormField";
 import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
 import { formatDateTimeIST } from "@/lib/utils";
-import type { EmployeeDto, ProductivityRuleDto } from "@/types/employee";
+import { ActivityRulesDrawer } from "@/modules/employees/ActivityRulesDrawer";
+import type { EmployeeDto } from "@/types/employee";
 
 function todayIsoLocal(): string {
   const now = new Date();
@@ -84,12 +85,6 @@ function statusLabel(status: EmployeeDto["live_status"]): string {
   return "Offline";
 }
 
-function ruleCategoryLabel(cat: ProductivityRuleDto["category"]): string {
-  if (cat === "productive") return "Working";
-  if (cat === "unproductive") return "Time Wasting";
-  return "Not Working";
-}
-
 export function EmployeesPage(): React.ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -124,11 +119,6 @@ export function EmployeesPage(): React.ReactElement {
 
   // Rules drawer
   const [rulesDrawerOpen, setRulesDrawerOpen] = React.useState(false);
-  const [ruleLabel, setRuleLabel] = React.useState("");
-  const [rulePattern, setRulePattern] = React.useState("");
-  const [ruleMatchField, setRuleMatchField] = React.useState<"both" | "process_name" | "window_title">("both");
-  const [ruleCategory, setRuleCategory] = React.useState<"productive" | "neutral" | "unproductive">("productive");
-  const [rulePriority, setRulePriority] = React.useState("30");
 
   // Delete dialog
   const [deleteTarget, setDeleteTarget] = React.useState<EmployeeDto | null>(null);
@@ -142,12 +132,6 @@ export function EmployeesPage(): React.ReactElement {
         department: departmentFilter || undefined,
       }),
     refetchInterval: 20_000,
-  });
-
-  const rulesQuery = useQuery({
-    queryKey: ["employees", "rules"],
-    queryFn: () => employeeService.listRules(),
-    enabled: rulesDrawerOpen,
   });
 
   const employees = employeesQuery.data?.results ?? [];
@@ -275,54 +259,6 @@ export function EmployeesPage(): React.ReactElement {
     },
   });
 
-  const addRuleMutation = useMutation({
-    mutationFn: () =>
-      employeeService.createRule({
-        label: ruleLabel.trim(),
-        pattern: rulePattern.trim().toLowerCase(),
-        match_field: ruleMatchField,
-        category: ruleCategory,
-        priority: parseInt(rulePriority, 10) || 30,
-        is_active: true,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
-      setRuleLabel("");
-      setRulePattern("");
-      addToast({
-        title: "Rule Added & Reclassified",
-        description: "Productivity rule saved and applied across recent 7 days.",
-        variant: "success",
-      });
-    },
-    onError: (err) => {
-      addToast({
-        title: "Could not add rule",
-        description: err instanceof ApiClientError ? err.message : "Invalid rule fields.",
-        variant: "error",
-      });
-    },
-  });
-
-  const deleteRuleMutation = useMutation({
-    mutationFn: (id: string) => employeeService.deleteRule(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
-    },
-  });
-
-  const recalculateMutation = useMutation({
-    mutationFn: () => employeeService.recalculateRules(7),
-    onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
-      addToast({
-        title: "Recalculated",
-        description: `Re-classified ${res.reclassified_samples} recent activity sample(s).`,
-        variant: "success",
-      });
-    },
-  });
-
   const handleEmpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setEmpFormError(null);
@@ -411,9 +347,10 @@ export function EmployeesPage(): React.ReactElement {
               size="sm"
               variant="outline"
               onClick={() => setRulesDrawerOpen(true)}
+              data-testid="employees-time-wasting-btn"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              eTRK Rules
+              Time Wasting Config
             </Button>
 
             <Button
@@ -834,147 +771,12 @@ export function EmployeesPage(): React.ReactElement {
         </form>
       </Drawer>
 
-      {/* Activity Rules Drawer */}
-      <Drawer
+      <ActivityRulesDrawer
         open={rulesDrawerOpen}
         onOpenChange={setRulesDrawerOpen}
-        title="Activity Classification Rules"
-        description="Assign apps and website titles into Working, Not Working, or Time Wasting."
-        size="lg"
-      >
-        <div className="space-y-4">
-          {canManage ? (
-            <div className="rounded-[3px] border border-slate-300 bg-slate-50 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-800">Add Custom App / Site Rule</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => recalculateMutation.mutate()}
-                  disabled={recalculateMutation.isPending}
-                >
-                  <RefreshCw className={recalculateMutation.isPending ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-                  Recalculate Last 7 Days
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                <div className="sm:col-span-3">
-                  <Input
-                    value={ruleLabel}
-                    onChange={(e) => setRuleLabel(e.target.value)}
-                    placeholder="Label (e.g. Canva)"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <Input
-                    value={rulePattern}
-                    onChange={(e) => setRulePattern(e.target.value)}
-                    placeholder="Match text (e.g. canva)"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Select
-                    value={ruleMatchField}
-                    onChange={(e) => setRuleMatchField(e.target.value as ProductivityRuleDto["match_field"])}
-                  >
-                    <option value="both">App & Title</option>
-                    <option value="process_name">Process</option>
-                    <option value="window_title">Window Title</option>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Select
-                    value={ruleCategory}
-                    onChange={(e) => setRuleCategory(e.target.value as ProductivityRuleDto["category"])}
-                  >
-                    <option value="productive">Working</option>
-                    <option value="neutral">Not Working</option>
-                    <option value="unproductive">Time Wasting</option>
-                  </Select>
-                </div>
-                <div className="sm:col-span-1">
-                  <Input
-                    type="number"
-                    min="1"
-                    max="999"
-                    value={rulePriority}
-                    onChange={(e) => setRulePriority(e.target.value)}
-                    title="Priority (lower runs first)"
-                  />
-                </div>
-                <div className="sm:col-span-1 flex justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => addRuleMutation.mutate()}
-                    disabled={!ruleLabel.trim() || !rulePattern.trim() || addRuleMutation.isPending}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {rulesQuery.isLoading ? (
-            <div className="flex justify-center py-8">
-              <Spinner />
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-[3px] border border-slate-300">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[65px]">PRI</TableHead>
-                    <TableHead>LABEL</TableHead>
-                    <TableHead>PATTERN</TableHead>
-                    <TableHead>MATCH</TableHead>
-                    <TableHead>TYPE</TableHead>
-                    {canManage ? <TableHead className="w-[60px] text-right">DEL</TableHead> : null}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(rulesQuery.data?.results ?? []).map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="text-xs text-slate-500">{r.priority}</TableCell>
-                      <TableCell className="text-xs font-medium text-slate-900">{r.label}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-700">{r.pattern}</TableCell>
-                      <TableCell className="text-xs text-slate-600">{r.match_field}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            r.category === "productive"
-                              ? "success"
-                              : r.category === "unproductive"
-                                ? "destructive"
-                                : "neutral"
-                          }
-                        >
-                          {ruleCategoryLabel(r.category)}
-                        </Badge>
-                      </TableCell>
-                      {canManage ? (
-                        <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-[28px] w-[28px] p-0 text-red-600"
-                            onClick={() => deleteRuleMutation.mutate(r.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </TableCell>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </div>
-      </Drawer>
+        canManage={canManage}
+        defaultCategory="unproductive"
+      />
 
       <ConfirmDeleteDialog
         open={Boolean(deleteTarget)}

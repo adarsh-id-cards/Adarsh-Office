@@ -19,12 +19,14 @@ import {
   Plus,
   RefreshCw,
   RotateCw,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
 import { employeeService } from "@/services/employeeService";
+import { ActivityRulesDrawer } from "@/modules/employees/ActivityRulesDrawer";
 import { calculateShiftHours, formatDurationSeconds } from "@/modules/employees/EmployeesPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,6 +117,17 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
   const [chartScope, setChartScope] = React.useState<"shift" | "active">("shift");
   const [hoveredHour, setHoveredHour] = React.useState<number | null>(null);
+  const [rulesDrawerOpen, setRulesDrawerOpen] = React.useState(false);
+
+  const secHourlyRef = React.useRef<HTMLElement | null>(null);
+  const secConclusionRef = React.useRef<HTMLElement | null>(null);
+  const secAppsRef = React.useRef<HTMLElement | null>(null);
+  const secReportsRef = React.useRef<HTMLElement | null>(null);
+  const secDevicesRef = React.useRef<HTMLElement | null>(null);
+
+  const jumpToSection = (ref: React.RefObject<HTMLElement | null>) => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const reportQuery = useQuery({
     queryKey: ["employees", "report", employeeId, selectedDate, selectedMonth],
@@ -266,10 +279,10 @@ export function EmployeeDetailPage(): React.ReactElement {
         : "Waiting for sync";
 
   return (
-    <div className="space-y-4 pb-8">
-      {/* Clean Top Toolbar Card matching Pro Office pages */}
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-3 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
+      {/* Pinned Top Toolbar Card */}
+      <Card className="shrink-0 overflow-hidden">
+        <div className="flex flex-col gap-2 px-3.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button
               type="button"
@@ -303,7 +316,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <div className="w-full sm:w-36">
               <DatePicker
                 value={selectedDate}
@@ -316,6 +329,18 @@ export function EmployeeDetailPage(): React.ReactElement {
                 className="h-[32px] text-xs"
               />
             </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setRulesDrawerOpen(true)}
+              data-testid="detail-time-wasting-btn"
+              title="Configure which apps & websites count as Time Wasting"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Time Wasting
+            </Button>
 
             {canManage ? (
               <Button
@@ -361,74 +386,93 @@ export function EmployeeDetailPage(): React.ReactElement {
             ) : null}
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 bg-slate-50/70 px-3.5 py-1.5 text-[11px] text-slate-600">
+          <span className="mr-1 text-slate-400">Jump to:</span>
+          {[
+            { label: "Hourly & Summary", ref: secHourlyRef },
+            { label: "Conclusion", ref: secConclusionRef },
+            { label: "Apps & Samples", ref: secAppsRef },
+            { label: "Weekly & Monthly", ref: secReportsRef },
+            { label: "Devices", ref: secDevicesRef },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => jumpToSection(item.ref)}
+              className="rounded-[3px] border border-transparent px-2 py-0.5 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </Card>
 
-      {/* SECTION 1: DAILY WORK SUMMARY */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
-            <Clock className="h-4 w-4 text-slate-500" />
-            <span>Daily Summary ({selectedDate})</span>
-          </div>
-          <span className="text-xs text-slate-500">Daily Target: {employee.work_shift_hours}h</span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* FULL-HEIGHT SNAP-SCROLL SECTIONS */}
+      <div
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto snap-y snap-proximity scroll-smooth lg:snap-mandatory"
+        data-testid="employee-snap-container"
+      >
+      {/* SNAP SECTION 1: DAILY WORK SUMMARY + FULL-HEIGHT HOURLY BREAKDOWN */}
+      <section
+        ref={secHourlyRef}
+        className="flex min-h-[75dvh] snap-start flex-col space-y-2.5 lg:h-full lg:min-h-0 lg:snap-always"
+      >
+        <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
-            <CardContent className="px-4 py-3.5">
+            <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Working</span>
                 <MonitorCheck className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="mt-1.5 text-xl font-medium text-emerald-700">
+              <p className="mt-1 text-xl font-medium text-emerald-700">
                 {formatDurationSeconds(summary.productive_seconds)}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-slate-200">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-[2px] bg-slate-200">
                 <div className="h-full bg-emerald-600" style={{ width: `${goalPct}%` }} />
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">
-                {goalPct}% of goal · {summary.productivity_score.toFixed(0)}% of tracked time
+              <p className="mt-1 text-xs text-slate-500">
+                {goalPct}% of goal · {summary.productivity_score.toFixed(0)}% of tracked
               </p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="px-4 py-3.5">
+            <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Not Working</span>
                 <Clock className="h-4 w-4 text-slate-500" />
               </div>
-              <p className="mt-1.5 text-xl font-medium text-slate-900">
+              <p className="mt-1 text-xl font-medium text-slate-900">
                 {formatDurationSeconds(summary.not_working_seconds ?? (summary.neutral_seconds + summary.idle_seconds))}
               </p>
-              <p className="mt-1.5 text-xs text-slate-500">
-                Idle or windows open with no real input
+              <p className="mt-1 text-xs text-slate-500">
+                Idle or windows open with no input
               </p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="px-4 py-3.5">
+            <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Time Wasting</span>
                 <AlertTriangle className={summary.unproductive_seconds > 0 ? "h-4 w-4 text-red-600" : "h-4 w-4 text-slate-400"} />
               </div>
-              <p className={`mt-1.5 text-xl font-medium ${summary.unproductive_seconds > 0 ? "text-red-600" : "text-slate-900"}`}>
+              <p className={`mt-1 text-xl font-medium ${summary.unproductive_seconds > 0 ? "text-red-600" : "text-slate-900"}`}>
                 {formatDurationSeconds(summary.unproductive_seconds)}
               </p>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500">
                 Total Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
               </p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="px-4 py-3.5">
+            <CardContent className="px-4 py-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Current Window</span>
                 <Laptop className="h-4 w-4 text-slate-600" />
               </div>
-              <p className="mt-1.5 truncate text-base font-medium text-slate-900">
+              <p className="mt-1 truncate text-base font-medium text-slate-900">
                 {employee.current_app || "No active app"}
               </p>
               <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
@@ -438,12 +482,12 @@ export function EmployeeDetailPage(): React.ReactElement {
           </Card>
         </div>
 
-        {/* Full-width Spacious Hourly Activity Breakdown Chart (Work Hours & Active Hours Only + Hover Inspector) */}
-        <Card className="overflow-hidden">
-          <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Full-Height Spacious Hourly Activity Breakdown Chart (Work Hours & Active Hours Only + Hover Inspector) */}
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <CardHeader className="flex shrink-0 flex-col gap-2 border-b border-slate-200 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Hourly Activity Breakdown
+                Hourly Activity Breakdown ({selectedDate})
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
                 {chartScope === "shift" && employee.track_only_shift_hours
@@ -479,7 +523,7 @@ export function EmployeeDetailPage(): React.ReactElement {
               </button>
             </div>
           </CardHeader>
-          <CardContent className="p-4">
+          <CardContent className="flex min-h-0 flex-1 flex-col p-4">
             {(() => {
               const startH = Number((employee.shift_start_time || "10:00").split(":")[0] ?? 10);
               const endParts = (employee.shift_end_time || "19:00").split(":");
@@ -590,7 +634,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                   </div>
 
                   <div
-                    className="flex h-72 items-end gap-2.5 overflow-x-auto pb-1 sm:h-80"
+                    className="flex min-h-[220px] flex-1 items-end gap-2.5 overflow-x-auto pb-1"
                     onMouseLeave={() => setHoveredHour(null)}
                   >
                     {visibleBuckets.map((b) => {
@@ -649,10 +693,15 @@ export function EmployeeDetailPage(): React.ReactElement {
             })()}
           </CardContent>
         </Card>
+      </section>
 
-        {/* WORK CONCLUSION (Strictly Working, Not Working, Time Wasting) */}
-        <Card className="overflow-hidden">
-          <CardHeader className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* SNAP SECTION 2: WORK CONCLUSION (Strictly Working, Not Working, Time Wasting) */}
+      <section
+        ref={secConclusionRef}
+        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
+      >
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <CardHeader className="flex shrink-0 flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <MousePointerClick className="h-4 w-4 text-slate-700" />
               <div>
@@ -679,10 +728,10 @@ export function EmployeeDetailPage(): React.ReactElement {
               </Badge>
             ) : null}
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="flex min-h-0 flex-1 flex-col p-0">
             {work_conclusion ? (
               <>
-                <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                   <div className="flex items-start gap-2 text-xs text-slate-800">
                     {work_conclusion.verdict === "working" ? (
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -695,7 +744,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 text-center">
+                <div className="grid shrink-0 grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 text-center">
                   <div className="px-3 py-2.5">
                     <p className="text-[11px] uppercase tracking-wide text-slate-500">Working</p>
                     <p className="mt-0.5 text-base font-medium text-emerald-700">
@@ -716,7 +765,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                   </div>
                 </div>
 
-                <div className="max-h-80 overflow-auto">
+                <div className="min-h-0 flex-1 overflow-auto">
                   {work_conclusion.sessions.length === 0 ? (
                     <p className="px-4 py-8 text-center text-xs text-slate-500">No session work data recorded yet.</p>
                   ) : (
@@ -775,16 +824,21 @@ export function EmployeeDetailPage(): React.ReactElement {
             ) : null}
           </CardContent>
         </Card>
+      </section>
 
-        {/* Side-by-Side Top Apps & Websites + Recent Activity Samples */}
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b border-slate-200 px-4 py-3">
+      {/* SNAP SECTION 3: SIDE-BY-SIDE TOP APPS & RECENT ACTIVITY SAMPLES */}
+      <section
+        ref={secAppsRef}
+        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
+      >
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-2">
+          <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
+            <CardHeader className="shrink-0 border-b border-slate-200 px-4 py-3">
               <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
                 Top Apps &amp; Websites ({top_apps.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="max-h-80 overflow-auto p-0">
+            <CardContent className="min-h-0 flex-1 overflow-auto p-0">
               {top_apps.length === 0 ? (
                 <p className="px-4 py-10 text-center text-xs text-slate-500">No app usage yet.</p>
               ) : (
@@ -816,13 +870,13 @@ export function EmployeeDetailPage(): React.ReactElement {
             </CardContent>
           </Card>
 
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b border-slate-200 px-4 py-3">
+          <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
+            <CardHeader className="shrink-0 border-b border-slate-200 px-4 py-3">
               <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
                 Recent Activity Samples ({recent_samples.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="max-h-80 overflow-auto p-0">
+            <CardContent className="min-h-0 flex-1 overflow-auto p-0">
               {recent_samples.length === 0 ? (
                 <p className="px-4 py-10 text-center text-xs text-slate-500">Waiting for sync...</p>
               ) : (
@@ -861,12 +915,16 @@ export function EmployeeDetailPage(): React.ReactElement {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </section>
 
-      {/* SECTION 2 & 3: SIDE-BY-SIDE WEEKLY AND MONTHLY PRODUCTIVITY */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-      <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
+      {/* SNAP SECTION 4: SIDE-BY-SIDE WEEKLY AND MONTHLY REPORT */}
+      <section
+        ref={secReportsRef}
+        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
+      >
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-2">
+      <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
+        <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <CalendarRange className="h-4 w-4 text-blue-600" />
             <div>
@@ -882,7 +940,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             {weekly_report.productivity_score.toFixed(0)}% Working
           </Badge>
         </CardHeader>
-        <CardContent className="overflow-x-auto p-0">
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="px-4 py-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Working Hours</p>
@@ -950,8 +1008,8 @@ export function EmployeeDetailPage(): React.ReactElement {
       </Card>
 
       {/* SECTION 3: STANDALONE MONTHLY REPORT */}
-      <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
+      <Card className="flex min-h-[280px] flex-col overflow-hidden lg:min-h-0 lg:h-full">
+        <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-emerald-600" />
             <div>
@@ -993,7 +1051,7 @@ export function EmployeeDetailPage(): React.ReactElement {
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto p-0">
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="px-4 py-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Working Hours</p>
@@ -1048,17 +1106,22 @@ export function EmployeeDetailPage(): React.ReactElement {
         </CardContent>
       </Card>
       </div>
+      </section>
 
-      {/* Registered Windows PCs */}
-      <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
+      {/* SNAP SECTION 5: REGISTERED WINDOWS PCS */}
+      <section
+        ref={secDevicesRef}
+        className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
+      >
+      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b border-slate-200 px-3.5 py-2.5">
           <div>
             <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
               Registered Windows PCs ({devices.length})
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
           {devices.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
               <p className="text-xs text-slate-500">No Windows PC enrolled yet for {employee.full_name}.</p>
@@ -1162,6 +1225,15 @@ export function EmployeeDetailPage(): React.ReactElement {
           )}
         </CardContent>
       </Card>
+      </section>
+      </div>
+
+      <ActivityRulesDrawer
+        open={rulesDrawerOpen}
+        onOpenChange={setRulesDrawerOpen}
+        canManage={canManage}
+        defaultCategory="unproductive"
+      />
 
       {/* Enroll PC Dialog */}
       <Dialog

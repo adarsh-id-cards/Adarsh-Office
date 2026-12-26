@@ -4,17 +4,29 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowUpDown,
+  Check,
   CheckCircle2,
   CreditCard,
   History,
+  Loader2,
+  Plus,
   RotateCcw,
   Save,
   Tag,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useUiShellStore } from "@/hooks/useToastStore";
 import { ApiClientError } from "@/services/apiClient";
 import { catalogService } from "@/services/catalogService";
 import { orderService, type OrderUpdatePayload } from "@/services/orderService";
+import {
+  appendOptionToCatalogOverview,
+  CATALOG_CATEGORY_META,
+  collapseCatalogOptionName,
+  findDuplicateCatalogOption,
+  resolveApplicableTo,
+} from "@/modules/orders/catalogQuickAdd";
 import { ConfirmDeleteDialog, type ConfirmDeleteDetail } from "@/components/shared/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +40,9 @@ import type {
   AttachmentParty,
   CardOrientation,
   CardPrintingSide,
+  CatalogCategory,
   CatalogOption,
+  CatalogOverviewResponse,
   OrderDetailRecord,
   OrderItemRecord,
 } from "@/types/orders";
@@ -50,8 +64,13 @@ interface CategoryItemDraft {
   holderValue: string;
   hookValue: string;
   attachmentParty: AttachmentParty;
+  accessoryIds: string[];
   notes: string;
 }
+
+type OrderEditSlot = "id_card" | "lanyard";
+
+const ADD_NEW_CATALOG_SENTINEL = "__add_new__";
 
 interface OrderEditDraft {
   orderDate: string;
@@ -106,6 +125,7 @@ function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
           holderValue: encodeOptionRequirement(idCardItem.holder_requirement, idCardItem.holder_option),
           hookValue: HOLDER_NONE,
           attachmentParty: "not_applicable",
+          accessoryIds: (idCardItem.accessories_detail ?? []).map((acc) => acc.id),
           notes: idCardItem.notes || "",
         }
       : {
@@ -119,6 +139,7 @@ function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
           holderValue: HOLDER_NONE,
           hookValue: HOLDER_NONE,
           attachmentParty: "not_applicable",
+          accessoryIds: [],
           notes: "",
         },
     lanyard: lanyardItem
@@ -133,6 +154,7 @@ function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
           holderValue: encodeOptionRequirement(lanyardItem.holder_requirement, lanyardItem.holder_option),
           hookValue: encodeOptionRequirement(lanyardItem.hook_requirement, lanyardItem.hook_option),
           attachmentParty: lanyardItem.attachment_party || "completed_by_adarsh",
+          accessoryIds: (lanyardItem.accessories_detail ?? []).map((acc) => acc.id),
           notes: lanyardItem.notes || "",
         }
       : {
@@ -146,6 +168,7 @@ function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
           holderValue: HOLDER_NONE,
           hookValue: HOLDER_NONE,
           attachmentParty: "completed_by_adarsh",
+          accessoryIds: [],
           notes: "",
         },
   };
@@ -153,11 +176,20 @@ function createDraftFromOrder(order: OrderDetailRecord): OrderEditDraft {
 
 function mergeCatalogWithSelected(
   catalogList: CatalogOption[] | undefined,
-  selectedDetail: CatalogOption | null | undefined,
+  selectedDetails: Array<CatalogOption | null | undefined>,
+  sessionCreated: CatalogOption[] = [],
+  category?: CatalogCategory,
 ): CatalogOption[] {
   const base = [...(catalogList ?? [])];
-  if (selectedDetail && !base.some((opt) => opt.id === selectedDetail.id)) {
-    base.unshift(selectedDetail);
+  for (const extra of sessionCreated) {
+    if ((!category || extra.category === category) && !base.some((opt) => opt.id === extra.id)) {
+      base.push(extra);
+    }
+  }
+  for (const selected of selectedDetails) {
+    if (selected && !base.some((opt) => opt.id === selected.id)) {
+      base.unshift(selected);
+    }
   }
   return base;
 }
@@ -261,13 +293,24 @@ export function OrderDetailDrawer({
 }: OrderDetailDrawerProps): React.ReactElement {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
+  const addToast = useUiShellStore((state) => state.addToast);
   const canManageOrders = hasPermission("orders.manage");
+  const canManageCatalog = hasPermission("catalog.manage");
 
   const [timelineNewestFirst, setTimelineNewestFirst] = React.useState(true);
   const [draft, setDraft] = React.useState<OrderEditDraft | null>(null);
   const [validationError, setValidationError] = React.useState<string | null>(null);
   const [saveSuccessMessage, setSaveSuccessMessage] = React.useState<string | null>(null);
   const [isConfirmPinOpen, setIsConfirmPinOpen] = React.useState(false);
+
+  const [inlineAddTarget, setInlineAddTarget] = React.useState<{
+    slot: OrderEditSlot;
+    category: CatalogCategory;
+  } | null>(null);
+  const [inlineAddName, setInlineAddName] = React.useState("");
+  const [inlineBatchCapacity, setInlineBatchCapacity] = React.useState("30");
+  const [inlineAddError, setInlineAddError] = React.useState<string | null>(null);
+  const [sessionCreatedOptions, setSessionCreatedOptions] = React.useState<CatalogOption[]>([]);
 
   const {
     data: order,
@@ -293,11 +336,19 @@ export function OrderDetailDrawer({
       setValidationError(null);
       setSaveSuccessMessage(null);
       setIsConfirmPinOpen(false);
+      setInlineAddTarget(null);
+      setInlineAddName("");
+      setInlineBatchCapacity("30");
+      setInlineAddError(null);
+      setSessionCreatedOptions([]);
       return;
     }
     setDraft(createDraftFromOrder(order));
     setValidationError(null);
     setIsConfirmPinOpen(false);
+    setInlineAddTarget(null);
+    setInlineAddName("");
+    setInlineAddError(null);
   }, [order?.id, order?.updated_at]);
 
   const baselineDraft = React.useMemo(
@@ -337,21 +388,422 @@ export function OrderDetailDrawer({
   });
 
   const cardTypeOptions = React.useMemo(
-    () => mergeCatalogWithSelected(catalog?.card_types, idCardItem?.card_type_option_detail),
-    [catalog?.card_types, idCardItem?.card_type_option_detail],
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.card_types,
+        [idCardItem?.card_type_option_detail],
+        sessionCreatedOptions,
+        "card_type",
+      ),
+    [catalog?.card_types, idCardItem?.card_type_option_detail, sessionCreatedOptions],
   );
   const lanyardSizeOptions = React.useMemo(
-    () => mergeCatalogWithSelected(catalog?.lanyard_sizes, lanyardItem?.lanyard_size_option_detail),
-    [catalog?.lanyard_sizes, lanyardItem?.lanyard_size_option_detail],
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.lanyard_sizes,
+        [lanyardItem?.lanyard_size_option_detail],
+        sessionCreatedOptions,
+        "lanyard_size",
+      ),
+    [catalog?.lanyard_sizes, lanyardItem?.lanyard_size_option_detail, sessionCreatedOptions],
   );
-  const holderOptions = React.useMemo(() => {
-    const withCard = mergeCatalogWithSelected(catalog?.holders, idCardItem?.holder_option_detail);
-    return mergeCatalogWithSelected(withCard, lanyardItem?.holder_option_detail);
-  }, [catalog?.holders, idCardItem?.holder_option_detail, lanyardItem?.holder_option_detail]);
+  const holderOptions = React.useMemo(
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.holders,
+        [idCardItem?.holder_option_detail, lanyardItem?.holder_option_detail],
+        sessionCreatedOptions,
+        "holder",
+      ),
+    [
+      catalog?.holders,
+      idCardItem?.holder_option_detail,
+      lanyardItem?.holder_option_detail,
+      sessionCreatedOptions,
+    ],
+  );
   const hookOptions = React.useMemo(
-    () => mergeCatalogWithSelected(catalog?.hooks, lanyardItem?.hook_option_detail),
-    [catalog?.hooks, lanyardItem?.hook_option_detail],
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.hooks,
+        [lanyardItem?.hook_option_detail],
+        sessionCreatedOptions,
+        "hook",
+      ),
+    [catalog?.hooks, lanyardItem?.hook_option_detail, sessionCreatedOptions],
   );
+  const idCardAccessoryOptions = React.useMemo(
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.accessories,
+        idCardItem?.accessories_detail ?? [],
+        sessionCreatedOptions,
+        "accessory",
+      ),
+    [catalog?.accessories, idCardItem?.accessories_detail, sessionCreatedOptions],
+  );
+  const lanyardAccessoryOptions = React.useMemo(
+    () =>
+      mergeCatalogWithSelected(
+        catalog?.accessories,
+        lanyardItem?.accessories_detail ?? [],
+        sessionCreatedOptions,
+        "accessory",
+      ),
+    [catalog?.accessories, lanyardItem?.accessories_detail, sessionCreatedOptions],
+  );
+
+  const selectOptionOnSlot = React.useCallback(
+    (slot: OrderEditSlot, category: CatalogCategory, optionId: string) => {
+      const slotKey = slot === "id_card" ? "idCard" : "lanyard";
+      setSaveSuccessMessage(null);
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const current = prev[slotKey];
+        if (category === "card_type") {
+          return {
+            ...prev,
+            [slotKey]: { ...current, cardTypeOption: optionId, cardTypeCustomName: "" },
+          };
+        }
+        if (category === "lanyard_size") {
+          return {
+            ...prev,
+            [slotKey]: { ...current, lanyardSizeOption: optionId },
+          };
+        }
+        if (category === "holder") {
+          return {
+            ...prev,
+            [slotKey]: { ...current, holderValue: optionId },
+          };
+        }
+        if (category === "hook") {
+          return {
+            ...prev,
+            [slotKey]: { ...current, hookValue: optionId },
+          };
+        }
+        if (category === "accessory") {
+          const nextIds = current.accessoryIds.includes(optionId)
+            ? current.accessoryIds
+            : [...current.accessoryIds, optionId];
+          return {
+            ...prev,
+            [slotKey]: { ...current, accessoryIds: nextIds },
+          };
+        }
+        return prev;
+      });
+    },
+    [],
+  );
+
+  const toggleAccessoryOnSlot = React.useCallback((slot: OrderEditSlot, optionId: string) => {
+    const slotKey = slot === "id_card" ? "idCard" : "lanyard";
+    setSaveSuccessMessage(null);
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const current = prev[slotKey];
+      const nextIds = current.accessoryIds.includes(optionId)
+        ? current.accessoryIds.filter((id) => id !== optionId)
+        : [...current.accessoryIds, optionId];
+      return {
+        ...prev,
+        [slotKey]: { ...current, accessoryIds: nextIds },
+      };
+    });
+  }, []);
+
+  const getOptionsForField = React.useCallback(
+    (slot: OrderEditSlot, category: CatalogCategory): CatalogOption[] => {
+      switch (category) {
+        case "card_type":
+          return cardTypeOptions;
+        case "lanyard_size":
+          return lanyardSizeOptions;
+        case "holder":
+          return holderOptions;
+        case "hook":
+          return hookOptions;
+        case "accessory":
+          return slot === "id_card" ? idCardAccessoryOptions : lanyardAccessoryOptions;
+        default:
+          return [];
+      }
+    },
+    [
+      cardTypeOptions,
+      lanyardSizeOptions,
+      holderOptions,
+      hookOptions,
+      idCardAccessoryOptions,
+      lanyardAccessoryOptions,
+    ],
+  );
+
+  const inlineDuplicateOption = React.useMemo(() => {
+    if (!inlineAddTarget) return undefined;
+    const pool = getOptionsForField(inlineAddTarget.slot, inlineAddTarget.category);
+    return findDuplicateCatalogOption(pool, inlineAddName);
+  }, [inlineAddTarget, inlineAddName, getOptionsForField]);
+
+  const createCatalogOptionMutation = useMutation({
+    mutationFn: (vars: {
+      slot: OrderEditSlot;
+      category: CatalogCategory;
+      name: string;
+      batchCapacity?: number;
+    }) =>
+      catalogService.createOption({
+        category: vars.category,
+        name: vars.name,
+        applicable_to: resolveApplicableTo(vars.category, vars.slot),
+        batch_capacity: vars.batchCapacity,
+        strict: true,
+      }),
+    onSuccess: (created, vars) => {
+      setSessionCreatedOptions((prev) =>
+        prev.some((opt) => opt.id === created.id) ? prev : [...prev, created],
+      );
+      queryClient.setQueryData<CatalogOverviewResponse | undefined>(
+        ["catalog", "overview"],
+        (prev) => appendOptionToCatalogOverview(prev, created),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["catalog", "overview"] });
+      selectOptionOnSlot(vars.slot, created.category, created.id);
+      setInlineAddTarget(null);
+      setInlineAddName("");
+      setInlineBatchCapacity("30");
+      setInlineAddError(null);
+      addToast({
+        title: `${created.name} Added`,
+        description: `Added to ${CATALOG_CATEGORY_META[created.category].pluralLabel} and selected on this order.`,
+        variant: "success",
+      });
+    },
+    onError: (err, vars) => {
+      const message =
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not add catalog option.";
+      setInlineAddError(message);
+      addToast({
+        title: `Could not add ${CATALOG_CATEGORY_META[vars.category].label}`,
+        description: message,
+        variant: "error",
+      });
+    },
+  });
+
+  const openInlineAdd = (slot: OrderEditSlot, category: CatalogCategory) => {
+    createCatalogOptionMutation.reset();
+    setInlineAddName("");
+    setInlineBatchCapacity("30");
+    setInlineAddError(null);
+    setInlineAddTarget({ slot, category });
+  };
+
+  const closeInlineAdd = () => {
+    if (createCatalogOptionMutation.isPending) return;
+    createCatalogOptionMutation.reset();
+    setInlineAddTarget(null);
+    setInlineAddName("");
+    setInlineAddError(null);
+  };
+
+  const handleSubmitInlineAdd = () => {
+    if (!inlineAddTarget) return;
+    const cleanedName = collapseCatalogOptionName(inlineAddName);
+    if (!cleanedName) {
+      setInlineAddError(`Enter a ${CATALOG_CATEGORY_META[inlineAddTarget.category].label.toLowerCase()} name.`);
+      return;
+    }
+    if (inlineDuplicateOption) {
+      setInlineAddError(
+        `'${inlineDuplicateOption.name}' already exists in ${CATALOG_CATEGORY_META[inlineAddTarget.category].label}.`,
+      );
+      return;
+    }
+    setInlineAddError(null);
+    const parsedCap = Number.parseInt(inlineBatchCapacity.trim(), 10);
+    createCatalogOptionMutation.mutate({
+      slot: inlineAddTarget.slot,
+      category: inlineAddTarget.category,
+      name: cleanedName,
+      batchCapacity:
+        inlineAddTarget.category === "lanyard_size" && Number.isFinite(parsedCap) && parsedCap > 0
+          ? parsedCap
+          : undefined,
+    });
+  };
+
+  const renderInlineAddButton = (slot: OrderEditSlot, category: CatalogCategory) => {
+    if (!canEditAll || !canManageCatalog) return null;
+    const meta = CATALOG_CATEGORY_META[category];
+    const isActive =
+      inlineAddTarget?.slot === slot && inlineAddTarget?.category === category;
+    return (
+      <button
+        type="button"
+        onClick={() => (isActive ? closeInlineAdd() : openInlineAdd(slot, category))}
+        data-testid={`detail-${slot}-add-${category}-btn`}
+        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-700 hover:underline"
+      >
+        <Plus className="h-3 w-3" />
+        {isActive ? "Cancel" : `Add ${meta.label}`}
+      </button>
+    );
+  };
+
+  const renderInlineAddBox = (slot: OrderEditSlot, category: CatalogCategory) => {
+    if (
+      !canEditAll ||
+      !canManageCatalog ||
+      inlineAddTarget?.slot !== slot ||
+      inlineAddTarget?.category !== category
+    ) {
+      return null;
+    }
+    const meta = CATALOG_CATEGORY_META[category];
+    const activeError =
+      inlineAddError ||
+      (inlineDuplicateOption
+        ? `'${inlineDuplicateOption.name}' already exists in ${meta.label}.`
+        : null);
+
+    return (
+      <div
+        data-testid="inline-catalog-add-box"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            closeInlineAdd();
+          }
+        }}
+        className="mt-1.5 space-y-2 rounded-[4px] border border-blue-200 bg-blue-50/70 p-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-blue-950">
+            New {meta.label}
+          </span>
+          <button
+            type="button"
+            onClick={closeInlineAdd}
+            disabled={createCatalogOptionMutation.isPending}
+            aria-label={`Cancel adding ${meta.label}`}
+            data-testid="inline-catalog-add-cancel-btn"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] text-slate-500 hover:bg-blue-100 hover:text-slate-800 disabled:opacity-50"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+          <Input
+            autoFocus
+            value={inlineAddName}
+            disabled={createCatalogOptionMutation.isPending}
+            placeholder={meta.placeholder}
+            onChange={(e) => {
+              setInlineAddName(e.target.value);
+              if (inlineAddError) setInlineAddError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                handleSubmitInlineAdd();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                closeInlineAdd();
+              }
+            }}
+            data-testid="inline-catalog-add-input"
+            className="h-7 flex-1 bg-white text-xs"
+          />
+
+          {category === "lanyard_size" ? (
+            <Input
+              type="number"
+              min={1}
+              max={500}
+              value={inlineBatchCapacity}
+              disabled={createCatalogOptionMutation.isPending}
+              title="Pieces per batch"
+              aria-label="Pieces per batch"
+              onChange={(e) => setInlineBatchCapacity(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleSubmitInlineAdd();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeInlineAdd();
+                }
+              }}
+              data-testid="inline-catalog-add-batch-input"
+              className="h-7 w-full bg-white text-xs tabular-nums sm:w-20"
+            />
+          ) : null}
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSubmitInlineAdd}
+            disabled={
+              createCatalogOptionMutation.isPending ||
+              !inlineAddName.trim() ||
+              Boolean(inlineDuplicateOption)
+            }
+            data-testid="inline-catalog-add-submit-btn"
+            className="h-7 shrink-0 px-2.5 text-[11px]"
+          >
+            {createCatalogOptionMutation.isPending ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Adding...
+              </>
+            ) : (
+              <>
+                <Plus className="h-3 w-3" />
+                Add & Select
+              </>
+            )}
+          </Button>
+        </div>
+
+        {activeError ? (
+          <div
+            role="alert"
+            data-testid="inline-catalog-add-error"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700"
+          >
+            <span>{activeError}</span>
+            {inlineDuplicateOption ? (
+              <button
+                type="button"
+                onClick={() => {
+                  selectOptionOnSlot(slot, category, inlineDuplicateOption.id);
+                  closeInlineAdd();
+                }}
+                data-testid="inline-catalog-use-existing-btn"
+                className="font-semibold text-blue-700 hover:underline"
+              >
+                Select existing
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
 
   const changeDetails = React.useMemo((): ConfirmDeleteDetail[] => {
     if (!order || !draft || !baselineDraft) return [];
@@ -427,6 +879,7 @@ export function OrderDetailDrawer({
           draft.idCard.cardTypeOption === "__custom__" ? draft.idCard.cardTypeCustomName.trim() : "",
         holder_requirement: holder.requirement,
         holder_option: holder.optionId,
+        accessory_ids: draft.idCard.accessoryIds,
         notes: draft.idCard.notes.trim(),
       });
     }
@@ -455,6 +908,7 @@ export function OrderDetailDrawer({
         holder_requirement: holder.requirement,
         holder_option: holder.optionId,
         attachment_party: draft.lanyard.attachmentParty,
+        accessory_ids: draft.lanyard.accessoryIds,
         notes: draft.lanyard.notes.trim(),
       });
     }
@@ -718,14 +1172,21 @@ export function OrderDetailDrawer({
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="detail-idcard-type" className="block text-[11px] font-semibold text-slate-600">
-                      Card Type
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-idcard-type" className="block text-[11px] font-semibold text-slate-600">
+                        Card Type
+                      </label>
+                      {renderInlineAddButton("id_card", "card_type")}
+                    </div>
                     <Select
                       id="detail-idcard-type"
                       value={draft.idCard.cardTypeOption}
                       disabled={!canEditAll}
                       onChange={(e) => {
+                        if (e.target.value === ADD_NEW_CATALOG_SENTINEL) {
+                          openInlineAdd("id_card", "card_type");
+                          return;
+                        }
                         setSaveSuccessMessage(null);
                         setDraft((prev) =>
                           prev
@@ -743,7 +1204,11 @@ export function OrderDetailDrawer({
                         </option>
                       ))}
                       <option value="__custom__">Custom Card Name</option>
+                      {canEditAll && canManageCatalog ? (
+                        <option value={ADD_NEW_CATALOG_SENTINEL}>+ Add new Card Type...</option>
+                      ) : null}
                     </Select>
+                    {renderInlineAddBox("id_card", "card_type")}
                   </div>
 
                   {draft.idCard.cardTypeOption === "__custom__" ? (
@@ -834,14 +1299,21 @@ export function OrderDetailDrawer({
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="detail-idcard-holder" className="block text-[11px] font-semibold text-slate-600">
-                      Holder
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-idcard-holder" className="block text-[11px] font-semibold text-slate-600">
+                        Holder
+                      </label>
+                      {renderInlineAddButton("id_card", "holder")}
+                    </div>
                     <Select
                       id="detail-idcard-holder"
                       value={draft.idCard.holderValue}
                       disabled={!canEditAll}
                       onChange={(e) => {
+                        if (e.target.value === ADD_NEW_CATALOG_SENTINEL) {
+                          openInlineAdd("id_card", "holder");
+                          return;
+                        }
                         setSaveSuccessMessage(null);
                         setDraft((prev) =>
                           prev
@@ -859,7 +1331,11 @@ export function OrderDetailDrawer({
                           {opt.name}
                         </option>
                       ))}
+                      {canEditAll && canManageCatalog ? (
+                        <option value={ADD_NEW_CATALOG_SENTINEL}>+ Add new Holder...</option>
+                      ) : null}
                     </Select>
+                    {renderInlineAddBox("id_card", "holder")}
                   </div>
 
                   <div className="space-y-1">
@@ -882,6 +1358,49 @@ export function OrderDetailDrawer({
                       data-testid="detail-id_card-notes"
                       className="h-8 text-xs"
                     />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="block text-[11px] font-semibold text-slate-600">
+                        Accessories
+                      </span>
+                      {renderInlineAddButton("id_card", "accessory")}
+                    </div>
+                    {idCardAccessoryOptions.length === 0 ? (
+                      <p className="text-[11px] text-slate-400">
+                        No accessories in catalog yet.
+                      </p>
+                    ) : (
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        data-testid="detail-id_card-accessories"
+                      >
+                        {idCardAccessoryOptions.map((opt) => {
+                          const selected = draft.idCard.accessoryIds.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!canEditAll}
+                              aria-pressed={selected}
+                              onClick={() => toggleAccessoryOnSlot("id_card", opt.id)}
+                              data-testid={`detail-id_card-accessory-${opt.id}`}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                                selected
+                                  ? "border-blue-600 bg-blue-50 text-blue-800"
+                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+                              )}
+                            >
+                              {selected ? <Check className="h-3 w-3 text-blue-700" /> : null}
+                              {opt.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {renderInlineAddBox("id_card", "accessory")}
                   </div>
                 </div>
               </div>
@@ -942,14 +1461,21 @@ export function OrderDetailDrawer({
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="detail-lanyard-size" className="block text-[11px] font-semibold text-slate-600">
-                      Size
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-lanyard-size" className="block text-[11px] font-semibold text-slate-600">
+                        Size
+                      </label>
+                      {renderInlineAddButton("lanyard", "lanyard_size")}
+                    </div>
                     <Select
                       id="detail-lanyard-size"
                       value={draft.lanyard.lanyardSizeOption}
                       disabled={!canEditAll}
                       onChange={(e) => {
+                        if (e.target.value === ADD_NEW_CATALOG_SENTINEL) {
+                          openInlineAdd("lanyard", "lanyard_size");
+                          return;
+                        }
                         setSaveSuccessMessage(null);
                         setDraft((prev) =>
                           prev
@@ -969,18 +1495,29 @@ export function OrderDetailDrawer({
                           {opt.name}
                         </option>
                       ))}
+                      {canEditAll && canManageCatalog ? (
+                        <option value={ADD_NEW_CATALOG_SENTINEL}>+ Add new Lanyard Size...</option>
+                      ) : null}
                     </Select>
+                    {renderInlineAddBox("lanyard", "lanyard_size")}
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="detail-lanyard-hook" className="block text-[11px] font-semibold text-slate-600">
-                      Hook
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-lanyard-hook" className="block text-[11px] font-semibold text-slate-600">
+                        Hook
+                      </label>
+                      {renderInlineAddButton("lanyard", "hook")}
+                    </div>
                     <Select
                       id="detail-lanyard-hook"
                       value={draft.lanyard.hookValue}
                       disabled={!canEditAll}
                       onChange={(e) => {
+                        if (e.target.value === ADD_NEW_CATALOG_SENTINEL) {
+                          openInlineAdd("lanyard", "hook");
+                          return;
+                        }
                         setSaveSuccessMessage(null);
                         setDraft((prev) =>
                           prev
@@ -998,18 +1535,29 @@ export function OrderDetailDrawer({
                           {opt.name}
                         </option>
                       ))}
+                      {canEditAll && canManageCatalog ? (
+                        <option value={ADD_NEW_CATALOG_SENTINEL}>+ Add new Hook...</option>
+                      ) : null}
                     </Select>
+                    {renderInlineAddBox("lanyard", "hook")}
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="detail-lanyard-holder" className="block text-[11px] font-semibold text-slate-600">
-                      Holder
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-lanyard-holder" className="block text-[11px] font-semibold text-slate-600">
+                        Holder
+                      </label>
+                      {renderInlineAddButton("lanyard", "holder")}
+                    </div>
                     <Select
                       id="detail-lanyard-holder"
                       value={draft.lanyard.holderValue}
                       disabled={!canEditAll}
                       onChange={(e) => {
+                        if (e.target.value === ADD_NEW_CATALOG_SENTINEL) {
+                          openInlineAdd("lanyard", "holder");
+                          return;
+                        }
                         setSaveSuccessMessage(null);
                         setDraft((prev) =>
                           prev
@@ -1027,7 +1575,11 @@ export function OrderDetailDrawer({
                           {opt.name}
                         </option>
                       ))}
+                      {canEditAll && canManageCatalog ? (
+                        <option value={ADD_NEW_CATALOG_SENTINEL}>+ Add new Holder...</option>
+                      ) : null}
                     </Select>
+                    {renderInlineAddBox("lanyard", "holder")}
                   </div>
 
                   <div className="space-y-1">
@@ -1082,6 +1634,49 @@ export function OrderDetailDrawer({
                       data-testid="detail-lanyard-notes"
                       className="h-8 text-xs"
                     />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="block text-[11px] font-semibold text-slate-600">
+                        Accessories
+                      </span>
+                      {renderInlineAddButton("lanyard", "accessory")}
+                    </div>
+                    {lanyardAccessoryOptions.length === 0 ? (
+                      <p className="text-[11px] text-slate-400">
+                        No accessories in catalog yet.
+                      </p>
+                    ) : (
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        data-testid="detail-lanyard-accessories"
+                      >
+                        {lanyardAccessoryOptions.map((opt) => {
+                          const selected = draft.lanyard.accessoryIds.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!canEditAll}
+                              aria-pressed={selected}
+                              onClick={() => toggleAccessoryOnSlot("lanyard", opt.id)}
+                              data-testid={`detail-lanyard-accessory-${opt.id}`}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                                selected
+                                  ? "border-blue-600 bg-blue-50 text-blue-800"
+                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+                              )}
+                            >
+                              {selected ? <Check className="h-3 w-3 text-blue-700" /> : null}
+                              {opt.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {renderInlineAddBox("lanyard", "accessory")}
                   </div>
                 </div>
               </div>

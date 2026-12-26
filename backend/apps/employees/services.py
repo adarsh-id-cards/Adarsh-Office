@@ -474,6 +474,7 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
                 "is_browser": (s.process_name or "").lower() in BROWSER_PROCESSES,
                 "category": s.category,
                 "open_seconds": 0,
+                "measured_seconds": 0,
                 "active_input_seconds": 0,
                 "genuine_work_seconds": 0,
                 "passive_seconds": 0,
@@ -494,6 +495,7 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
         wq = getattr(s, "work_quality", ActivitySample.WorkQuality.UNCLASSIFIED)
         if wq != ActivitySample.WorkQuality.UNCLASSIFIED:
             entry["has_measured"] = True
+            entry["measured_seconds"] += dur
             measured_s += dur
             in_s = int(getattr(s, "active_input_seconds", 0) or 0)
             entry["active_input_seconds"] += in_s
@@ -516,20 +518,20 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
 
     session_rows: list[dict[str, Any]] = []
     for entry in sorted(grouped.values(), key=lambda x: -x["open_seconds"])[:20]:
-        open_s = max(entry["open_seconds"], 1)
         tabs = entry["tabs"]
         tabs_count = len(entry["_tab_set"])
 
-        if not entry["has_measured"]:
+        if not entry["has_measured"] or entry["measured_seconds"] <= 0:
             verdict = "legacy"
             verdict_label = "Tracked (Pre-Sensor)"
             eng_pct = 0.0
             work_note = "Recorded before input sensor v1.3; upgrade agent on PC for work-proof metrics."
         else:
-            eng_pct = round((entry["genuine_work_seconds"] / open_s) * 100.0, 1)
+            measured_entry_s = max(entry["measured_seconds"], 1)
+            eng_pct = round((entry["genuine_work_seconds"] / measured_entry_s) * 100.0, 1)
             # Detect trick: sustained window >= 3 min with key input but ~0 mouse movement and 0 tab/window shifts
             if (
-                open_s >= 180
+                measured_entry_s >= 180
                 and entry["active_input_seconds"] > 0
                 and entry["mouse_distance_px"] < 25
                 and entry["focus_changes"] == 0
@@ -555,7 +557,7 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
             else:
                 verdict = "just_open"
                 verdict_label = "Just Left Open"
-                work_note = f"Kept window open {round(open_s / 60, 1)}m with almost no input."
+                work_note = f"Kept window open {round(measured_entry_s / 60, 1)}m with almost no input."
 
         session_rows.append(
             {

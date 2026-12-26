@@ -15,9 +15,7 @@ import {
   Download,
   Laptop,
   MonitorCheck,
-  MousePointerClick,
   Plus,
-  RefreshCw,
   RotateCw,
   SlidersHorizontal,
   Trash2,
@@ -116,17 +114,25 @@ export function EmployeeDetailPage(): React.ReactElement {
   const [schedEnd, setSchedEnd] = React.useState("19:00");
   const [schedGoalHours, setSchedGoalHours] = React.useState("8.00");
   const [chartScope, setChartScope] = React.useState<"shift" | "active">("shift");
-  const [hoveredHour, setHoveredHour] = React.useState<number | null>(null);
+  const [hoveredHour, setHoveredHour] = React.useState<{ hour: number; leftPx: number } | null>(null);
   const [rulesDrawerOpen, setRulesDrawerOpen] = React.useState(false);
 
-  const secHourlyRef = React.useRef<HTMLElement | null>(null);
+  const chartAreaRef = React.useRef<HTMLDivElement | null>(null);
   const secConclusionRef = React.useRef<HTMLElement | null>(null);
   const secAppsRef = React.useRef<HTMLElement | null>(null);
   const secReportsRef = React.useRef<HTMLElement | null>(null);
   const secDevicesRef = React.useRef<HTMLElement | null>(null);
 
-  const jumpToSection = (ref: React.RefObject<HTMLElement | null>) => {
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const handleBarHover = (hour: number, el: HTMLButtonElement | null) => {
+    if (!el || !chartAreaRef.current) {
+      setHoveredHour({ hour, leftPx: 140 });
+      return;
+    }
+    const containerRect = chartAreaRef.current.getBoundingClientRect();
+    const barRect = el.getBoundingClientRect();
+    const rawCenter = barRect.left - containerRect.left + barRect.width / 2;
+    const clamped = Math.max(145, Math.min(containerRect.width - 145, rawCenter));
+    setHoveredHour({ hour, leftPx: clamped });
   };
 
   const reportQuery = useQuery({
@@ -280,7 +286,7 @@ export function EmployeeDetailPage(): React.ReactElement {
 
   return (
     <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
-      {/* Pinned Top Toolbar Card */}
+      {/* Single Clean Top Header */}
       <Card className="shrink-0 overflow-hidden">
         <div className="flex flex-col gap-2 px-3.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -307,18 +313,18 @@ export function EmployeeDetailPage(): React.ReactElement {
                 </Badge>
               </div>
               <p className="mt-0.5 truncate text-xs text-slate-500">
-                {employee.department} · {employee.designation} ·{" "}
+                {employee.department} ·{" "}
                 {employee.track_only_shift_hours
-                  ? `Work Hours ${employee.shift_start_time}–${employee.shift_end_time}`
+                  ? `${employee.shift_start_time}–${employee.shift_end_time}`
                   : "All Hours"}{" "}
-                · PC Start{" "}
+                · Start{" "}
                 <span className="text-slate-700">
                   {formatTimeISTShort(summary.pc_started_at ?? summary.first_seen_at)}
                 </span>{" "}
                 ·{" "}
                 {employee.live_status !== "offline"
-                  ? "PC On now"
-                  : `PC Off ${formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}`}
+                  ? "On now"
+                  : `Off ${formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}`}
               </p>
             </div>
           </div>
@@ -336,18 +342,6 @@ export function EmployeeDetailPage(): React.ReactElement {
                 className="h-[32px] text-xs"
               />
             </div>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setRulesDrawerOpen(true)}
-              data-testid="detail-time-wasting-btn"
-              title="Configure which apps & websites count as Time Wasting"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Time Wasting
-            </Button>
 
             {canManage ? (
               <Button
@@ -371,11 +365,12 @@ export function EmployeeDetailPage(): React.ReactElement {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => reportQuery.refetch()}
-              disabled={reportQuery.isFetching}
+              onClick={() => setRulesDrawerOpen(true)}
+              data-testid="detail-time-wasting-btn"
+              title="Configure Time Wasting & Activity Rules"
             >
-              <RefreshCw className={reportQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              Refresh
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Rules
             </Button>
 
             {canManage ? (
@@ -393,25 +388,6 @@ export function EmployeeDetailPage(): React.ReactElement {
             ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 bg-slate-50/70 px-3.5 py-1.5 text-[11px] text-slate-600">
-          <span className="mr-1 text-slate-400">Jump to:</span>
-          {[
-            { label: "Hourly & Summary", ref: secHourlyRef },
-            { label: "Conclusion", ref: secConclusionRef },
-            { label: "Apps & Samples", ref: secAppsRef },
-            { label: "Weekly & Monthly", ref: secReportsRef },
-            { label: "Devices", ref: secDevicesRef },
-          ].map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => jumpToSection(item.ref)}
-              className="rounded-[3px] border border-transparent px-2 py-0.5 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
       </Card>
 
       {/* FULL-HEIGHT SNAP-SCROLL SECTIONS */}
@@ -419,9 +395,8 @@ export function EmployeeDetailPage(): React.ReactElement {
         className="min-h-0 flex-1 space-y-3 overflow-y-auto snap-y snap-proximity scroll-smooth lg:snap-mandatory"
         data-testid="employee-snap-container"
       >
-      {/* SNAP SECTION 1: DAILY WORK SUMMARY + FULL-HEIGHT HOURLY BREAKDOWN */}
+      {/* SNAP SECTION 1: DAILY WORK SUMMARY + 60-MIN HOURLY CHART */}
       <section
-        ref={secHourlyRef}
         className="flex min-h-[75dvh] snap-start flex-col space-y-2.5 lg:h-full lg:min-h-0 lg:snap-always"
       >
         <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -438,7 +413,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                 <div className="h-full bg-emerald-600" style={{ width: `${goalPct}%` }} />
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                {goalPct}% of goal · {summary.productivity_score.toFixed(0)}% of tracked
+                {goalPct}% of {employee.work_shift_hours}h goal
               </p>
             </CardContent>
           </Card>
@@ -453,7 +428,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                 {formatDurationSeconds(summary.not_working_seconds ?? (summary.neutral_seconds + summary.idle_seconds))}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Idle or windows open with no input
+                Idle / open without input
               </p>
             </CardContent>
           </Card>
@@ -468,7 +443,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                 {formatDurationSeconds(summary.unproductive_seconds)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Total Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
+                Tracked {formatDurationSeconds(summary.total_tracked_seconds)}
               </p>
             </CardContent>
           </Card>
@@ -482,30 +457,19 @@ export function EmployeeDetailPage(): React.ReactElement {
               <p className="mt-1 truncate text-base font-medium text-slate-900">
                 {employee.current_app || "No active app"}
               </p>
-                <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
-                  Start {formatTimeISTShort(summary.pc_started_at ?? summary.first_seen_at)} ·{" "}
-                  {employee.live_status !== "offline"
-                    ? "On now"
-                    : `Off ${formatTimeISTShort(summary.pc_ended_at ?? summary.last_seen_at)}`}
-                </p>
+              <p className="mt-1 truncate text-xs text-slate-500" title={distinctWindowSubtitle}>
+                {distinctWindowSubtitle}
+              </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Full-Height Spacious Hourly Activity Breakdown Chart (Work Hours & Active Hours Only + Hover Inspector) */}
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <CardHeader className="flex shrink-0 flex-col gap-2 border-b border-slate-200 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                Hourly Activity Breakdown ({selectedDate})
-              </CardTitle>
-              <CardDescription className="text-xs text-slate-500">
-                {chartScope === "shift" && employee.track_only_shift_hours
-                  ? `Showing configured work hours (${employee.shift_start_time} – ${employee.shift_end_time})`
-                  : "Showing active tracked hours today"}
-                {" · Each bar = 60 min · Hover any bar to see why it is Green, Grey, or Red"}
-              </CardDescription>
-            </div>
+        {/* Full-Height 60-Min Hourly Activity Chart (Floating Popover on Hover Only) */}
+        <Card className="flex min-h-0 flex-1 flex-col overflow-visible">
+          <CardHeader className="flex shrink-0 flex-row items-center justify-between border-b border-slate-200 px-4 py-2.5">
+            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+              Hourly Activity (60m / bar)
+            </CardTitle>
             <div className="inline-flex rounded-[3px] border border-slate-300 bg-slate-100 p-0.5 text-xs">
               {employee.track_only_shift_hours ? (
                 <button
@@ -533,7 +497,7 @@ export function EmployeeDetailPage(): React.ReactElement {
               </button>
             </div>
           </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col p-4">
+          <CardContent className="relative flex min-h-0 flex-1 flex-col p-4">
             {(() => {
               const startH = Number((employee.shift_start_time || "10:00").split(":")[0] ?? 10);
               const endParts = (employee.shift_end_time || "19:00").split(":");
@@ -576,130 +540,124 @@ export function EmployeeDetailPage(): React.ReactElement {
 
               const hoveredBucket =
                 hoveredHour !== null
-                  ? visibleBuckets.find((b) => b.hour === hoveredHour) ?? null
+                  ? visibleBuckets.find((b) => b.hour === hoveredHour.hour) ?? null
                   : null;
 
               return (
-                <>
-                  {/* Interactive Hover Explanation Panel (Shows why Green / Grey / Red out of 60 min) */}
-                  <div className="mb-3 rounded-[3px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
-                    {hoveredBucket ? (
-                      (() => {
-                        const workSec = hoveredBucket.productive_seconds;
-                        const notWorkSec = hoveredBucket.neutral_seconds + hoveredBucket.idle_seconds;
-                        const wasteSec = hoveredBucket.unproductive_seconds;
-                        const totalSec = workSec + notWorkSec + wasteSec;
-                        const untrackedSec =
-                          hoveredBucket.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalSec));
-                        const workPctHour = Math.min(100, Math.round((workSec / 3600) * 100));
-                        const workReasons = hoveredBucket.working_reasons ?? [];
-                        const notWorkReasons = hoveredBucket.not_working_reasons ?? [];
-                        const wasteReasons = hoveredBucket.wasting_reasons ?? [];
+                <div
+                  ref={chartAreaRef}
+                  className="relative flex min-h-0 flex-1 flex-col"
+                  onMouseLeave={() => setHoveredHour(null)}
+                >
+                  {/* Floating Mini-Modal Popover on Bar Hover ONLY */}
+                  {hoveredBucket && hoveredHour ? (
+                    (() => {
+                      const workSec = hoveredBucket.productive_seconds;
+                      const notWorkSec = hoveredBucket.neutral_seconds + hoveredBucket.idle_seconds;
+                      const wasteSec = hoveredBucket.unproductive_seconds;
+                      const totalSec = workSec + notWorkSec + wasteSec;
+                      const untrackedSec =
+                        hoveredBucket.untracked_seconds ?? Math.max(0, 3600 - Math.min(3600, totalSec));
+                      const workReasons = hoveredBucket.working_reasons ?? [];
+                      const notWorkReasons = hoveredBucket.not_working_reasons ?? [];
+                      const wasteReasons = hoveredBucket.wasting_reasons ?? [];
 
-                        return (
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-[2px] bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-medium text-white">
-                                  {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
-                                </span>
-                                <span className="font-medium text-slate-900">
-                                  {formatDurationSeconds(totalSec)} tracked / 60m
-                                </span>
-                                <span className="rounded-[2px] border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-800">
-                                  {workPctHour}% of hour working
-                                </span>
-                              </div>
-                              {untrackedSec > 0 ? (
-                                <span className="text-[11px] text-slate-500">
-                                  PC Off / No Data: {formatDurationSeconds(untrackedSec)} of 60m
-                                </span>
+                      return (
+                        <div
+                          role="tooltip"
+                          style={{ left: `${hoveredHour.leftPx}px`, transform: "translateX(-50%)" }}
+                          className="pointer-events-none absolute top-1 z-30 w-[285px] rounded-[4px] border border-slate-300 bg-white p-3 text-xs shadow-lg"
+                        >
+                          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-mono text-[11px] font-medium text-slate-900">
+                              {String(hoveredBucket.hour).padStart(2, "0")}:00 – {String((hoveredBucket.hour + 1) % 24).padStart(2, "0")}:00
+                            </span>
+                            <span className="text-[11px] font-medium text-slate-700">
+                              {formatDurationSeconds(totalSec)} / 60m
+                            </span>
+                          </div>
+
+                          {totalSec === 0 ? (
+                            <p className="py-2 text-[11px] text-slate-500">
+                              PC was off or no activity tracked in this hour.
+                            </p>
+                          ) : (
+                            <div className="mt-2 space-y-2 text-[11px]">
+                              {workSec > 0 ? (
+                                <div>
+                                  <div className="flex items-center justify-between font-medium text-emerald-700">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span className="h-2 w-2 rounded-[2px] bg-emerald-600" />
+                                      Working
+                                    </span>
+                                    <span>{formatDurationSeconds(workSec)}</span>
+                                  </div>
+                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-slate-600">
+                                    {workReasons.slice(0, 3).map((r) => (
+                                      <div key={r.reason} className="flex justify-between gap-2">
+                                        <span className="truncate">{r.reason}</span>
+                                        <span className="shrink-0 text-slate-500">{formatDurationSeconds(r.seconds)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {notWorkSec > 0 ? (
+                                <div>
+                                  <div className="flex items-center justify-between font-medium text-slate-700">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span className="h-2 w-2 rounded-[2px] bg-slate-400" />
+                                      Not Working
+                                    </span>
+                                    <span>{formatDurationSeconds(notWorkSec)}</span>
+                                  </div>
+                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-slate-500">
+                                    {notWorkReasons.slice(0, 3).map((r) => (
+                                      <div key={r.reason} className="flex justify-between gap-2">
+                                        <span className="truncate">{r.reason}</span>
+                                        <span className="shrink-0">{formatDurationSeconds(r.seconds)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {wasteSec > 0 ? (
+                                <div>
+                                  <div className="flex items-center justify-between font-medium text-red-700">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span className="h-2 w-2 rounded-[2px] bg-red-500" />
+                                      Time Wasting
+                                    </span>
+                                    <span>{formatDurationSeconds(wasteSec)}</span>
+                                  </div>
+                                  <div className="mt-0.5 space-y-0.5 pl-3.5 text-red-600/90">
+                                    {wasteReasons.slice(0, 3).map((r) => (
+                                      <div key={r.reason} className="flex justify-between gap-2">
+                                        <span className="truncate">{r.reason}</span>
+                                        <span className="shrink-0">{formatDurationSeconds(r.seconds)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {untrackedSec >= 60 ? (
+                                <div className="flex justify-between border-t border-slate-100 pt-1 text-[10.5px] text-slate-400">
+                                  <span>PC Off / Empty</span>
+                                  <span>{formatDurationSeconds(untrackedSec)}</span>
+                                </div>
                               ) : null}
                             </div>
-
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                              {/* Green: Working */}
-                              <div className="rounded-[3px] border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5">
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
-                                    <span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-600" />
-                                    Green · Working
-                                  </span>
-                                  <span className="font-medium text-emerald-900">{formatDurationSeconds(workSec)}</span>
-                                </div>
-                                <div className="mt-1 space-y-0.5 text-[11px] text-emerald-900/90">
-                                  {workReasons.length > 0 ? (
-                                    workReasons.map((r) => (
-                                      <div key={r.reason} className="flex items-center justify-between gap-2 truncate">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0 font-mono text-[10px]">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))
-                                  ) : (
-                                    <span className="text-emerald-800/70">No work recorded</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Grey: Not Working */}
-                              <div className="rounded-[3px] border border-slate-300 bg-white px-2.5 py-1.5">
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                                    <span className="h-2.5 w-2.5 rounded-[2px] bg-slate-400" />
-                                    Grey · Not Working
-                                  </span>
-                                  <span className="font-medium text-slate-900">{formatDurationSeconds(notWorkSec)}</span>
-                                </div>
-                                <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
-                                  {notWorkReasons.length > 0 ? (
-                                    notWorkReasons.map((r) => (
-                                      <div key={r.reason} className="flex items-center justify-between gap-2 truncate">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0 font-mono text-[10px]">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))
-                                  ) : (
-                                    <span className="text-slate-400">No idle or open-window gaps</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Red: Time Wasting */}
-                              <div className="rounded-[3px] border border-red-200 bg-red-50/70 px-2.5 py-1.5">
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
-                                    <span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" />
-                                    Red · Time Wasting
-                                  </span>
-                                  <span className="font-medium text-red-800">{formatDurationSeconds(wasteSec)}</span>
-                                </div>
-                                <div className="mt-1 space-y-0.5 text-[11px] text-red-900/90">
-                                  {wasteReasons.length > 0 ? (
-                                    wasteReasons.map((r) => (
-                                      <div key={r.reason} className="flex items-center justify-between gap-2 truncate">
-                                        <span className="truncate">{r.reason}</span>
-                                        <span className="shrink-0 font-mono text-[10px]">{formatDurationSeconds(r.seconds)}</span>
-                                      </div>
-                                    ))
-                                  ) : (
-                                    <span className="text-red-700/70">0m wasted in this hour</span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-slate-600">
-                        <span>Each vertical bar equals <strong>60 minutes</strong> — unfilled space means PC was off or not synced. Hover any bar to see why it is Green, Grey, or Red.</span>
-                        <span className="text-[11px] text-slate-400">Scale: 0m – 60m</span>
-                      </div>
-                    )}
-                  </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : null}
 
                   {/* 60-Min Scale Chart Area */}
-                  <div className="relative flex min-h-[220px] flex-1 gap-2">
+                  <div className="relative flex min-h-[240px] flex-1 gap-2">
                     {/* Left 60-min Y-Axis Labels */}
                     <div className="hidden w-8 shrink-0 flex-col justify-between pt-5 pb-6 text-right font-mono text-[10px] text-slate-400 sm:flex">
                       <span>60m</span>
@@ -719,10 +677,7 @@ export function EmployeeDetailPage(): React.ReactElement {
                         <div className="border-t border-slate-300" />
                       </div>
 
-                      <div
-                        className="relative z-10 flex h-full w-full items-end gap-2.5 overflow-x-auto pb-1"
-                        onMouseLeave={() => setHoveredHour(null)}
-                      >
+                      <div className="relative z-10 flex h-full w-full items-end gap-2.5 overflow-x-auto pb-1">
                         {visibleBuckets.map((b) => {
                           const workSec = b.productive_seconds;
                           const notWorkSec = b.neutral_seconds + b.idle_seconds;
@@ -734,14 +689,14 @@ export function EmployeeDetailPage(): React.ReactElement {
                           const wastePct = (wasteSec / barCap) * 100;
                           const workMin = Math.round(workSec / 60);
                           const totalMin = Math.min(60, Math.round(totalTrackedSec / 60));
-                          const isHovered = hoveredHour === b.hour;
+                          const isHovered = hoveredHour?.hour === b.hour;
                           return (
                             <button
                               key={b.hour}
                               type="button"
-                              onMouseEnter={() => setHoveredHour(b.hour)}
-                              onFocus={() => setHoveredHour(b.hour)}
-                              onClick={() => setHoveredHour(b.hour)}
+                              onMouseEnter={(e) => handleBarHover(b.hour, e.currentTarget)}
+                              onFocus={(e) => handleBarHover(b.hour, e.currentTarget)}
+                              onClick={(e) => handleBarHover(b.hour, e.currentTarget)}
                               className="group flex h-full min-w-[40px] flex-1 flex-col items-center justify-end text-left focus:outline-none"
                             >
                               <span
@@ -766,21 +721,18 @@ export function EmployeeDetailPage(): React.ReactElement {
                                   <div
                                     className="bg-red-500 transition-[height] duration-300"
                                     style={{ height: `${wastePct}%` }}
-                                    title={`Time Wasting: ${formatDurationSeconds(wasteSec)}`}
                                   />
                                 ) : null}
                                 {notWorkPct > 0 ? (
                                   <div
                                     className="bg-slate-400 transition-[height] duration-300"
                                     style={{ height: `${notWorkPct}%` }}
-                                    title={`Not Working: ${formatDurationSeconds(notWorkSec)}`}
                                   />
                                 ) : null}
                                 {workPct > 0 ? (
                                   <div
                                     className="bg-emerald-600 transition-[height] duration-300"
                                     style={{ height: `${workPct}%` }}
-                                    title={`Working: ${formatDurationSeconds(workSec)}`}
                                   />
                                 ) : null}
                               </div>
@@ -797,18 +749,16 @@ export function EmployeeDetailPage(): React.ReactElement {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                     <div className="flex flex-wrap gap-4">
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-emerald-600" /> Working</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-slate-400" /> Not Working (Idle / Open)</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] bg-red-500" /> Time Wasting</span>
-                      <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] border border-slate-300 bg-slate-100" /> PC Off / Empty (of 60m)</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-600" /> Working</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-slate-400" /> Not Working</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-red-500" /> Time Wasting</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-slate-100" /> PC Off</span>
                     </div>
-                    <span className="text-[11px] text-slate-400">
-                      Each full bar = 60 min clock hour
-                    </span>
+                    <span className="text-[11px] text-slate-400">Hover any bar for details</span>
                   </div>
-                </>
+                </div>
               );
             })()}
           </CardContent>
@@ -821,18 +771,10 @@ export function EmployeeDetailPage(): React.ReactElement {
         className="flex min-h-[75dvh] snap-start flex-col lg:h-full lg:min-h-0 lg:snap-always"
       >
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <CardHeader className="flex shrink-0 flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <MousePointerClick className="h-4 w-4 text-slate-700" />
-              <div>
-                <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
-                  Work Conclusion ({selectedDate})
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500">
-                  Shows whether real work was done, windows stayed open idle (Not Working), or non-office sites were used (Time Wasting).
-                </CardDescription>
-              </div>
-            </div>
+          <CardHeader className="flex shrink-0 flex-row items-center justify-between border-b border-slate-200 px-4 py-3">
+            <CardTitle className="text-xs font-medium uppercase tracking-wide text-slate-800">
+              Work Conclusion
+            </CardTitle>
             {work_conclusion ? (
               <Badge
                 variant={

@@ -4,12 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Clock,
-  Download,
   Laptop,
   MonitorCheck,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Settings2,
   Trash2,
@@ -154,7 +152,7 @@ export function EmployeesPage(): React.ReactElement {
     avg_productive_hours: 0,
     team_productivity_score: 0,
   };
-  const exeAvailable = employeesQuery.data?.agent_exe_available ?? false;
+
 
   const departments = React.useMemo(() => {
     const set = new Set<string>();
@@ -280,22 +278,7 @@ export function EmployeesPage(): React.ReactElement {
     saveEmployeeMutation.mutate();
   };
 
-  const handleDownloadExe = async () => {
-    try {
-      await employeeService.downloadAgentExe();
-      addToast({
-        title: "Downloading Windows Agent EXE",
-        description: "Pair it with etrk-config.json from an employee's Enroll PC action.",
-        variant: "success",
-      });
-    } catch (err) {
-      addToast({
-        title: "Download Failed",
-        description: err instanceof Error ? err.message : "EXE not available on server.",
-        variant: "error",
-      });
-    }
-  };
+
 
   return (
     <div className="flex flex-col space-y-2.5 lg:h-[calc(100dvh-4.25rem)] lg:overflow-hidden">
@@ -341,18 +324,6 @@ export function EmployeesPage(): React.ReactElement {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {exeAvailable ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleDownloadExe}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Agent EXE
-              </Button>
-            ) : null}
-
             <Button
               type="button"
               size="sm"
@@ -361,18 +332,7 @@ export function EmployeesPage(): React.ReactElement {
               data-testid="employees-time-wasting-btn"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              Time Wasting Config
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => employeesQuery.refetch()}
-              disabled={employeesQuery.isFetching}
-            >
-              <RefreshCw className={employeesQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              Refresh
+              Rules
             </Button>
 
             {canManage ? (

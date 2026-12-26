@@ -2,6 +2,7 @@
 from django.urls import path
 
 from .views import (
+    AgentDeviceUpdateDownloadView,
     AgentDownloadExeView,
     AgentHeartbeatView,
     AgentOfflineView,
@@ -24,6 +25,7 @@ urlpatterns = [
     path("agent/heartbeat/", AgentHeartbeatView.as_view(), name="agent-heartbeat"),
     path("agent/offline/", AgentOfflineView.as_view(), name="agent-offline"),
     path("agent/download/", AgentDownloadExeView.as_view(), name="agent-download"),
+    path("agent/download-update/", AgentDeviceUpdateDownloadView.as_view(), name="agent-download-update"),
     path("rules/", ProductivityRuleListCreateView.as_view(), name="rule-list-create"),
     path("rules/recalculate/", ProductivityRecalculateView.as_view(), name="rule-recalculate"),
     path("rules/<uuid:rule_id>/", ProductivityRuleDetailView.as_view(), name="rule-detail"),

@@ -1,6 +1,7 @@
 """Core services for Employee eTRK telemetry ingestion, classification, rollups, and installer generation."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import zipfile
@@ -657,6 +658,7 @@ def ingest_heartbeat(device: EmployeeDevice, payload: dict[str, Any], client_ip:
         "poll_interval_seconds": 5,
         "upload_interval_seconds": 30,
         "server_time": now.isoformat(),
+        **resolve_agent_exe_metadata(),
     }
 
 
@@ -931,6 +933,10 @@ def build_work_conclusion(samples: list[ActivitySample]) -> dict[str, Any]:
     }
 
 
+AGENT_LATEST_VERSION = "1.5.0-etrk"
+_AGENT_META_CACHE: dict[str, Any] = {}
+
+
 def resolve_agent_exe_path() -> Path | None:
     """Locate compiled Windows AdarshEtrkAgent.exe in backend/agent_assets or desktop_agent/dist."""
     candidates = [
@@ -941,6 +947,36 @@ def resolve_agent_exe_path() -> Path | None:
         if path.is_file():
             return path
     return None
+
+
+def resolve_agent_exe_metadata() -> dict[str, Any]:
+    """Return latest agent version, size, and cached SHA-256 checksum for silent self-updates."""
+    exe_path = resolve_agent_exe_path()
+    if exe_path is None:
+        return {
+            "agent_latest_version": AGENT_LATEST_VERSION,
+            "agent_sha256": "",
+            "agent_size_bytes": 0,
+            "agent_download_url": "",
+        }
+    stat = exe_path.stat()
+    sig = (str(exe_path), stat.st_size, stat.st_mtime_ns)
+    if _AGENT_META_CACHE.get("sig") == sig:
+        return dict(_AGENT_META_CACHE["data"])
+
+    h = hashlib.sha256()
+    with exe_path.open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            h.update(chunk)
+    data = {
+        "agent_latest_version": AGENT_LATEST_VERSION,
+        "agent_sha256": h.hexdigest(),
+        "agent_size_bytes": stat.st_size,
+        "agent_download_url": "/api/v1/employees/agent/download-update/",
+    }
+    _AGENT_META_CACHE["sig"] = sig
+    _AGENT_META_CACHE["data"] = data
+    return dict(data)
 
 
 def build_windows_installer_zip(

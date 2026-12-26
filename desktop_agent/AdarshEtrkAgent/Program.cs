@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,7 @@ namespace AdarshEtrkAgent;
 /// </summary>
 internal static class Program
 {
-    private const string AgentVersion = "1.4.0-etrk";
+    private const string AgentVersion = "1.5.0-etrk";
     private const string MutexName = @"Local\AdarshProOfficeEtrkAgentSingleton";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "AdarshEtrkAgent";
@@ -145,6 +146,9 @@ internal static class Program
 
     private static readonly string QueueFilePath = Path.Combine(AppDataDir, "offline-queue.jsonl");
     private static readonly string LogFilePath = Path.Combine(AppDataDir, "agent.log");
+    private static readonly string UpdateTempExePath = Path.Combine(AppDataDir, "AdarshEtrkAgent.update.exe");
+    private static volatile bool _updatingSelf;
+    private static DateTimeOffset _lastUpdateAttemptUtc = DateTimeOffset.MinValue;
 
     // SocketsHttpHandler refreshes pooled connections frequently so wake-from-sleep / Wi-Fi reconnects never hang on stale sockets
     private static readonly SocketsHttpHandler HttpHandler = new()
@@ -192,6 +196,11 @@ internal static class Program
             UninstallPersistence();
             Console.WriteLine("Removed AdarshEtrkAgent scheduled task and startup entries.");
             return 0;
+        }
+
+        if (arg is "--apply-update" && args.Length >= 3)
+        {
+            return await ApplySelfUpdateAsync(args[1], int.TryParse(args[2], out var pid) ? pid : 0);
         }
 
         var configPath = ResolveConfigPath();
@@ -288,7 +297,10 @@ internal static class Program
         };
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            SendOfflineSignalSync(config, reason: "process_exit");
+            if (!_updatingSelf)
+            {
+                SendOfflineSignalSync(config, reason: "process_exit");
+            }
         };
 
         var msgThread = StartPowerAndShutdownListenerThread();
@@ -302,7 +314,10 @@ internal static class Program
             {
                 PostMessageW(_powerHwnd, WmQuit, IntPtr.Zero, IntPtr.Zero);
             }
-            SendOfflineSignalSync(config, reason: "daemon_stopped");
+            if (!_updatingSelf)
+            {
+                SendOfflineSignalSync(config, reason: "daemon_stopped");
+            }
             _ = msgThread;
         }
         return 0;
@@ -780,6 +795,8 @@ internal static class Program
 
     private static async Task RunDaemonAsync(AgentConfig config, CancellationToken ct)
     {
+        TryCleanupTempUpdateFile();
+        var currentExeSha256 = ComputeSelfSha256();
         WriteLog($"Started AdarshEtrkAgent v{AgentVersion} -> {config.ServerUrl} (device={config.DeviceName})");
 
         var startupAtIso = DateTimeOffset.Now.ToString("o");
@@ -794,7 +811,15 @@ internal static class Program
                 PcStartedAt = startupAtIso,
                 Samples = [],
             };
-            _ = await PostHeartbeatAsync(config, startupPing, ct);
+            var (startupResp, _) = await PostHeartbeatAsync(config, startupPing, ct);
+            if (startupResp is not null)
+            {
+                ApplyServerSchedule(config, startupResp);
+                if (await TryTriggerSelfUpdateAsync(config, startupResp, currentExeSha256, [], ct))
+                {
+                    return;
+                }
+            }
         }
         catch
         {
@@ -866,6 +891,10 @@ internal static class Program
                         SaveQueuedSamples(buffer);
                         lastUpload = now;
                         ApplyServerSchedule(config, response);
+                        if (await TryTriggerSelfUpdateAsync(config, response, currentExeSha256, buffer, ct))
+                        {
+                            return;
+                        }
                     }
                     else
                     {
@@ -1314,6 +1343,211 @@ internal static class Program
         return cur >= start || cur <= end;
     }
 
+    private static string ComputeSha256Hex(string filePath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(filePath);
+            var hash = SHA256.HashData(stream);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static string ComputeSelfSha256()
+    {
+        var selfPath = Environment.ProcessPath;
+        return string.IsNullOrWhiteSpace(selfPath) ? "" : ComputeSha256Hex(selfPath);
+    }
+
+    private static void TryCleanupTempUpdateFile()
+    {
+        try
+        {
+            if (File.Exists(UpdateTempExePath))
+            {
+                var selfPath = Environment.ProcessPath ?? "";
+                if (!string.Equals(Path.GetFullPath(selfPath), Path.GetFullPath(UpdateTempExePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(UpdateTempExePath);
+                }
+            }
+        }
+        catch
+        {
+            // best effort
+        }
+    }
+
+    private static async Task<bool> TryTriggerSelfUpdateAsync(
+        AgentConfig config,
+        HeartbeatResponse response,
+        string currentExeSha256,
+        List<ActivitySamplePayload> buffer,
+        CancellationToken ct)
+    {
+        try
+        {
+            if (ct.IsCancellationRequested) return false;
+            var targetSha = (response.AgentSha256 ?? "").Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(targetSha) || targetSha.Length != 64) return false;
+            if (string.Equals(targetSha, currentExeSha256, StringComparison.OrdinalIgnoreCase)) return false;
+
+            if ((DateTimeOffset.UtcNow - _lastUpdateAttemptUtc).TotalMinutes < 5)
+            {
+                return false;
+            }
+            _lastUpdateAttemptUtc = DateTimeOffset.UtcNow;
+
+            var relOrAbsUrl = string.IsNullOrWhiteSpace(response.AgentDownloadUrl)
+                ? "/api/v1/employees/agent/download-update/"
+                : response.AgentDownloadUrl.Trim();
+            var downloadUrl = relOrAbsUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? relOrAbsUrl
+                : $"{config.ServerUrl.TrimEnd('/')}{relOrAbsUrl}";
+
+            WriteLog($"New agent update detected (server={response.AgentLatestVersion}, current={AgentVersion}). Downloading silently...");
+
+            using var dlClient = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
+            req.Headers.Add("X-Etrk-Token", config.DeviceToken);
+            using var resp = await dlClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                WriteLog($"Auto-update download HTTP {(int)resp.StatusCode}; will retry later.");
+                return false;
+            }
+
+            Directory.CreateDirectory(AppDataDir);
+            if (File.Exists(UpdateTempExePath))
+            {
+                try { File.Delete(UpdateTempExePath); } catch { }
+            }
+
+            await using (var netStream = await resp.Content.ReadAsStreamAsync(ct))
+            await using (var fileStream = File.Create(UpdateTempExePath))
+            {
+                await netStream.CopyToAsync(fileStream, ct);
+            }
+
+            var downloadedInfo = new FileInfo(UpdateTempExePath);
+            if (!downloadedInfo.Exists || downloadedInfo.Length < 1_000_000)
+            {
+                WriteLog("Auto-update rejected: downloaded binary incomplete.");
+                TryCleanupTempUpdateFile();
+                return false;
+            }
+
+            var downloadedSha = ComputeSha256Hex(UpdateTempExePath);
+            if (!string.Equals(downloadedSha, targetSha, StringComparison.OrdinalIgnoreCase))
+            {
+                WriteLog($"Auto-update SHA-256 mismatch (expected={targetSha[..12]}, got={downloadedSha[..Math.Min(12, downloadedSha.Length)]}); discarding.");
+                TryCleanupTempUpdateFile();
+                return false;
+            }
+
+            RemoveZoneIdentifier(UpdateTempExePath);
+            SaveQueuedSamples(buffer);
+
+            var currentExe = Environment.ProcessPath ?? Path.Combine(AppDataDir, "AdarshEtrkAgent.exe");
+            int myPid = Environment.ProcessId;
+
+            _updatingSelf = true;
+            var psi = new ProcessStartInfo
+            {
+                FileName = UpdateTempExePath,
+                Arguments = $"--apply-update \"{currentExe}\" {myPid}",
+                WorkingDirectory = AppDataDir,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            };
+            Process.Start(psi);
+            WriteLog($"Launched silent updater helper for {currentExe} -> transitioning without offline interruption.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _updatingSelf = false;
+            WriteLog($"Auto-update error: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static async Task<int> ApplySelfUpdateAsync(string targetExePath, int parentPid)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppDataDir);
+            WriteLog($"Updater helper started (parentPid={parentPid}, target={targetExePath})");
+
+            if (parentPid > 0)
+            {
+                for (int i = 0; i < 40; i++)
+                {
+                    try
+                    {
+                        using var parent = Process.GetProcessById(parentPid);
+                        if (parent.HasExited) break;
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                    await Task.Delay(350);
+                }
+            }
+
+            // Ensure no stray instance holds the target binary lock
+            StopOtherAgentInstances();
+            await Task.Delay(300);
+
+            var selfExe = Environment.ProcessPath ?? UpdateTempExePath;
+            bool copied = false;
+            for (int attempt = 1; attempt <= 15; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(targetExePath))
+                    {
+                        File.SetAttributes(targetExePath, FileAttributes.Normal);
+                    }
+                    File.Copy(selfExe, targetExePath, overwrite: true);
+                    RemoveZoneIdentifier(targetExePath);
+                    copied = true;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    WriteLog($"Updater replace attempt {attempt}/15 failed: {ex.Message}");
+                    await Task.Delay(400);
+                }
+            }
+
+            if (!copied)
+            {
+                WriteLog("Updater could not overwrite target EXE; aborting update.");
+                return 1;
+            }
+
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(RunRegistryPath, writable: true);
+            key?.SetValue(RunValueName, $"\"{targetExePath}\"", RegistryValueKind.String);
+            RegisterScheduledTask(targetExePath);
+
+            WriteLog($"Auto-update applied cleanly to {targetExePath} (v{AgentVersion}); restarting agent.");
+            LaunchBackgroundAgent();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"ApplySelfUpdate fatal error: {ex}");
+            return 1;
+        }
+    }
+
     private static void ApplyServerSchedule(AgentConfig config, HeartbeatResponse response)
     {
         if (response.IdleThresholdSeconds >= 30)
@@ -1488,6 +1722,15 @@ internal sealed class HeartbeatResponse
 
     [JsonPropertyName("upload_interval_seconds")]
     public int UploadIntervalSeconds { get; set; }
+
+    [JsonPropertyName("agent_latest_version")]
+    public string AgentLatestVersion { get; set; } = "";
+
+    [JsonPropertyName("agent_sha256")]
+    public string AgentSha256 { get; set; } = "";
+
+    [JsonPropertyName("agent_download_url")]
+    public string AgentDownloadUrl { get; set; } = "";
 }
 
 [JsonSerializable(typeof(AgentConfig))]

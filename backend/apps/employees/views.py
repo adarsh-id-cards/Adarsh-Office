@@ -44,6 +44,7 @@ from .services import (
     ingest_heartbeat,
     recalculate_rules_for_dates,
     record_pc_power_event,
+    resolve_agent_exe_metadata,
     resolve_agent_exe_path,
 )
 
@@ -793,3 +794,31 @@ class AgentOfflineView(APIView):
         now = timezone.now()
         record_pc_power_event(device.employee, timezone.localtime(now).date(), ended_at=now)
         return Response({"ok": True, "status": EmployeeDevice.LiveStatus.OFFLINE}, status=status.HTTP_200_OK)
+
+
+class AgentDeviceUpdateDownloadView(APIView):
+    """Device-token authenticated binary download for silent self-updating on installed PCs."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request: Request) -> HttpResponse:
+        device, err = _authenticate_agent_device(request)
+        if err is not None:
+            return err
+        exe_path = resolve_agent_exe_path()
+        if exe_path is None:
+            return Response(
+                {"detail": "Agent binary not available."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        meta = resolve_agent_exe_metadata()
+        resp = FileResponse(
+            exe_path.open("rb"),
+            as_attachment=True,
+            filename="AdarshEtrkAgent.exe",
+            content_type="application/octet-stream",
+        )
+        resp["X-Etrk-Agent-Version"] = meta["agent_latest_version"]
+        resp["X-Etrk-Sha256"] = meta["agent_sha256"]
+        return resp

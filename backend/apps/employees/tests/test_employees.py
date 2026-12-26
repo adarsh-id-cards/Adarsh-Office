@@ -329,6 +329,44 @@ class EmployeeEtrkTests(APITestCase):
         self.assertEqual(summary.productive_seconds, 210)
         self.assertEqual(summary.unproductive_seconds, 120)
 
+    def test_agent_auto_update_metadata_and_device_download(self):
+        import hashlib
+
+        emp = Employee.objects.create(employee_code="EMP-UPD", full_name="Update Tester")
+        raw, prefix, tok_hash = generate_device_token()
+        EmployeeDevice.objects.create(
+            employee=emp,
+            device_name="UPD-PC-1",
+            token_hash=tok_hash,
+            token_prefix=prefix,
+        )
+
+        self.client.force_authenticate(None)
+        # Heartbeat returns latest version, SHA-256 checksum, and device update download path
+        hb = self.client.post(
+            "/api/v1/employees/agent/heartbeat/",
+            {"samples": [], "startup_event": True},
+            format="json",
+            HTTP_X_ETRK_TOKEN=raw,
+        )
+        self.assertEqual(hb.status_code, status.HTTP_200_OK)
+        self.assertEqual(hb.data["agent_latest_version"], "1.5.0-etrk")
+        sha = hb.data["agent_sha256"]
+        self.assertEqual(len(sha), 64)
+        dl_url = hb.data["agent_download_url"]
+        self.assertEqual(dl_url, "/api/v1/employees/agent/download-update/")
+
+        # Unauthenticated download must be rejected
+        unauth = self.client.get(dl_url)
+        self.assertEqual(unauth.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Authenticated device download returns exact matching binary & header
+        dl = self.client.get(dl_url, HTTP_X_ETRK_TOKEN=raw)
+        self.assertEqual(dl.status_code, status.HTTP_200_OK)
+        self.assertEqual(dl["X-Etrk-Sha256"], sha)
+        body = b"".join(dl.streaming_content)
+        self.assertEqual(hashlib.sha256(body).hexdigest(), sha)
+
     def test_token_rotation_invalidates_old_token(self):
         emp = Employee.objects.create(employee_code="EMP-02", full_name="Priya Verma")
         old_raw, old_hash, old_prefix = generate_device_token()

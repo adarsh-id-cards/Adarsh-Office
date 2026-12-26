@@ -97,7 +97,7 @@ class EmployeeEtrkTests(APITestCase):
             self.assertIn("AdarshEtrkAgent.exe", names)
             self.assertIn("etrk-config.json", names)
             self.assertIn("Install-Adarsh-Tracker.bat", names)
-            self.assertIn("Uninstall-Adarsh-Tracker.bat", names)
+            self.assertNotIn("Uninstall-Adarsh-Tracker.bat", names)
             self.assertIn("README.txt", names)
             zip_cfg = json.loads(zf.read("etrk-config.json").decode("utf-8"))
             bundle_token = zip_cfg["device_token"]
